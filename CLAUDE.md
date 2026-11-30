@@ -38,6 +38,8 @@ En cada publicación:
 - Ajuste: cantidad real + motivo (`abrirAjuste`). Reinicio: 📋 Conteo físico en Stock (motivo `conteo`).
 - **Importación pedida → Recibir:** cada línea puede llevar `precioVenta` (parte pública; el PDF del importador no lo muestra) y `mid` si es reposición; los colores arrancan con eso. En Recibir el costo se calcula con `calcCompra(c, 'parcial')`: las líneas sin nada cargado no son faltantes (si no, todo lo no cargado se repartía entre las primeras prendas). Al confirmar sí cuentan.
 - **Etiquetas antes de confirmar (Recibir):** se reserva el código: se crea el modelo inactivo (`mo.res`) y sus talles con stock 0 (no se ven en Pedidos). El stock entra recién al confirmar; `mo.impreso` evita repetir etiquetas.
+- **Variante** (`m.variante`, ej. NEGRO): texto corto en mayúsculas, opcional, en la ficha (Stock), Agregar artículo, Compra local, la línea de la importación pedida y cada color en Recibir. Cada modelo + variante tiene sus talles y códigos. La descripción de cada talle queda "Nombre · NEGRO T.40" (es lo que ve Pedidos). `buscarModelo(txt, variante)`: con nombre repetido elige esa variante; si la variante no existe, es un modelo nuevo.
+- **Etiqueta de prenda:** nombre en mayúsculas arriba (más de 16 letras → 2 primeras palabras) y variante pegada al talle ("NEGRO 40"). Rollo: igual que antes con código de barras. **Hoja A4:** `etqPrendaA4HTML` + `imprimirHojaA4` (impresora.js): 4 × 9 = 36 por hoja, 50 × 30 mm, `@page{size:A4;margin:0}`, QR "P0001" de 19 mm (lee la cámara; el escáner lo toma igual que el código de barras).
 - Una sola configuración de impresora por equipo: `impresora.js` (envíos térmica 10×15 o A4; rollo chico ancho × alto).
 
 ## Catálogo web (Paso 3, migración `20261124_catalogo_publico.sql`)
