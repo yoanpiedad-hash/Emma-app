@@ -65,17 +65,25 @@ function code128SVG(text) {
 .pch .bc{flex:1;min-height:0;display:flex;align-items:stretch;margin:.8mm 0}
 .pch .bc svg{width:100%;height:100%;display:block}
 .pch .pr{font-weight:900;text-align:right}
+.pch .nm{font-weight:900;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.1mm;margin-bottom:.6mm}
 `;
   document.head.appendChild(st);
 })();
-/** p: { codigo, talle, precio } → HTML de una etiqueta, del tamaño del rollo de este equipo. */
+/** Nombre para la etiqueta: en mayúsculas; si es largo, solo las 2 primeras palabras ("JEAN SWEETTENS GRIS BORDADO" → "JEAN SWEETTENS"). */
+function nombreEtiqueta(nombre) {
+  const t = String(nombre || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  return t.length > 16 ? t.split(' ').slice(0, 2).join(' ') : t;
+}
+/** p: { codigo, talle, precio, nombre } → HTML de una etiqueta, del tamaño del rollo de este equipo. */
 function etqPrendaChicaHTML(p, c) {
   c = c || impresora();
   const w = c.chicoA4 ? 50 : c.chicoW, h = c.chicoA4 ? 30 : c.chicoH;
   const k = Math.min(w / 50, h / 30);   // todo escala con la etiqueta
   const pt = n => (n * k).toFixed(1) + 'pt';
   const t = String(p.talle || 'U'), u = t === 'U';
+  const nom = nombreEtiqueta(p.nombre);
   return `<div class="pch" style="width:${w}mm;height:${h}mm">
+    ${nom ? `<div class="nm" style="font-size:${pt(9)}">${esc(nom)}</div>` : ''}
     <div class="r1"><span class="cd" style="font-size:${pt(17)}">${esc(p.codigo || '')}</span><span class="ta${u ? ' u' : ''}" style="font-size:${pt(16)}">${u ? 'ÚNICO' : esc(t)}</span></div>
     <div class="bc">${code128SVG('P' + (p.codigo || ''))}</div>
     <div class="pr" style="font-size:${pt(13)}">${+p.precio ? fmt(p.precio) : ''}</div>
@@ -115,6 +123,6 @@ function impresoraACT() {
       if (!(w >= 20 && w <= 110 && h >= 12 && h <= 80)) return toast('Medida entre 20 y 110 de ancho y 12 y 80 de alto');
       impresoraGuardar({ chicoW: w, chicoH: h, chicoA4: false }); pintarCfgImpresora(); toast(`✓ Rollo chico ${w} × ${h} mm`);
     },
-    impProbar: () => imprimirChicas(etqPrendaChicaHTML({ codigo: '0001', talle: 'M', precio: 990 }))
+    impProbar: () => imprimirChicas(etqPrendaChicaHTML({ codigo: '0001', talle: 'M', precio: 990, nombre: 'Jean Sweettens gris bordado' }))
   };
 }

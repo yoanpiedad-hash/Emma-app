@@ -1946,7 +1946,7 @@ function aplicarConteo() {
 /** Etiqueta chica de la prenda (impresora.js): código de 4 cifras, código de barras "P0001", talle y precio. */
 function etqPrendaHTML(s, precio) {
   const m = modeloById(s.modeloId) || {};
-  return etqPrendaChicaHTML({ codigo: s.codigo, talle: s.talle, precio: precio != null ? num(precio) : num(m.precioVenta || s.precioVenta) });
+  return etqPrendaChicaHTML({ codigo: s.codigo, talle: s.talle, precio: precio != null ? num(precio) : num(m.precioVenta || s.precioVenta), nombre: m.nombre || String(s.descripcion || '').replace(/ T\.[^ ]+$/, '') });
 }
 let ETQ = [];
 /** Ventana para elegir cuántas etiquetas de cada talle imprimir. items: [{ sid, qty }] */
