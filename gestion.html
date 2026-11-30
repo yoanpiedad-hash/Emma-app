@@ -147,6 +147,14 @@ header .nube{flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .tq input{text-align:center;font:700 16px var(--mono);padding:8px 4px}
 .rc{background:var(--s2);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-top:10px}
 .rcm{border-top:1px dashed var(--bd);margin-top:10px;padding-top:10px}
+.rc{scroll-margin-top:130px}
+.rc.flash{animation:rcflash 1.2s ease-out}
+@keyframes rcflash{0%,40%{box-shadow:0 0 0 3px var(--ac);background:color-mix(in srgb,var(--ac) 18%,var(--s2))}100%{box-shadow:none}}
+.rc-bus{position:sticky;top:8px;z-index:40;background:var(--s1);border:1px solid var(--bd);border-radius:12px;padding:10px;margin:10px 0;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.rc-res{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;max-height:30vh;overflow-y:auto}
+.rc-rango{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;font-size:12.5px;color:var(--mu)}
+.rc-rango select{width:auto;padding:5px 8px;font-size:13px}
+.rc-rango input{width:52px;padding:5px 6px;text-align:center;font:13px var(--mono)}
 .tls{display:flex;flex-wrap:wrap;gap:4px}
 .tl{font:12px var(--mono);background:var(--s3);border-radius:6px;padding:2px 6px;white-space:nowrap}
 .tl.z{color:var(--li);text-decoration:line-through;opacity:.7}
@@ -604,7 +612,26 @@ const BORRADAS = new Set(); // compras eliminadas en esta sesión
 const PRIV_L = ['precioImp', 'precioReal', 'precioCompra'];
 const unidadesDe = mo => Object.values(mo.talles || {}).reduce((n, q) => n + (+q || 0), 0);
 const unidadesLinea = l => (l.modelos || []).reduce((n, mo) => n + unidadesDe(mo), 0);
-function modeloVacio(l, extra) { return Object.assign({ k: uid('k'), mid: null, nombre: l ? l.descripcion : '', categoria: 'Remera', tipoTalle: 'letras', talles: {}, precioVenta: l ? num(l.precioVenta) : 0, repos: false }, extra || {}); }
+/** Categoría que sugiere la descripción ("BERMUDA BRILLO" → Short). Vacía si no se reconoce: se elige al recibir. */
+const CAT_PALABRAS = [
+  ['Conjunto', /\b(conjunto|conjuntos|set)\b/],
+  ['Vestido', /\b(vestido|vestidos|solero)\b/],
+  ['Buzo/Campera', /\b(buzo|buzos|campera|camperas|saco|sacos|chaleco|cardigan|sweater|blazer|tapado|canguro|hoodie)\b/],
+  ['Short', /\b(short|shorts|bermuda|bermudas)\b/],
+  ['Jean', /\b(jean|jeans)\b/],
+  ['Pantalón', /\b(pantalon|pantalones|palazzo|calza|calzas|jogger|joggers|babucha|cargo|oxford)\b/],
+  ['Pollera', /\b(pollera|polleras|falda|minifalda)\b/],
+  ['Camisa', /\b(camisa|camisas|blusa|blusas|camisola)\b/],
+  ['Remera', /\b(remera|remeras|remeron|musculosa|musculosas|polera)\b/],
+  ['Top', /\b(top|tops|body|bodys|corset|corse|bralette|crop)\b/]];
+function adivinarCat(txt) { const t = norm(txt); const r = CAT_PALABRAS.find(([, re]) => re.test(t)); return r ? r[0] : ''; }
+/** Talles más usados en esa categoría (si no hay historia: números para pantalón/jean/short, letras para el resto). */
+function adivinarTipo(cat) {
+  const n = {}; DB.modelos.forEach(m => { if (m.categoria === cat && m.tipoTalle && m.tipoTalle !== 'unico') n[m.tipoTalle] = (n[m.tipoTalle] || 0) + 1; });
+  const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+  return top ? top[0] : ['Jean', 'Pantalón', 'Short'].includes(cat) ? 'numeros' : 'letras';
+}
+function modeloVacio(l, extra) { const cat = l ? adivinarCat(l.descripcion) : ''; return Object.assign({ k: uid('k'), mid: null, nombre: l ? l.descripcion : '', categoria: cat, tipoTalle: adivinarTipo(cat), talles: {}, precioVenta: l ? num(l.precioVenta) : 0, repos: false }, extra || {}); }
 
 /** Compra del formato anterior (artículos con código de stock) → líneas con un modelo de talle único. */
 function desdeArticulos(c) {
@@ -623,7 +650,7 @@ function partir(c) {
   const pub = { v: 3 };
   ['id', 'tipo', 'estado', 'nombre', 'fecha', 'creado', 'recibida'].forEach(k => { if (c[k] !== undefined && c[k] !== null) pub[k] = c[k]; });
   pub.lineas = c.lineas.map(l => ({ lid: l.lid, descripcion: l.descripcion || '', qty: +l.qty || 0, reint: +l.reint || 0, ...(num(l.precioVenta) ? { precioVenta: num(l.precioVenta) } : {}), ...(l.mid ? { mid: l.mid } : {}),
-    modelos: (l.modelos || []).map(mo => ({ k: mo.k, mid: mo.mid || null, nombre: mo.nombre || '', categoria: mo.categoria || 'Otro', tipoTalle: mo.tipoTalle || 'unico', talles: mo.talles || {}, precioVenta: num(mo.precioVenta), repos: !!mo.repos, ...(mo.web ? { web: mo.web } : {}) })) }));
+    modelos: (l.modelos || []).map(mo => ({ k: mo.k, mid: mo.mid || null, nombre: mo.nombre || '', categoria: mo.categoria || '', tipoTalle: mo.tipoTalle || 'unico', talles: mo.talles || {}, precioVenta: num(mo.precioVenta), repos: !!mo.repos, ...(mo.res ? { res: true } : {}), ...(mo.impreso && Object.keys(mo.impreso).length ? { impreso: mo.impreso } : {}), ...(mo.web ? { web: mo.web } : {}) })) }));
   const priv = { blue: num(c.blue), uyu: num(c.uyu), costoImp: num(c.costoImp), l: {} };
   c.lineas.forEach(l => { const o = {}; PRIV_L.forEach(k => { if (num(l[k])) o[k] = num(l[k]); }); priv.l[l.lid] = o; });
   return { pub, priv };
@@ -694,19 +721,25 @@ const lineaDe = (c, lid) => c && c.lineas.find(l => l.lid === lid);
 
 // ── Cálculos ──
 // Importación: costo = precio real / blue × dólar + (gasto de importación + lo pagado por lo que no llegó) repartido entre lo recibido.
+// comoRecibida = 'parcial' (pantalla Recibir mientras se carga): una línea que todavía no tiene nada cargado no es faltante
+// (cuenta con sus pedidas), así el costo no se infla repartiendo todo lo que falta cargar entre las primeras prendas.
 function calcCompra(c, comoRecibida) {
-  const imp = c.tipo !== 'local', blue = num(c.blue), uyu = num(c.uyu), recib = comoRecibida || c.estado !== 'pedida';
+  const imp = c.tipo !== 'local', blue = num(c.blue), uyu = num(c.uyu), recib = !!comoRecibida || c.estado !== 'pedida', parcial = comoRecibida === 'parcial';
   const t = { pedU: 0, recU: 0, faltU: 0, faltUYU: 0, arsReal: 0, costo: 0, venta: 0, costoConVenta: 0 };
   for (const l of c.lineas) {
     l._rec = unidadesLinea(l);
     l._base = imp ? (blue > 0 && uyu > 0 ? num(l.precioReal) / blue * uyu : 0) : num(l.precioCompra);
-    l._falt = imp && recib ? Math.max(0, (+l.qty || 0) - l._rec - (+l.reint || 0)) : 0;
+    l._sinCargar = parcial && !l._rec;
+    l._falt = imp && recib && !l._sinCargar ? Math.max(0, (+l.qty || 0) - l._rec - (+l.reint || 0)) : 0;
+    if (l._sinCargar) t.sinCargarU = (t.sinCargarU || 0) + (+l.qty || 0);
     t.pedU += +l.qty || 0; t.recU += l._rec; t.faltU += l._falt; t.faltUYU += l._falt * l._base; t.arsReal += num(l.precioReal) * (+l.qty || 0);
   }
-  const unidades = imp ? (recib ? t.recU : t.pedU) : t.recU;
+  const unidades = imp ? (recib ? t.recU + (t.sinCargarU || 0) : t.pedU) : t.recU;
   const prop = imp && unidades ? (num(c.costoImp) + t.faltUYU) / unidades : 0;
+  const pGasto = imp && unidades ? num(c.costoImp) / unidades : 0, pFalt = imp && unidades ? t.faltUYU / unidades : 0;
   for (const l of c.lineas) {
     l._costo = l._base ? l._base + prop : 0;
+    l._gasto = l._base ? pGasto : 0; l._faltP = l._base ? pFalt : 0;   // desglose por unidad (UYU)
     l._min = l._costo ? l._costo / (imp ? 0.6 : 0.7) : 0;
     const u = imp && !recib ? (+l.qty || 0) : l._rec;
     t.costo += u * l._costo;
@@ -937,7 +970,7 @@ function render() {
   });
 }
 const optsLista = (arr, sel, txt) => arr.map(v => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(txt ? txt(v) : v)}</option>`).join('');
-const optsCat = (sel, todas) => (todas ? '<option value="">Todas las categorías</option>' : '') + optsLista(CATEGORIAS, sel);
+const optsCat = (sel, todas) => (todas ? '<option value="">Todas las categorías</option>' : !sel ? '<option value="" selected>— Elegí —</option>' : '') + optsLista(CATEGORIAS, sel);
 const optsTipo = sel => Object.keys(TALLES).map(k => `<option value="${k}"${k === sel ? ' selected' : ''}>${TIPO_TXT[k]}</option>`).join('');
 const tallesTxt = mo => Object.entries(mo.talles || {}).filter(([, q]) => +q > 0).sort((a, b) => ordenTalle(a[0]) - ordenTalle(b[0])).map(([t, q]) => (t === 'U' ? '' : t + ' ') + q).join(' · ') || '—';
 
@@ -1137,6 +1170,7 @@ function entrarModelos(c, lineas) {
       let m = mo.mid && modeloById(mo.mid);
       if (!m) { m = crearModelo(mo); mo.mid = m.id; mo.repos = false; }
       else {
+        if (mo.res) Object.assign(m, { nombre: String(mo.nombre || m.nombre).trim(), categoria: mo.categoria || m.categoria || 'Otro', tipoTalle: mo.tipoTalle || m.tipoTalle });
         if (num(mo.precioVenta)) m.precioVenta = num(mo.precioVenta);
         if (m.activo === false || !(+m.num)) activar(m);
         if (mo.tipoTalle && m.tipoTalle !== mo.tipoTalle && mo.tipoTalle !== 'unico') m.tipoTalle = mo.tipoTalle;
@@ -1147,7 +1181,7 @@ function entrarModelos(c, lineas) {
         if (!(+q > 0)) continue;
         const s = asegurarVariante(m, t);
         mov(s.id, +q, 'compra', c.id);
-        etq.push({ sid: s.id, qty: +q });
+        etq.push({ sid: s.id, qty: Math.max(0, +q - (+(mo.impreso || {})[t] || 0)), precio: num(m.precioVenta) });   // lo ya impreso en Recibir no se repite
       }
       sincronizarVariantes(m);
     }
@@ -1249,50 +1283,169 @@ function detalleCompra(c) {
   </div>`;
 }
 /** Pantalla de recepción: cada línea pedida se abre en modelos (colores) con sus talles. */
+const faltaCargar = l => unidadesLinea(l) < (+l.qty || 0) - (+l.reint || 0);
+const pendientesEtq = mo => Object.entries(mo.talles || {}).reduce((n, [t, q]) => n + Math.max(0, (+q || 0) - (+(mo.impreso || {})[t] || 0)), 0);
 function recepcionHTML(c) {
   c.lineas.forEach(l => {
-    if (l.modelos.length) return;
-    const m = l.mid && modeloById(l.mid);   // reposición detectada al pedir: arranca como ese modelo (se puede deshacer)
-    l.modelos.push(modeloVacio(l, m ? { mid: m.id, repos: true, nombre: m.nombre, categoria: m.categoria, tipoTalle: m.tipoTalle || 'unico' } : {}));
+    if (!l.modelos.length) {
+      const m = l.mid && modeloById(l.mid);   // reposición detectada al pedir: arranca como ese modelo (se puede deshacer)
+      l.modelos.push(modeloVacio(l, m ? { mid: m.id, repos: true, nombre: m.nombre, categoria: m.categoria, tipoTalle: m.tipoTalle || 'unico' } : {}));
+    }
+    // Colores abiertos antes con "Remera / Letras" por defecto y sin nada cargado: toman lo que sugiere la descripción
+    l.modelos.forEach(mo => {
+      if (mo.mid || unidadesDe(mo) || mo.categoria !== 'Remera') return;
+      const cat = adivinarCat(mo.nombre) || adivinarCat(l.descripcion);
+      if (cat && cat !== 'Remera') { mo.categoria = cat; mo.tipoTalle = adivinarTipo(cat); }
+    });
   });
-  const t = calcCompra(c, true), id = esc(c.id);
+  const t = calcCompra(c, 'parcial'), id = esc(c.id), soloFalt = UI.rcFalt === c.id;
+  let pendTot = 0;
   const lineas = c.lineas.map(l => {
     const rec = unidadesLinea(l), falt = Math.max(0, (+l.qty || 0) - rec - (+l.reint || 0));
-    return `<div class="rc">
-      <div class="row"><b class="grow">${esc(l.descripcion)}</b><span class="small">pedidas <b>${l.qty}</b> · recibidas <b>${rec}</b>${falt ? ` · <span class="c-li">faltan ${falt}</span>` : rec > l.qty ? ` · <span class="c-pe">sobran ${rec - l.qty}</span>` : ' · <span class="c-ok">completa</span>'}</span></div>
+    const pendL = l.modelos.reduce((n, mo) => n + pendientesEtq(mo), 0); pendTot += pendL;
+    return `<div class="rc" id="rcl-${esc(l.lid)}"${soloFalt && !faltaCargar(l) ? ' hidden' : ''}>
+      <div class="row"><b class="grow">${esc(l.descripcion)}</b><span class="small">pedidas <b>${l.qty}</b> · recibidas <b>${rec}</b>${!rec ? ' · <span class="c-pe">sin cargar</span>' : falt ? ` · <span class="c-li">faltan ${falt}</span>` : rec > l.qty ? ` · <span class="c-pe">sobran ${rec - l.qty}</span>` : ' · <span class="c-ok">completa</span>'}</span></div>
       <div class="small muted">Costo por unidad: <b class="mono">${fmtD(l._costo)}</b> · mínimo ${fmtD(l._min)}${num(l.precioVenta) ? ` · venta pedida <b class="mono">${fmt(l.precioVenta)}</b>` : ''}</div>
+      <div class="small muted" style="font-size:11.5px">${l._base ? `precio real $${num(l.precioReal).toLocaleString('es-UY')} ARS → ${fmt(l._base)} UYU + gasto ${fmt(l._gasto)}${l._faltP >= 0.5 ? ` + faltantes ${fmt(l._faltP)}` : ''} = <b>${fmt(l._costo)}</b> por unidad` : 'Falta el precio real o el dólar (✏️ Editar datos) para calcular el costo.'}</div>
       ${l.modelos.map(mo => {
-        const a = ATTR('h', c, l, mo), ix = id + '-' + esc(mo.k), m = mo.mid && modeloById(mo.mid);
+        const a = ATTR('h', c, l, mo), ix = id + '-' + esc(mo.k), m = mo.mid && modeloById(mo.mid), tipo = mo.tipoTalle || 'unico', tl = TALLES[tipo];
+        const rg = (UI.rango || {})[mo.k] || {}, und = unidadesDe(mo), pend = pendientesEtq(mo);
+        const rango = tipo === 'unico' ? '' : `<div class="rc-rango">Del <select id="rgd-${ix}">${optsLista(tl, rg.d || tl[0])}</select> al <select id="rga-${ix}">${optsLista(tl, rg.a || tl[tl.length - 1])}</select> ·
+            <input id="rgq-${ix}" type="number" inputmode="numeric" min="0" value="${rg.q != null ? rg.q : 1}"> por talle
+            <button class="b sm" data-act="rcRango" ${a}>Aplicar</button><button class="b sm gh" data-act="rcTodos" ${a}>1 por talle (todos)</button><button class="b sm gh" data-act="rcLimpiar" ${a}>Limpiar</button></div>`;
+        const chip = m && mo.res ? `<div class="mt"><span class="chip">🏷️ Código reservado: <b class="mono">${esc(numTxt(m))}</b> (entra al stock al confirmar)</span></div>`
+          : m ? `<div class="mt"><span class="chip ac">🔁 Reposición de <b class="mono">${esc(numTxt(m))}</b> · quedan ${totalModelo(m)}</span> <button class="b sm gh" data-act="rcSinRepos" ${a}>No es reposición</button></div>` : '';
         return `<div class="rcm">
           <div class="row"><input class="grow" list="dl-modelos" id="rn-${ix}" data-chg="rcNom" ${a} value="${esc(mo.nombre)}" placeholder="Nombre con el color (ej: ${esc(l.descripcion)} blanca)">
             <button class="b sm" data-act="ftCompra" ${a} title="Fotos para el catálogo">📷 Fotos${fotosDe(m || mo).length ? ' (' + fotosDe(m || mo).length + ')' : ''}</button>
             <button class="b sm dan" data-act="rcDelMo" ${a} title="Quitar este color">✕</button></div>
-          ${m ? `<div class="mt"><span class="chip ac">🔁 Reposición de <b class="mono">${esc(numTxt(m))}</b> · quedan ${totalModelo(m)}</span> <button class="b sm gh" data-act="rcSinRepos" ${a}>No es reposición</button></div>` : ''}
+          ${chip}
           <div class="grid3 mt">
             <div><label class="lb">Categoría</label><select id="rc-${ix}" data-chg="rcCat" ${a}>${optsCat(mo.categoria)}</select></div>
-            <div><label class="lb">Talles</label><select id="rt-${ix}" data-chg="rcTipo" ${a}>${optsTipo(mo.tipoTalle)}</select></div>
+            <div><label class="lb">Talles</label><select id="rt-${ix}" data-chg="rcTipo" ${a}>${optsTipo(tipo)}</select></div>
             <div><label class="lb">Precio de venta</label>${inNum('', 'rp-' + ix, 'moPv', a, mo.precioVenta, '$ venta')}</div>
           </div>
-          <div class="tg mt">${TALLES[mo.tipoTalle || 'unico'].map(tt => `<label class="tq"><span>${mo.tipoTalle === 'unico' ? 'Cantidad' : tt}</span><input type="number" inputmode="numeric" min="0" id="rq-${ix}-${tt}" data-chg="rcTalle" data-t="${tt}" ${a} value="${(mo.talles || {})[tt] || ''}" placeholder="0"></label>`).join('')}</div>
-          ${mo._margen ? `<div class="small mt">Margen: <b class="${margenCls(mo._margen)}">${pctTxt(mo._margen)}</b></div>` : ''}
+          ${rango}
+          <div class="tg mt">${tl.map(tt => `<label class="tq"><span>${tipo === 'unico' ? 'Cantidad' : tt}</span><input type="number" inputmode="numeric" min="0" id="rq-${ix}-${tt}" data-chg="rcTalle" data-t="${tt}" ${a} value="${(mo.talles || {})[tt] || ''}" placeholder="0"></label>`).join('')}</div>
+          <div class="row mt small"><span class="grow">Total de este color: <b class="mono">${und}</b>${mo._margen ? ` · margen <b class="${margenCls(mo._margen)}">${pctTxt(mo._margen)}</b>` : ''}</span>
+            ${und ? `<button class="b sm" data-act="rcEtqMo" ${a}>🏷️ Etiquetas${pend ? ` (${pend})` : ' ✓'}</button>` : ''}</div>
         </div>`;
       }).join('')}
-      <button class="b sm mt" data-act="rcAddMo" ${ATTR('h', c, l)}>+ Otro color / modelo de esta línea</button>
+      <div class="row mt"><button class="b sm" data-act="rcAddMo" ${ATTR('h', c, l)}>+ Otro color / modelo de esta línea</button>
+        ${rec ? `<span class="grow"></span><button class="b sm" data-act="rcEtqLinea" ${ATTR('h', c, l)}>🏷️ Etiquetas de esta línea${pendL ? ` (${pendL})` : ' ✓'}</button>` : ''}</div>
     </div>`;
   }).join('');
+  const nFalt = c.lineas.filter(faltaCargar).length;
   return `<div class="card" style="margin-top:-2px">
     <div class="alert ac" style="font-weight:500">📥 <b>Recepción.</b> Cada línea arranca con su nombre: agregale el color y cargá cuántas llegaron de cada talle. Si vino en varios colores, tocá <b>+ Otro color</b>. Lo que no llegó queda como faltante y su costo se reparte entre lo recibido. Si es algo que ya tenías, elegilo de la lista (🔁 reposición, mismo número).</div>
+    <div class="rc-bus">
+      <div class="row"><input id="rc-q" class="grow" data-inp="rcBuscar" data-cid="${id}" data-enter="rcIrUnico" placeholder="🔎 Buscar prenda…" autocomplete="off" value="${esc(UI.rcQ || '')}" style="min-width:150px">
+        <button class="b sm${soloFalt ? ' pri' : ''}" data-act="rcSoloFalt" data-cid="${id}">${soloFalt ? '✓ ' : ''}Solo faltan cargar (${nFalt})</button>
+        <button class="b sm" data-act="rcEtqTodo" data-cid="${id}">🏷️ Imprimir lo cargado${pendTot ? ` (${pendTot})` : t.recU ? ' ✓' : ''}</button></div>
+      <div class="rc-res" id="rc-res">${rcResultados(c, UI.rcQ)}</div>
+    </div>
     ${lineas}
     <div class="sec-t">Resumen</div>
-    <div class="tiles">${tile('Recibidas / pedidas', `${t.recU} / ${t.pedU}`)}${tile('Faltantes', t.faltU ? `${t.faltU} u. · ${fmt(t.faltUYU)}` : '0', t.faltU ? 'c-li' : 'c-ok')}${tile('% gasto de importación', t.pctImp ? pctTxt(t.pctImp) : '—', 'c-gu')}${tile('% real con faltantes', t.pctReal ? pctTxt(t.pctReal) : '—', t.faltU ? 'c-li' : 'c-gu')}${tile('Venta estimada', fmtD(t.venta), 'c-ok')}</div>
+    <div class="tiles">${tile('Recibidas / pedidas', `${t.recU} / ${t.pedU}`)}${tile('Faltantes', t.faltU ? `${t.faltU} u. · ${fmt(t.faltUYU)}` : '0', t.faltU ? 'c-li' : 'c-ok', t.sinCargarU ? `+ ${t.sinCargarU} u. de líneas sin cargar` : '')}${tile('% gasto de importación', t.pctImp ? pctTxt(t.pctImp) : '—', 'c-gu')}${tile('% real con faltantes', t.pctReal ? pctTxt(t.pctReal) : '—', t.faltU ? 'c-li' : 'c-gu')}${tile('Venta estimada', fmtD(t.venta), 'c-ok')}</div>
+    ${t.sinCargarU ? '<div class="small muted mt">Mientras cargás, las líneas sin nada cargado no cuentan como faltantes. Al confirmar, lo que no llegó sí se reparte en el costo.</div>' : ''}
     <button class="b ok lg blk mt" data-act="rcOk" data-cid="${id}">✓ Confirmar recepción (entra al stock)</button>
     <button class="b gh blk mt" data-act="rcCerrar" data-cid="${id}">Seguir después (queda guardado)</button>
   </div>`;
+}
+/** Buscador de Recibir: todas las palabras, sin tildes ni mayúsculas, en la descripción o en los nombres de sus colores. */
+function rcCoinciden(c, q) {
+  const pal = norm(q).split(/\s+/).filter(Boolean); if (!pal.length) return [];
+  return c.lineas.filter(l => { const txt = norm([l.descripcion, ...l.modelos.map(mo => mo.nombre)].join(' ')); return pal.every(p => txt.includes(p)); });
+}
+function rcResultados(c, q) {
+  if (!String(q || '').trim()) return '';
+  const r = rcCoinciden(c, q);
+  if (!r.length) return '<span class="small muted">Sin coincidencias</span>';
+  return r.slice(0, 30).map(l => `<button class="b sm" data-act="rcIr" data-cid="${esc(c.id)}" data-lid="${esc(l.lid)}">${esc(l.descripcion)} <span class="muted">${unidadesLinea(l)}/${l.qty}</span></button>`).join('') + (r.length > 30 ? `<span class="small muted">y ${r.length - 30} más…</span>` : '');
+}
+function rcIr(cid, lid) {
+  let el = document.getElementById('rcl-' + lid);
+  if (el && el.hidden) { UI.rcFalt = null; render(); el = document.getElementById('rcl-' + lid); }
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 1300);
+}
+/** Carga rápida de talles: rango "del X al Y" con N por talle (el resto queda como está), 1 en todos, o limpiar. */
+function rcTallesRapido(d, modo) {
+  const { mo } = recibirDe(d); if (!mo) return;
+  const tl = TALLES[mo.tipoTalle || 'unico'], ix = d.cid + '-' + d.k, v = k => (document.getElementById(k + '-' + ix) || {}).value;
+  mo.talles = mo.talles || {};
+  if (modo === 'limpiar') mo.talles = {};
+  else {
+    let i0 = 0, i1 = tl.length - 1, q = 1;
+    if (modo === 'rango') {
+      i0 = tl.indexOf(v('rgd')); i1 = tl.indexOf(v('rga')); q = Math.max(0, parseInt(v('rgq'), 10) || 0);
+      if (i0 < 0 || i1 < 0) return;
+      if (i0 > i1) [i0, i1] = [i1, i0];
+      UI.rango = UI.rango || {}; UI.rango[mo.k] = { d: tl[i0], a: tl[i1], q };
+    }
+    for (let i = i0; i <= i1; i++) { if (q) mo.talles[tl[i]] = q; else delete mo.talles[tl[i]]; }
+  }
+  saveCompras(); render();
+}
+/** Etiquetas antes de confirmar: se reserva el código (modelo y talles con stock 0, sin mostrarse en Pedidos). El stock entra recién al confirmar. */
+function reservarCodigos(c, mos) {
+  const sinNom = mos.filter(mo => unidadesDe(mo) && !String(mo.nombre || '').trim()).length;
+  if (sinNom) { toast('Poné el nombre (con el color) antes de imprimir'); return false; }
+  mutStock(() => mos.forEach(mo => {
+    if (!unidadesDe(mo)) return;
+    let m = mo.mid && modeloById(mo.mid);
+    if (!m) { m = crearModelo(mo); m.activo = false; mo.mid = m.id; mo.res = true; mo.repos = false; }
+    else if (mo.res) Object.assign(m, { nombre: mo.nombre, categoria: mo.categoria || m.categoria, tipoTalle: mo.tipoTalle || m.tipoTalle, precioVenta: num(mo.precioVenta) });
+    Object.entries(mo.talles || {}).forEach(([t, q]) => { if (+q > 0) asegurarVariante(m, t); });
+    sincronizarVariantes(m);
+  }));
+  return true;
+}
+/** Abre la ventana de etiquetas con lo cargado. pend: solo lo que falta imprimir (si no hay nada, ofrece reimprimir). */
+function rcEtiquetas(c, mos, titulo) {
+  mos = mos.filter(mo => unidadesDe(mo));
+  if (!mos.length) return toast('Todavía no cargaste cantidades');
+  let pend = mos.some(mo => pendientesEtq(mo));
+  if (!pend && !confirm('Ya imprimiste todo lo cargado acá.\n\n¿Reimprimir?')) return;
+  if (!reservarCodigos(c, mos)) return;
+  const items = [];
+  c.lineas.forEach(l => l.modelos.forEach(mo => {
+    if (!mos.includes(mo)) return;
+    const m = modeloById(mo.mid); if (!m) return;
+    Object.entries(mo.talles || {}).sort((a, b) => ordenTalle(a[0]) - ordenTalle(b[0])).forEach(([t, q]) => {
+      const n = pend ? Math.max(0, (+q || 0) - (+(mo.impreso || {})[t] || 0)) : +q || 0;
+      const sv = DB.stock.find(x => x.modeloId === m.id && x.talle === t);
+      if (sv && n > 0) items.push({ sid: sv.id, qty: n, precio: num(mo.precioVenta) || num(m.precioVenta), mk: { cid: c.id, lid: l.lid, k: mo.k, t } });
+    });
+  }));
+  saveCompras(); render();
+  ETQ = items;
+  pintarEtiquetas((titulo || '') + (pend ? '' : ' · reimpresión'));
+}
+/** Después de imprimir desde Recibir: anota qué talles ya tienen etiqueta, para no repetir. */
+function marcarImpresas(lista) {
+  let hubo = false;
+  lista.forEach(e => {
+    if (!e.mk || !(+e.qty > 0)) return;
+    const c = compraById(e.mk.cid), l = lineaDe(c, e.mk.lid), mo = l && l.modelos.find(x => x.k === e.mk.k); if (!mo) return;
+    mo.impreso = mo.impreso || {};
+    mo.impreso[e.mk.t] = Math.min(+(mo.talles || {})[e.mk.t] || 0, (+mo.impreso[e.mk.t] || 0) + (+e.qty));
+    hubo = true;
+  });
+  if (hubo) { saveCompras(); render(); }
 }
 function recibirDe(d) { const c = compraById(d.cid), l = lineaDe(c, d.lid), mo = l && l.modelos.find(x => x.k === d.k); return { c, l, mo }; }
 function rcNombre(d, el) {
   const { c, mo } = recibirDe(d); if (!mo) return;
   const m = buscarModelo(el.value);
+  if (mo.res && mo.mid) {   // código reservado (ya puede tener etiquetas impresas): se renombra ese mismo modelo
+    const r = modeloById(mo.mid), nom = String(el.value || '').replace(/^#?\d+\s*·\s*/, '').replace(/\s*\(antes [^)]*\)$/, '').trim();
+    if (!nom) { toast('El nombre no puede quedar vacío'); render(); return; }
+    mo.nombre = nom; if (r) mutStock(() => { r.nombre = nom; sincronizarVariantes(r); });
+    saveCompras(); render(); return;
+  }
   if (m && mo.mid !== m.id && confirm(`Ya existe "${etiquetaModelo(m)}" (quedan ${totalModelo(m)}).\n\n¿Es reposición del mismo artículo?\nAceptar = se suma a ese modelo (mismo número).\nCancelar = es un modelo nuevo.`)) {
     Object.assign(mo, { mid: m.id, repos: true, nombre: m.nombre, categoria: m.categoria, tipoTalle: m.tipoTalle || 'unico', precioVenta: num(mo.precioVenta) || num(m.precioVenta) });
     if (mo.web) { pasarFotosAlModelo(mo, m); put('emma_modelos'); }
@@ -1308,9 +1461,12 @@ async function confirmarRecepcion(cid) {
   if (!t.recU) return toast('Cargá cuántas llegaron de cada talle');
   const sinNombre = c.lineas.some(l => l.modelos.some(mo => unidadesDe(mo) && !String(mo.nombre || '').trim()));
   if (sinNombre) return toast('Hay colores con unidades y sin nombre');
+  const sinCat = c.lineas.reduce((n, l) => n + l.modelos.filter(mo => unidadesDe(mo) && !mo.categoria && !(mo.mid && !mo.res)).length, 0);
+  if (sinCat) return toast(`${sinCat} color(es) sin categoría: elegila antes de confirmar`, 4500);
+  const sinCargar = c.lineas.filter(l => !unidadesLinea(l));
   const sinPv = c.lineas.reduce((n, l) => n + l.modelos.filter(mo => unidadesDe(mo) && !num(mo.precioVenta)).length, 0);
   if (sinPv) return toast(`${sinPv} modelo(s) sin precio de venta: completalo antes de confirmar (la etiqueta lleva el precio)`, 4500);
-  if (!confirm(`Confirmar recepción de "${c.nombre}":\n\n• Recibidas: ${t.recU} de ${t.pedU} unidades\n• Faltantes: ${t.faltU}${t.faltU ? ' (' + fmt(t.faltUYU) + ', se reparte en el costo)' : ''}${sinPv ? `\n• ${sinPv} modelo(s) sin precio de venta (la etiqueta sale sin precio)` : ''}\n\nLo recibido entra al stock. ¿Seguir?`)) return;
+  if (!confirm(`Confirmar recepción de "${c.nombre}":\n\n• Recibidas: ${t.recU} de ${t.pedU} unidades\n• Faltantes: ${t.faltU}${t.faltU ? ' (' + fmt(t.faltUYU) + ', se reparte en el costo)' : ''}${sinCargar.length ? `\n• ⚠️ ${sinCargar.length} línea(s) sin nada cargado: ${sinCargar.slice(0, 5).map(l => l.descripcion).join(', ')}${sinCargar.length > 5 ? '…' : ''} (cuentan como faltantes)` : ''}${sinPv ? `\n• ${sinPv} modelo(s) sin precio de venta (la etiqueta sale sin precio)` : ''}\n\nLo recibido entra al stock. ¿Seguir?`)) return;
   c.lineas.forEach(l => { l.modelos = l.modelos.filter(mo => unidadesDe(mo) > 0); });
   const etq = entrarModelos(c, c.lineas);
   c.estado = 'recibida'; c.recibida = hoyISO();
@@ -1318,7 +1474,8 @@ async function confirmarRecepcion(cid) {
   await saveCompras();
   pintarDatalist();
   render();
-  abrirEtiquetas(etq, `✓ Recibida · ${t.recU} unidades entraron al stock${t.faltU ? ` · ⚠️ ${t.faltU} faltantes` : ''}`);
+  const yaImp = c.lineas.reduce((n, l) => n + l.modelos.reduce((k, mo) => k + Object.values(mo.impreso || {}).reduce((a, b) => a + (+b || 0), 0), 0), 0);
+  abrirEtiquetas(etq, `✓ Recibida · ${t.recU} unidades entraron al stock${t.faltU ? ` · ⚠️ ${t.faltU} faltantes` : ''}${yaImp ? ` · ${yaImp} etiquetas ya impresas en Recibir (no se repiten)` : ''}`);
 }
 /** Faltante que llegó después: entra al stock en el modelo/talle que se elija. */
 function llegoDespues(d) {
@@ -1787,22 +1944,22 @@ function aplicarConteo() {
 // ─── ETIQUETAS DE PRENDA (rollo chico) ────────────────────────
 // Código grande, talle bien grande, nombre (2 renglones), precio de lista y QR "P" + código (el escáner distingue prenda / pedido / Grisal).
 /** Etiqueta chica de la prenda (impresora.js): código de 4 cifras, código de barras "P0001", talle y precio. */
-function etqPrendaHTML(s) {
+function etqPrendaHTML(s, precio) {
   const m = modeloById(s.modeloId) || {};
-  return etqPrendaChicaHTML({ codigo: s.codigo, talle: s.talle, precio: num(m.precioVenta || s.precioVenta) });
+  return etqPrendaChicaHTML({ codigo: s.codigo, talle: s.talle, precio: precio != null ? num(precio) : num(m.precioVenta || s.precioVenta) });
 }
 let ETQ = [];
 /** Ventana para elegir cuántas etiquetas de cada talle imprimir. items: [{ sid, qty }] */
 function abrirEtiquetas(items, titulo) {
   const junt = new Map();
-  for (const it of items || []) if (it.qty > 0) junt.set(it.sid, (junt.get(it.sid) || 0) + it.qty);
-  ETQ = [...junt].map(([sid, qty]) => ({ sid, qty })).filter(e => stockById(e.sid));
+  for (const it of items || []) if (it.qty > 0) { const j = junt.get(it.sid); if (j) j.qty += it.qty; else junt.set(it.sid, { sid: it.sid, qty: it.qty, ...(it.precio != null ? { precio: it.precio } : {}) }); }
+  ETQ = [...junt.values()].filter(e => stockById(e.sid));
   if (!ETQ.length) { if (titulo) toast(titulo); return; }
   pintarEtiquetas(titulo);
 }
 function pintarEtiquetas(titulo) {
   const total = ETQ.reduce((n, e) => n + (+e.qty || 0), 0);
-  const sinPv = ETQ.filter(e => { const s = stockById(e.sid), m = s && modeloById(s.modeloId); return !num(m ? m.precioVenta : s.precioVenta); }).length;
+  const sinPv = ETQ.filter(e => { const s = stockById(e.sid), m = s && modeloById(s.modeloId); return !num(e.precio != null ? e.precio : m ? m.precioVenta : s.precioVenta); }).length;
   showModal(`${titulo ? `<div class="alert ok mb">${esc(titulo)}</div>` : ''}<h3>🏷️ Etiquetas de prenda</h3>
     <p class="small muted mb">Una por unidad, para pegarle a cada prenda. Ajustá las cantidades si hace falta (0 = no imprimir).</p>
     ${sinPv ? `<div class="alert pe mb">⚠️ ${sinPv} sin precio de venta: salen sin precio.</div>` : ''}
@@ -1812,7 +1969,7 @@ function pintarEtiquetas(titulo) {
   $('#mbox').dataset.tipo = 'etq';
 }
 function imprimirEtiquetas(lista) {
-  const html = lista.flatMap(e => { const s = stockById(e.sid); return s ? Array(Math.max(0, +e.qty || 0)).fill(etqPrendaHTML(s)) : []; });
+  const html = lista.flatMap(e => { const s = stockById(e.sid); return s ? Array(Math.max(0, +e.qty || 0)).fill(etqPrendaHTML(s, e.precio)) : []; });
   if (!html.length) return toast('No hay etiquetas para imprimir');
   if (html.length > 600 && !confirm(`Son ${html.length} etiquetas. ¿Imprimir igual?`)) return;
   imprimirChicas(html.join(''));
@@ -2146,10 +2303,19 @@ const ACT = {
   cabEdit: d => { UI.cabEdit = UI.cabEdit === d.cid ? null : d.cid; render(); },
   cabGuardar: d => guardarCabecera(d.cid),
   delCompra: d => borrarCompra(d.cid),
-  rcAbrir: d => { UI.recibir = d.cid; render(); pintarDatalist(); },
+  rcAbrir: d => { UI.recibir = d.cid; UI.rcQ = ''; UI.rcFalt = null; render(); pintarDatalist(); },
+  rcIr: d => rcIr(d.cid, d.lid),
+  rcIrUnico: d => { const c = compraById(d.cid), r = c ? rcCoinciden(c, UI.rcQ) : []; if (r.length === 1) rcIr(d.cid, r[0].lid); else if (r.length) toast(`${r.length} coincidencias: tocá una`); },
+  rcSoloFalt: d => { UI.rcFalt = UI.rcFalt === d.cid ? null : d.cid; render(); },
+  rcRango: d => rcTallesRapido(d, 'rango'),
+  rcTodos: d => rcTallesRapido(d, 'todos'),
+  rcLimpiar: d => { const { mo } = recibirDe(d); if (mo && unidadesDe(mo) && !confirm('¿Borrar las cantidades de todos los talles de este color?')) return; rcTallesRapido(d, 'limpiar'); },
+  rcEtqMo: d => { const { c, mo } = recibirDe(d); if (mo) rcEtiquetas(c, [mo], mo.nombre); },
+  rcEtqLinea: d => { const { c, l } = recibirDe(d); if (l) rcEtiquetas(c, l.modelos, l.descripcion); },
+  rcEtqTodo: d => { const c = compraById(d.cid); if (c) rcEtiquetas(c, c.lineas.flatMap(l => l.modelos), 'Lo cargado de ' + c.nombre); },
   rcCerrar: () => { UI.recibir = null; render(); },
   rcAddMo: d => { const { c, l } = recibirDe(d); if (!l) return; const ult = l.modelos[l.modelos.length - 1]; l.modelos.push(modeloVacio(l, ult ? { categoria: ult.categoria, tipoTalle: ult.tipoTalle, precioVenta: ult.precioVenta } : {})); saveCompras(); render(); },
-  rcDelMo: d => { const { l, mo } = recibirDe(d); if (!mo) return; if (unidadesDe(mo) && !confirm('¿Quitar este color con sus cantidades?')) return; if (fotosDe(mo).length && !confirm('Este color tiene fotos cargadas: se borran. ¿Seguir?')) return; l.modelos = l.modelos.filter(x => x !== mo); borrarDeStorage(fotosDe(mo).map(f => f.p)); saveCompras(); render(); },
+  rcDelMo: d => { const { l, mo } = recibirDe(d); if (!mo) return; if (unidadesDe(mo) && !confirm('¿Quitar este color con sus cantidades?')) return; if (fotosDe(mo).length && !confirm('Este color tiene fotos cargadas: se borran. ¿Seguir?')) return; const mres = mo.res && modeloById(mo.mid); if (mres) mutStock(() => { mres.archivado = ahoraISO(); }); l.modelos = l.modelos.filter(x => x !== mo); borrarDeStorage(fotosDe(mo).map(f => f.p)); saveCompras(); render(); },
   rcSinRepos: d => { const { mo } = recibirDe(d); if (!mo) return; mo.mid = null; mo.repos = false; saveCompras(); render(); },
   rcOk: d => confirmarRecepcion(d.cid),
   lnLlego: d => llegoDespues(d),
@@ -2163,7 +2329,7 @@ const ACT = {
   },
   etqVar: d => { const q = Math.max(0, parseInt(($('#eq-' + d.id) || {}).value, 10) || 0); if (!q) return toast('Poné cuántas etiquetas'); ETQ = [{ sid: d.id, qty: q }]; imprimirEtiquetas(ETQ); },
   etqModelo: d => { const items = variantesDe(d.id).filter(s => s.activo !== false && +s.stock > 0).map(s => ({ sid: s.id, qty: +s.stock })); if (!items.length) return toast('No hay stock para etiquetar'); abrirEtiquetas(items); },
-  etqImprimir: () => { $$('[data-eti]').forEach(i => { const e = ETQ[+i.dataset.eti]; if (e) e.qty = Math.max(0, parseInt(i.value, 10) || 0); }); imprimirEtiquetas(ETQ); },
+  etqImprimir: () => { $$('[data-eti]').forEach(i => { const e = ETQ[+i.dataset.eti]; if (e) e.qty = Math.max(0, parseInt(i.value, 10) || 0); }); imprimirEtiquetas(ETQ); marcarImpresas(ETQ); },
   etqProbar: () => {
     const s = DB.stock.find(x => x.activo !== false && x.modeloId && x.talle !== 'U') || DB.stock.find(x => x.activo !== false && x.modeloId);
     if (!s) return toast('Todavía no hay artículos');
@@ -2253,7 +2419,8 @@ const INP = {
   cab: el => { const b = BOR[el.dataset.b]; if (!b) return; b[el.dataset.f] = el.value; saveBorr(); render(); },
   prev: () => { if (UI.tab === 'imp') previewImp(); else previewLocal(); },
   lnPvVivo: el => { const { l } = lineaCtx(el.dataset), sp = l && document.getElementById('mg-' + el.id.slice(3)); if (sp) sp.innerHTML = margenVenta(el.value, l._costo, l._min); },
-  stkQ: el => { UI.stk.q = el.value; UI.stk.max = 80; renderStock(); }
+  stkQ: el => { UI.stk.q = el.value; UI.stk.max = 80; renderStock(); },
+  rcBuscar: el => { UI.rcQ = el.value; const c = compraById(el.dataset.cid), r = $('#rc-res'); if (c && r) r.innerHTML = rcResultados(c, el.value); }
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');

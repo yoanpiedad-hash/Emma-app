@@ -36,6 +36,8 @@ En cada publicación:
 - Restaurar una copia (clave de servicio o SQL Editor) carga los números tal cual: los triggers solo actúan con el rol `authenticated`.
 - **Código de prenda:** 4 cifras, uno por talle (fila de stock), sube solo (0001, 0002…). El código de barras de la etiqueta es Code 128 con "P" adelante (`P0001`): así el escáner distingue prenda de pedido (5 cifras). Si dos equipos usan el mismo, la base le da el siguiente a la nueva y marca `codigoReasignado`. El número de modelo (`m.num`) sigue existiendo para buscar.
 - Ajuste: cantidad real + motivo (`abrirAjuste`). Reinicio: 📋 Conteo físico en Stock (motivo `conteo`).
+- **Importación pedida → Recibir:** cada línea puede llevar `precioVenta` (parte pública; el PDF del importador no lo muestra) y `mid` si es reposición; los colores arrancan con eso. En Recibir el costo se calcula con `calcCompra(c, 'parcial')`: las líneas sin nada cargado no son faltantes (si no, todo lo no cargado se repartía entre las primeras prendas). Al confirmar sí cuentan.
+- **Etiquetas antes de confirmar (Recibir):** se reserva el código: se crea el modelo inactivo (`mo.res`) y sus talles con stock 0 (no se ven en Pedidos). El stock entra recién al confirmar; `mo.impreso` evita repetir etiquetas.
 - Una sola configuración de impresora por equipo: `impresora.js` (envíos térmica 10×15 o A4; rollo chico ancho × alto).
 
 ## Catálogo web (Paso 3, migración `20261124_catalogo_publico.sql`)
