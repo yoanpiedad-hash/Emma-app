@@ -226,10 +226,11 @@ header .nube{flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
   <div class="card">
     <div class="card-t">📤 Agregar al pedido <span style="text-transform:none;font-weight:500">(sin talles ni colores: eso va al recibir)</span></div>
     <div class="grid2">
-      <div class="full"><label class="lb">Descripción</label><input id="ai-desc" placeholder="ej: Remera broderi" data-enter="addImp"></div>
+      <div class="full"><label class="lb">Descripción</label><input id="ai-desc" list="dl-modelos" autocomplete="off" data-chg="aiDesc" placeholder="ej: Remera broderi" data-enter="addImp"><div id="ai-rep"></div></div>
       <div><label class="lb">Cantidad</label><input type="number" inputmode="numeric" id="ai-qty" data-inp="prev" data-enter="addImp" placeholder="ej: 10"></div>
       <div><label class="lb">Precio importador (ARS)</label><input type="text" inputmode="decimal" id="ai-pimp" data-inp="prev" data-enter="addImp" placeholder="ej: 8000"></div>
-      <div class="full"><label class="lb">Precio real (ARS)</label><input type="text" inputmode="decimal" id="ai-preal" data-inp="prev" data-enter="addImp" placeholder="ej: 12000"></div>
+      <div><label class="lb">Precio real (ARS)</label><input type="text" inputmode="decimal" id="ai-preal" data-inp="prev" data-enter="addImp" placeholder="ej: 12000"></div>
+      <div><label class="lb">Venta $ (UYU) <span class="c-ac">— opcional</span></label><input type="text" inputmode="decimal" id="ai-pv" data-inp="prev" data-enter="addImp" placeholder="ej: 1290"></div>
     </div>
     <div id="ai-prev"></div>
     <button class="b pri blk mt" data-act="addImp">+ Agregar al pedido</button>
@@ -603,7 +604,7 @@ const BORRADAS = new Set(); // compras eliminadas en esta sesión
 const PRIV_L = ['precioImp', 'precioReal', 'precioCompra'];
 const unidadesDe = mo => Object.values(mo.talles || {}).reduce((n, q) => n + (+q || 0), 0);
 const unidadesLinea = l => (l.modelos || []).reduce((n, mo) => n + unidadesDe(mo), 0);
-function modeloVacio(l, extra) { return Object.assign({ k: uid('k'), mid: null, nombre: l ? l.descripcion : '', categoria: 'Remera', tipoTalle: 'letras', talles: {}, precioVenta: 0, repos: false }, extra || {}); }
+function modeloVacio(l, extra) { return Object.assign({ k: uid('k'), mid: null, nombre: l ? l.descripcion : '', categoria: 'Remera', tipoTalle: 'letras', talles: {}, precioVenta: l ? num(l.precioVenta) : 0, repos: false }, extra || {}); }
 
 /** Compra del formato anterior (artículos con código de stock) → líneas con un modelo de talle único. */
 function desdeArticulos(c) {
@@ -621,7 +622,7 @@ function desdeArticulos(c) {
 function partir(c) {
   const pub = { v: 3 };
   ['id', 'tipo', 'estado', 'nombre', 'fecha', 'creado', 'recibida'].forEach(k => { if (c[k] !== undefined && c[k] !== null) pub[k] = c[k]; });
-  pub.lineas = c.lineas.map(l => ({ lid: l.lid, descripcion: l.descripcion || '', qty: +l.qty || 0, reint: +l.reint || 0,
+  pub.lineas = c.lineas.map(l => ({ lid: l.lid, descripcion: l.descripcion || '', qty: +l.qty || 0, reint: +l.reint || 0, ...(num(l.precioVenta) ? { precioVenta: num(l.precioVenta) } : {}), ...(l.mid ? { mid: l.mid } : {}),
     modelos: (l.modelos || []).map(mo => ({ k: mo.k, mid: mo.mid || null, nombre: mo.nombre || '', categoria: mo.categoria || 'Otro', tipoTalle: mo.tipoTalle || 'unico', talles: mo.talles || {}, precioVenta: num(mo.precioVenta), repos: !!mo.repos, ...(mo.web ? { web: mo.web } : {}) })) }));
   const priv = { blue: num(c.blue), uyu: num(c.uyu), costoImp: num(c.costoImp), l: {} };
   c.lineas.forEach(l => { const o = {}; PRIV_L.forEach(k => { if (num(l[k])) o[k] = num(l[k]); }); priv.l[l.lid] = o; });
@@ -991,11 +992,11 @@ function pintarForms() {
 // ─── 8. IMPORTACIÓN (pedido) Y COMPRA LOCAL (borradores) ──────
 function previewImp() {
   const d = BOR.imp, g = k => num($('#ai-' + k).value);
-  const blue = num(d.blue), uyu = num(d.uyu), preal = g('preal'), qty = Math.max(1, g('qty'));
+  const blue = num(d.blue), uyu = num(d.uyu), preal = g('preal'), qty = Math.max(1, g('qty')), pv = g('pv');
   if (!blue || !uyu || !preal) { $('#ai-prev').innerHTML = preal ? '<div class="prev muted">Cargá el dólar blue y el dólar en pesos para ver el costo.</div>' : ''; return; }
   const tu = d.lineas.reduce((s, l) => s + (+l.qty || 0), 0) + qty;
   const cf = preal / blue * uyu + (tu ? num(d.costoImp) / tu : 0);
-  $('#ai-prev').innerHTML = `<div class="prev"><span>Costo unitario aprox.: <b class="c-ok">${fmt(cf)}</b></span><span>Precio mínimo: <b class="c-pe">${fmt(cf / 0.6)}</b></span><span class="muted">El costo final se ajusta al recibir (faltantes).</span></div>`;
+  $('#ai-prev').innerHTML = `<div class="prev"><span>Costo unitario aprox.: <b class="c-ok">${fmt(cf)}</b></span><span>Precio mínimo: <b class="c-pe">${fmt(cf / 0.6)}</b></span>${pv ? `<span>${margenVenta(pv, cf, cf / 0.6)}</span>` : ''}<span class="muted">El costo final se ajusta al recibir (faltantes).</span></div>`;
 }
 function previewLocal() {
   const pc = num($('#al-pcomp').value), pv = num($('#al-pv').value);
@@ -1003,14 +1004,36 @@ function previewLocal() {
   const m = pv > 0 ? (pv - pc) / pv * 100 : 0;
   $('#al-prev').innerHTML = `<div class="prev"><span>Precio mínimo (30%): <b class="c-pe">${fmt(pc / 0.7)}</b></span>${pv ? `<span>Margen: <b class="${margenCls(m)}">${pctTxt(m)}</b></span>` : ''}</div>`;
 }
+/** Margen de un precio de venta contra el costo: % y $; abajo del mínimo en rojo (avisa, no bloquea). */
+function margenVenta(pv, costo, min) {
+  pv = num(pv); if (!pv) return '';
+  if (!(costo > 0)) return '<span class="small muted">margen: falta el costo</span>';
+  const m = (pv - costo) / pv * 100, bajo = min > 0 && pv < min;
+  return `<span class="small ${bajo ? 'c-li' : margenCls(m)}" style="white-space:nowrap"><b>${pctTxt(m)}</b> · ${fmt(pv - costo)}${bajo ? ' · <b>abajo del mínimo</b>' : ''}</span>`;
+}
+/** Línea nueva del pedido. Si la descripción es un modelo que ya existe (reposición) y no se puso venta, propone su precio de lista. */
+function lineaPedida(desc, qty, pimp, preal, pv) {
+  const m = buscarModelo(desc);
+  if (m) desc = m.nombre;
+  return { lid: uid('l'), descripcion: desc, qty, precioImp: num(pimp), precioReal: num(preal), precioVenta: Math.max(0, num(pv)) || (m ? num(m.precioVenta) : 0), ...(m ? { mid: m.id } : {}), reint: 0, modelos: [] };
+}
+/** Al escribir la descripción en el formulario: si ya existe, avisa que es reposición y propone su precio de lista. */
+function aiDesc() {
+  const el = $('#ai-desc'), m = buscarModelo(el.value);
+  if (!m) { $('#ai-rep').innerHTML = ''; return; }
+  el.value = m.nombre;
+  if (!num($('#ai-pv').value) && num(m.precioVenta)) $('#ai-pv').value = m.precioVenta;
+  $('#ai-rep').innerHTML = `<div class="small mt"><span class="chip ac">🔁 Ya existe <b class="mono">${esc(numTxt(m))}</b> · precio de lista ${fmt(m.precioVenta)}</span></div>`;
+  previewImp();
+}
 function agregarLineaImp() {
   const g = k => $('#ai-' + k).value.trim(), err = m => { $('#ai-err').textContent = m || ''; };
   err('');
   const desc = g('desc'), qty = parseInt(g('qty'), 10) || 0;
   if (!desc || qty < 1 || !num(g('preal'))) return err('Completá descripción, cantidad y precio real.');
-  BOR.imp.lineas.push({ lid: uid('l'), descripcion: desc, qty, precioImp: num(g('pimp')), precioReal: num(g('preal')), reint: 0, modelos: [] });
-  ['desc', 'pimp', 'preal', 'qty'].forEach(k => $('#ai-' + k).value = '');
-  $('#ai-prev').innerHTML = '';
+  BOR.imp.lineas.push(lineaPedida(desc, qty, g('pimp'), g('preal'), g('pv')));
+  ['desc', 'pimp', 'preal', 'qty', 'pv'].forEach(k => $('#ai-' + k).value = '');
+  $('#ai-prev').innerHTML = ''; $('#ai-rep').innerHTML = '';
   saveBorr(); render();
   $('#ai-desc').focus();
 }
@@ -1035,9 +1058,12 @@ function tablaLineasImp(c, ctx) {
   const fila = l => {
     const a = ATTR(ctx, c, l), id = ctx + '-' + esc(l.lid);
     const falt = recib && l._falt ? `<span class="chip li">faltan ${l._falt}</span>${!bloq ? ` <button class="b sm" data-act="lnLlego" ${a}>↩️ Llegó</button> <button class="b sm" data-act="lnReint" ${a}>💸 Reintegrado</button>` : ''}` : recib ? '<span class="chip ok">completa</span>' : '';
-    const precios = bloq ? '<td data-l="Costos" class="n muted">🔒</td>' : `<td data-l="P. imp ARS">${inNum('in-sm', 'pi-' + id, 'lnPrecio', a + ' data-f="precioImp"', l.precioImp, '$ imp.')}</td>
+    // Venta $ (solo en la pedida): en el celu va en su propio renglón (full)
+    const venta = recib ? '' : bloq ? `<td data-l="Venta $" class="n">${fmtD(l.precioVenta)}</td>`
+      : `<td data-l="Venta $" class="full vta"><span class="row" style="gap:6px;flex-wrap:nowrap;margin-left:auto">${inNum('in-sm', 'pv-' + id, 'lnPv', a, l.precioVenta, '$ venta', ` data-inp="lnPvVivo"`)}<span id="mg-${id}">${margenVenta(l.precioVenta, l._costo, l._min)}</span></span></td>`;
+    const precios = bloq ? '<td data-l="Costos" class="n muted">🔒</td>' + venta : `<td data-l="P. imp ARS">${inNum('in-sm', 'pi-' + id, 'lnPrecio', a + ' data-f="precioImp"', l.precioImp, '$ imp.')}</td>
       <td data-l="P. real ARS">${inNum('in-sm', 'pr-' + id, 'lnPrecio', a + ' data-f="precioReal"', l.precioReal, '$ real')}</td>
-      <td data-l="Costo UYU" class="n c-ok">${fmtD(l._costo)}</td><td data-l="Mín. venta" class="n c-pe">${fmtD(l._min)}</td>`;
+      ${venta}<td data-l="Costo UYU" class="n c-ok">${fmtD(l._costo)}</td><td data-l="Mín. venta" class="n c-pe">${fmtD(l._min)}</td>`;
     const modelos = recib ? (l.modelos || []).map(mo => {
       const m = mo.mid && modeloById(mo.mid);
       return `<tr class="sub"><td data-l="" class="full" colspan="3"><span class="cod">${m ? m.num : '?'}</span> ${esc(m ? m.nombre : mo.nombre)} <span class="muted small">· ${esc(tallesTxt(mo))}</span></td>
@@ -1052,7 +1078,8 @@ function tablaLineasImp(c, ctx) {
       <td data-l="" class="fin">${recib ? '' : `<button class="b sm dan" data-act="delLinea" ${a} title="Quitar"${bloq ? ' disabled' : ''}>✕</button>`}</td>
     </tr>${modelos}`;
   };
-  const th = bloq ? '<th class="n">Costos</th>' : '<th class="n">P. imp ARS</th><th class="n">P. real ARS</th><th class="n">Costo UYU</th><th class="n">Mín. venta</th>';
+  const thV = recib ? '' : '<th>Venta $</th>';
+  const th = bloq ? '<th class="n">Costos</th>' + thV : `<th class="n">P. imp ARS</th><th class="n">P. real ARS</th>${thV}<th class="n">Costo UYU</th><th class="n">Mín. venta</th>`;
   return `<table class="rt"><thead><tr><th>Descripción</th><th>${recib ? 'Pedidas' : 'Cant.'}</th><th class="n">${recib ? 'Recibidas' : ''}</th>${th}<th></th></tr></thead><tbody>${c.lineas.map(fila).join('')}</tbody></table>`;
 }
 /** Tabla de una compra local: cada línea es un modelo con sus talles. */
@@ -1075,16 +1102,17 @@ function tablaLocal(c, ctx) {
 function tilesCompra(c) {
   const t = c._t || calcCompra(c), recib = c.estado === 'recibida';
   if (c._bloqueada) return `<div class="tiles mt">${tile('Unidades', recib ? t.recU : t.pedU)}${recib && t.faltU ? tile('Faltantes', t.faltU, 'c-li') : ''}</div>`;
+  const vPed = recib ? 0 : c.lineas.reduce((n, l) => n + num(l.precioVenta) * (+l.qty || 0), 0), sinV = c.lineas.filter(l => !num(l.precioVenta)).length;
   const T = c.tipo === 'local'
     ? [['Unidades', t.recU, ''], ['Costo total UYU', fmtD(t.costo), 'c-pe'], ['Venta estimada', fmtD(t.venta), 'c-ok'], ['Ganancia estimada', t.venta ? fmt(t.ganancia) : '—', 'c-ok']]
     : [['Total ARS real', t.arsReal ? '$' + Math.round(t.arsReal).toLocaleString('es-UY') : '—', ''], ['Total USD real', t.usd ? 'U$S ' + Math.round(t.usd).toLocaleString('es-UY') : '—', 'c-bl'],
       [recib ? 'Recibidas / pedidas' : 'Unidades pedidas', recib ? `${t.recU} / ${t.pedU}` : t.pedU, ''],
       ...(recib ? [['Faltantes', t.faltU ? `${t.faltU} u. · ${fmt(t.faltUYU)}` : '0', t.faltU ? 'c-li' : 'c-ok']] : []),
       ['Costo total UYU', fmtD(t.costo), 'c-pe'],
-      ...(recib ? [['Venta estimada', fmtD(t.venta), 'c-ok'], ['Ganancia estimada', t.venta ? fmt(t.ganancia) : '—', 'c-ok']] : []),
+      ...(recib ? [['Venta estimada', fmtD(t.venta), 'c-ok'], ['Ganancia estimada', t.venta ? fmt(t.ganancia) : '—', 'c-ok']] : vPed ? [['Venta estimada', fmtD(vPed), 'c-ok', sinV ? `${sinV} línea${sinV === 1 ? '' : 's'} sin precio` : '']] : []),
       ['% gasto de importación', t.pctImp ? pctTxt(t.pctImp) : '—', 'c-gu'],
       ...(recib && t.faltU ? [['% real con faltantes', pctTxt(t.pctReal), 'c-li']] : [])];
-  return `<div class="tiles mt">${T.map(([l, v, cl]) => tile(l, v, cl)).join('')}</div>`;
+  return `<div class="tiles mt">${T.map(([l, v, cl, sub]) => tile(l, v, cl, sub)).join('')}</div>`;
 }
 function renderImp() {
   const d = BOR.imp; d.tipo = 'importacion'; d.estado = 'pedida'; calcCompra(d);
@@ -1136,7 +1164,7 @@ async function guardarPedido() {
   _guardando = true;
   try {
     const c = { id: uid('k'), tipo: 'importacion', estado: 'pedida', nombre: (d.nombre || '').trim() || 'Importación ' + fechaUY(d.fecha || hoyISO()), fecha: d.fecha || hoyISO(), creado: ahoraISO(),
-      blue: num(d.blue), uyu: num(d.uyu), costoImp: num(d.costoImp), lineas: d.lineas.map(l => ({ lid: l.lid, descripcion: l.descripcion, qty: +l.qty, precioImp: num(l.precioImp), precioReal: num(l.precioReal), reint: 0, modelos: [] })) };
+      blue: num(d.blue), uyu: num(d.uyu), costoImp: num(d.costoImp), lineas: d.lineas.map(l => ({ lid: l.lid, descripcion: l.descripcion, qty: +l.qty, precioImp: num(l.precioImp), precioReal: num(l.precioReal), precioVenta: num(l.precioVenta), ...(l.mid ? { mid: l.mid } : {}), reint: 0, modelos: [] })) };
     COMPRAS.unshift(c); ordenarCompras();
     await saveCompras();
     BOR.imp = borVacio('imp'); await flushBorr();
@@ -1196,6 +1224,7 @@ function detalleCompra(c) {
       <input id="ha-qty-${id}" type="number" inputmode="numeric" placeholder="Cantidad">
       <input id="ha-pimp-${id}" type="text" inputmode="decimal" placeholder="P. importador ARS">
       <input id="ha-preal-${id}" type="text" inputmode="decimal" placeholder="P. real ARS">
+      <input id="ha-pv-${id}" type="text" inputmode="decimal" placeholder="Venta $ (opcional)">
       <button class="b pri" data-act="histAdd" data-cid="${id}">+ Agregar</button>
     </div>` : '';
   const f = (k, lb, tipo, cls) => `<div${cls ? ' class="' + cls + '"' : ''}><label class="lb">${lb}</label><input id="hc-${k}-${id}" ${tipo === 'date' ? 'type="date"' : tipo ? 'type="text" inputmode="decimal"' : ''} value="${esc(k === 'fecha' ? c.fecha : tipo ? (num(c[k]) || '') : c[k])}"></div>`;
@@ -1221,13 +1250,17 @@ function detalleCompra(c) {
 }
 /** Pantalla de recepción: cada línea pedida se abre en modelos (colores) con sus talles. */
 function recepcionHTML(c) {
-  c.lineas.forEach(l => { if (!l.modelos.length) l.modelos.push(modeloVacio(l)); });
+  c.lineas.forEach(l => {
+    if (l.modelos.length) return;
+    const m = l.mid && modeloById(l.mid);   // reposición detectada al pedir: arranca como ese modelo (se puede deshacer)
+    l.modelos.push(modeloVacio(l, m ? { mid: m.id, repos: true, nombre: m.nombre, categoria: m.categoria, tipoTalle: m.tipoTalle || 'unico' } : {}));
+  });
   const t = calcCompra(c, true), id = esc(c.id);
   const lineas = c.lineas.map(l => {
     const rec = unidadesLinea(l), falt = Math.max(0, (+l.qty || 0) - rec - (+l.reint || 0));
     return `<div class="rc">
       <div class="row"><b class="grow">${esc(l.descripcion)}</b><span class="small">pedidas <b>${l.qty}</b> · recibidas <b>${rec}</b>${falt ? ` · <span class="c-li">faltan ${falt}</span>` : rec > l.qty ? ` · <span class="c-pe">sobran ${rec - l.qty}</span>` : ' · <span class="c-ok">completa</span>'}</span></div>
-      <div class="small muted">Costo por unidad: <b class="mono">${fmtD(l._costo)}</b> · mínimo ${fmtD(l._min)}</div>
+      <div class="small muted">Costo por unidad: <b class="mono">${fmtD(l._costo)}</b> · mínimo ${fmtD(l._min)}${num(l.precioVenta) ? ` · venta pedida <b class="mono">${fmt(l.precioVenta)}</b>` : ''}</div>
       ${l.modelos.map(mo => {
         const a = ATTR('h', c, l, mo), ix = id + '-' + esc(mo.k), m = mo.mid && modeloById(mo.mid);
         return `<div class="rcm">
@@ -1329,10 +1362,23 @@ function lineaCtx(d) {
 const guardarCtx = d => d.ctx === 'h' ? saveCompras() : saveBorr();
 function cambiarLinea(d, campo, v) {
   const { c, l } = lineaCtx(d); if (!l) return;
-  if (campo === 'descripcion') { const t = String(v || '').trim(); if (!t) { toast('La descripción no puede quedar vacía'); render(); return; } l.descripcion = t; }
+  if (campo === 'descripcion') {
+    const t = String(v || '').trim(); if (!t) { toast('La descripción no puede quedar vacía'); render(); return; }
+    const m = c.estado === 'pedida' && buscarModelo(t);
+    l.descripcion = m ? m.nombre : t;
+    if (c.estado === 'pedida') { if (m) l.mid = m.id; else delete l.mid; }
+    if (m && !num(l.precioVenta) && num(m.precioVenta)) cambiarVentaLinea(l, m.precioVenta);   // reposición: propone su precio de lista
+  }
+  else if (campo === 'precioVenta') cambiarVentaLinea(l, v);
   else if (campo === 'qty') { const n = Math.max(0, parseInt(v, 10) || 0); if (!n && c.estado === 'pedida') { toast('Para sacarla usá ✕'); render(); return; } l.qty = n; if (c.tipo === 'local' && l.modelos[0]) { /* en local la cantidad sale de los talles */ } }
   else if (PRIV_L.includes(campo)) l[campo] = Math.max(0, num(v));
   guardarCtx(d); render();
+}
+/** Precio de venta de la línea pedida. Los colores ya abiertos en Recibir que tenían el precio anterior (o ninguno) toman el nuevo. */
+function cambiarVentaLinea(l, v) {
+  const ant = num(l.precioVenta), nuevo = Math.max(0, num(v));
+  l.precioVenta = nuevo;
+  (l.modelos || []).forEach(mo => { if (!num(mo.precioVenta) || num(mo.precioVenta) === ant) mo.precioVenta = nuevo; });
 }
 function cambiarPv(d, v) {
   const { c, l, mo } = lineaCtx(d); if (!mo) return;
@@ -1369,7 +1415,7 @@ function histAdd(cid) {
   const g = k => { const el = document.getElementById('ha-' + k + '-' + cid); return el ? el.value.trim() : ''; };
   const desc = g('desc'), qty = parseInt(g('qty'), 10) || 0;
   if (!desc || qty < 1 || !num(g('preal'))) return toast('Completá descripción, cantidad y precio real');
-  c.lineas.push({ lid: uid('l'), descripcion: desc, qty, precioImp: num(g('pimp')), precioReal: num(g('preal')), reint: 0, modelos: [] });
+  c.lineas.push(lineaPedida(desc, qty, g('pimp'), g('preal'), g('pv')));
   saveCompras(); toast('✓ Agregada al pedido'); render();
 }
 function borrarCompra(cid) {
@@ -1527,7 +1573,7 @@ function exportCSV(src, tipo) {
       filas.push(['Descripción', 'Pedidas', 'Recibidas', 'Faltantes', 'Reintegradas', 'P. importador (ARS)', 'P. real (ARS)', 'Costo (UYU)', 'Mín. venta (UYU)', 'Número', 'Modelo', 'Talles', 'P. venta (UYU)', 'Margen %']);
       c.lineas.forEach(l => {
         const base = [l.descripcion, +l.qty || 0, l._rec, l._falt, +l.reint || 0, num(l.precioImp), num(l.precioReal), Math.round(l._costo), Math.round(l._min)];
-        if (!(l.modelos || []).length) filas.push(base.concat(['', '', '', '', '']));
+        if (!(l.modelos || []).length) { const pv = num(l.precioVenta); filas.push(base.concat(['', '', '', pv || '', pv && l._costo ? Math.round((pv - l._costo) / pv * 1000) / 10 : ''])); }
         (l.modelos || []).forEach((mo, i) => { const m = mo.mid && modeloById(mo.mid); filas.push((i ? ['', '', '', '', '', '', '', '', ''] : base).concat([m ? m.num : '', m ? m.nombre : mo.nombre, tallesTxt(mo), num(mo.precioVenta), Math.round(num(mo._margen) * 10) / 10])); });
       });
     }
@@ -2184,6 +2230,8 @@ const CHG = {
   lnDesc: (d, el) => cambiarLinea(d, 'descripcion', el.value),
   lnQty: (d, el) => cambiarLinea(d, 'qty', el.value),
   lnPrecio: (d, el) => cambiarLinea(d, d.f, el.value),
+  lnPv: (d, el) => cambiarLinea(d, 'precioVenta', el.value),
+  aiDesc: () => aiDesc(),
   moPv: (d, el) => cambiarPv(d, el.value),
   rcNom: (d, el) => rcNombre(d, el),
   rcCat: (d, el) => { const { mo } = recibirDe(d); if (mo) { mo.categoria = el.value; saveCompras(); } },
@@ -2204,6 +2252,7 @@ const CHG = {
 const INP = {
   cab: el => { const b = BOR[el.dataset.b]; if (!b) return; b[el.dataset.f] = el.value; saveBorr(); render(); },
   prev: () => { if (UI.tab === 'imp') previewImp(); else previewLocal(); },
+  lnPvVivo: el => { const { l } = lineaCtx(el.dataset), sp = l && document.getElementById('mg-' + el.id.slice(3)); if (sp) sp.innerHTML = margenVenta(el.value, l._costo, l._min); },
   stkQ: el => { UI.stk.q = el.value; UI.stk.max = 80; renderStock(); }
 };
 document.addEventListener('click', e => {
