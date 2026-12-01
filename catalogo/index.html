@@ -72,6 +72,11 @@ main.uno .nom{font-size:16px}main.uno .pre{font-size:20px}main.uno .t{min-width:
 .info{padding:12px 12px 14px;display:flex;flex-direction:column;gap:8px;flex:1}
 .nom{font-size:14px;font-weight:500;line-height:1.3}
 .pre{font-size:17px;font-weight:700;color:var(--ac)}
+.nom .var{color:var(--mu);font-weight:500;font-size:12px;margin-left:6px;letter-spacing:.3px}
+.cols{display:flex;flex-wrap:wrap;gap:6px}
+.col{height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--bd);background:var(--s2);font-size:11.5px;font-weight:500;color:var(--mu);letter-spacing:.3px}
+.col.on{background:var(--tx);color:#fff;border-color:var(--tx)}
+main.uno .col{height:34px;font-size:13px;padding:0 14px}
 .tl{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}
 .t{min-width:38px;height:34px;padding:0 9px;border-radius:9px;border:1px solid var(--bd);background:var(--s1);font-size:13px;font-weight:500;display:flex;align-items:center;justify-content:center}
 .t:active{transform:scale(.95)}
@@ -114,6 +119,10 @@ body.pausa .t{pointer-events:none;opacity:.45}
 .visor .top b{flex:1;font-size:14px;font-weight:500}
 .visor .top span{opacity:.7;font-size:13px;margin-right:14px}
 .visor .x{color:#fff;font-size:26px}
+.visor .vc{position:absolute;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:12px 14px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000c);z-index:2}
+.visor .vc:empty{display:none}
+.visor .vc .col{background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.35);height:34px;font-size:13px;padding:0 14px}
+.visor .vc .col.on{background:#fff;color:var(--tx);border-color:#fff}
 footer{text-align:center;color:var(--mu);font-size:12px;padding:30px 0 10px}
 </style>
 </head>
@@ -143,7 +152,7 @@ footer{text-align:center;color:var(--mu);font-size:12px;padding:30px 0 10px}
   <button class="wa" id="pedir" type="button">Pedir por WhatsApp</button>
 </section>
 <div class="toast" id="toast"></div>
-<div class="visor" id="visor"><div class="top"><b id="v-nom"></b><span id="v-n"></span><button class="x" id="v-x" type="button" aria-label="Cerrar">✕</button></div><div class="vs" id="v-s"></div></div>
+<div class="visor" id="visor"><div class="top"><b id="v-nom"></b><span id="v-n"></span><button class="x" id="v-x" type="button" aria-label="Cerrar">✕</button></div><div class="vs" id="v-s"></div><div class="vc" id="v-c"></div></div>
 
 <script src="../negocio.js"></script>
 <script>
@@ -154,6 +163,9 @@ footer{text-align:center;color:var(--mu);font-size:12px;padding:30px 0 10px}
    El pedido se manda por WhatsApp en el formato que lee Mabel (crear_pedido_web): una línea por prenda que empieza
    con el CÓDIGO DEL MODELO tal como se ve en Stock (el número si tiene, si no el código viejo, ej. RP39):
      "Hola Emma! Quiero pedir:\n• RP39 Remera promo · talle Único · $390\n• 142 Vestido lino · talle M · $1.290\nTotal: $1.680"
+   1/12: los modelos publicados con el MISMO nombre y distinta variante (color) van en UNA tarjeta con botones de color.
+   Cada color es su propio modelo (su código, fotos, talles y precio): el mensaje lleva el código de ESE color.
+     "• 23 REMERA VOLADOS · BEIGE · talle Único · $690"
    Con ?demo=1 en el link muestra datos de ejemplo (para probar el diseño). */
 const BASE_URL = 'https://ssipaovluukkypsbzboe.supabase.co';
 const BASE_KEY = 'sb_publishable_-hoSPEhxcQoioc7Wit65iA_4cnM4nMC';   // clave pública de la app (sin sesión solo deja ver el catálogo)
@@ -165,6 +177,10 @@ const REVISAR_MS = 60 * 1000;   // cada cuánto se vuelve a mirar si hay vivo y 
 let CATALOGO = [], VIVO = false, LINK_VIVO = LINK_VIVO_DEF, WHATSAPP = '';
 const EJEMPLO = [
   { codigo: '142', nombre: 'Vestido de lino', categoria: 'Vestido', precio: 1290, fotos: [], talles: { S: 1, M: 2, L: 0 } },
+  { codigo: '23', nombre: 'REMERA VOLADOS', variante: 'BEIGE', categoria: 'Remera', precio: 690, fotos: [], talles: { U: 3 } },
+  { codigo: '21', nombre: 'REMERA VOLADOS', variante: 'BLANCA', categoria: 'Remera', precio: 690, fotos: [], talles: { U: 1 } },
+  { codigo: '22', nombre: 'REMERA VOLADOS', variante: 'CHOCO', categoria: 'Remera', precio: 750, fotos: [], talles: { U: 2 } },
+  { codigo: '32', nombre: 'CAMPERA NAPOLEON', variante: 'CELESTE', categoria: 'Campera', precio: 1890, fotos: [], talles: { S: 1, M: 1 } },
   { codigo: 'RP39', nombre: 'Remera promo', categoria: 'Remera', precio: 390, fotos: [], talles: { U: 4 } },
   { codigo: '87', nombre: 'Jean mom celeste', categoria: 'Jean', precio: 1490, fotos: [], talles: { 38: 1, 40: 2, 42: 1 } },
   { codigo: 'SL49', nombre: 'Short de verano', categoria: 'Short', precio: 690, fotos: [], talles: { S: 2, M: 0 } }
@@ -180,7 +196,29 @@ const ordT = t => { const i = ORDEN_T.indexOf(t); return i < 0 ? 99 : i; };
 const tallesOrd = m => Object.keys(m.talles).sort((a, b) => ordT(a) - ordT(b) || String(a).localeCompare(String(b)));
 const disponible = m => Object.values(m.talles).some(q => q > 0);
 // El nombre va en una sola línea del mensaje: sin saltos, sin "$" ni "talle" (Mabel lee código, talle y precio de cada línea)
-const nombreLinea = s => String(s || '').replace(/[\r\n•$]+/g, ' ').replace(/\btalle\b/gi, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+const nombreLinea = s => String(s || '').replace(/[\r\n•$·|]+/g, ' ').replace(/\btalle\b/gi, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+const varLinea = s => nombreLinea(s).toUpperCase().slice(0, 20);
+/* Colores: los modelos con el mismo nombre (sin mayúsculas ni tildes) van en una sola tarjeta (un "grupo").
+   Cada color es un modelo del catálogo (catalogo_publico ya trae solo los publicados, con fotos y stock). */
+const claveNom = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+let GRUPOS = [];
+const colorElegido = {};   // clave del grupo → código del color elegido (en esta pantalla)
+function armarGrupos() {
+  const mapa = new Map();
+  CATALOGO.forEach(m => { const k = claveNom(m.nombre) || m.codigo; if (!mapa.has(k)) mapa.set(k, { clave: k, nombre: m.nombre, colores: [] }); mapa.get(k).colores.push(m); });
+  GRUPOS = [...mapa.values()];
+  GRUPOS.forEach(g => { g.colores = g.colores.filter(m => (DEMO || (m.fotos || []).length) && disponible(m)); });   // sin fotos o sin stock: no aparece (la demo no tiene fotos)
+  GRUPOS = GRUPOS.filter(g => g.colores.length);
+}
+const grupoDe = cod => GRUPOS.find(g => g.colores.some(m => m.codigo === cod));
+/** Color que se muestra: el elegido; si no, el primero (con un filtro de talle, el primero que lo tenga). */
+function colorDe(g) {
+  const el = g.colores.find(m => m.codigo === colorElegido[g.clave]);
+  if (el) return el;
+  return (tallesSel.size && g.colores.find(m => pasaTalle(m))) || g.colores[0];
+}
+const varTxt = m => varLinea(m.variante || '');
+const botonesColor = (g, m) => g.colores.length > 1 ? `<div class="cols">${g.colores.map(c => `<button class="col${c === m ? ' on' : ''}" data-col="${esc(c.codigo)}" aria-label="Color ${esc(varTxt(c) || c.codigo)}">${esc(varTxt(c) || c.codigo)}</button>`).join('')}</div>` : '';
 /** Número de WhatsApp con código de país: "097 088 511" → "59897088511". */
 function waNumero(t) {
   let d = String(t || '').replace(/\D/g, '');
@@ -199,11 +237,11 @@ const guardar = () => { try { localStorage.setItem('emma_bolsa', JSON.stringify(
 const enBolsa = (cod, t) => bolsa.filter(x => x.cod === cod && x.t === t).length;
 
 function pintarChips() {
-  const cats = ['Todo', ...new Set(CATALOGO.filter(disponible).map(m => m.categoria))];
+  const cats = ['Todo', ...new Set(GRUPOS.flatMap(g => g.colores.map(m => m.categoria)))];
   $('#chips').innerHTML = cats.length > 2 ? cats.map(c => `<button class="chip${c === filtro ? ' on' : ''}" data-c="${esc(c)}">${esc(c)}</button>`).join('') : '';
 }
 function pintarTalles() {
-  const hay = new Set(); CATALOGO.forEach(m => Object.entries(m.talles).forEach(([t, q]) => { if (q > 0 && t !== 'U') hay.add(t); }));
+  const hay = new Set(); GRUPOS.flatMap(g => g.colores).forEach(m => Object.entries(m.talles).forEach(([t, q]) => { if (q > 0 && t !== 'U') hay.add(t); }));
   const todos = [...hay].sort((a, b) => ordT(a) - ordT(b));
   const letras = todos.filter(t => isNaN(t)), nums = todos.filter(t => !isNaN(t));
   const ch = t => `<button class="tchip${tallesSel.has(t) ? ' on' : ''}" data-tf="${esc(t)}">${esc(t)}</button>`;
@@ -212,23 +250,25 @@ function pintarTalles() {
 }
 const pasaTalle = m => !tallesSel.size || [...tallesSel].some(t => (m.talles[t] || 0) > 0) || (m.talles.U || 0) > 0;
 function pintarGrilla() {
-  const ms = CATALOGO.filter(m => disponible(m) && (filtro === 'Todo' || m.categoria === filtro) && pasaTalle(m));
-  $('#grilla').innerHTML = ms.length ? ms.map(m => {
-    const fs = m.fotos || [];
-    const foto = fs.length ? `<div class="slides" data-cod="${esc(m.codigo)}">${fs.map((u, i) => `<img src="${esc(u)}" alt="${esc(m.nombre)}" loading="lazy" data-ver="${esc(m.codigo)}" data-i="${i}">`).join('')}</div>${fs.length > 1 ? `<div class="dots" id="dots-${esc(m.codigo)}">${fs.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}` : '';
+  const gs = GRUPOS.filter(g => g.colores.some(m => (filtro === 'Todo' || m.categoria === filtro) && pasaTalle(m)));
+  $('#grilla').innerHTML = gs.length ? gs.map(g => {
+    const m = colorDe(g), fs = m.fotos || [], v = varTxt(m);
+    const foto = fs.length ? `<div class="slides" data-cod="${esc(m.codigo)}">${fs.map((u, i) => `<img src="${esc(u)}" alt="${esc(m.nombre + (v ? ' ' + v : ''))}" loading="lazy" data-ver="${esc(m.codigo)}" data-i="${i}">`).join('')}</div>${fs.length > 1 ? `<div class="dots" id="dots-${esc(m.codigo)}">${fs.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}` : '';
     const tl = tallesOrd(m).map(t => {
       const q = m.talles[t] || 0, ya = enBolsa(m.codigo, t);
       return `<button class="t${q <= 0 ? ' no' : ''}${ya ? ' en' : ''}${!ya && q > 0 && tallesSel.has(t) ? ' match' : ''}" data-cod="${esc(m.codigo)}" data-t="${esc(t)}" aria-label="Talle ${esc(talleTxt(t))}">${esc(talleTxt(t))}</button>`;
     }).join('');
+    // Un solo color: la tarjeta como siempre, con el color escrito al lado del nombre
+    const nom = esc(g.nombre) + (g.colores.length === 1 && v ? `<span class="var">${esc(v)}</span>` : '');
     return `<article class="card"><div class="foto${fs.length ? ' con' : ''}"${fs.length ? ` data-foto="${esc(m.codigo)}"` : ''}>${foto}<span class="cod">${esc(m.codigo)}</span>${fs.length ? '<span class="zoom">⤢</span>' : ''}</div>
-      <div class="info"><div class="nom">${esc(m.nombre)}</div><div class="pre">${fmt(m.precio)}</div><div class="tl">${tl}</div></div></article>`;
-  }).join('') : `<div class="vacio">${cargando ? 'Cargando…' : errorCarga ? 'No pudimos cargar el catálogo. Revisá tu conexión y recargá la página.' : !CATALOGO.length ? 'Estamos preparando prendas nuevas 👀<br>Volvé en un ratito.' : tallesSel.size ? 'No hay prendas en ese talle por ahora.' : 'No hay prendas en esta categoría por ahora.'}</div>`;
+      <div class="info"><div class="nom">${nom}</div><div class="pre">${fmt(m.precio)}</div>${botonesColor(g, m)}<div class="tl">${tl}</div></div></article>`;
+  }).join('') : `<div class="vacio">${cargando ? 'Cargando…' : errorCarga ? 'No pudimos cargar el catálogo. Revisá tu conexión y recargá la página.' : !GRUPOS.length ? 'Estamos preparando prendas nuevas 👀<br>Volvé en un ratito.' : tallesSel.size ? 'No hay prendas en ese talle por ahora.' : 'No hay prendas en esta categoría por ahora.'}</div>`;
 }
 function pintarBolsa() {
   const total = bolsa.reduce((s, x) => s + x.precio, 0);
   $('#bar-n').textContent = bolsa.length; $('#bar-t').textContent = fmt(total);
   $('#bar').classList.toggle('on', bolsa.length > 0 && !VIVO);
-  $('#items').innerHTML = bolsa.map((x, i) => `<div class="it"><div class="d">${esc(x.nombre)}<small>${esc(x.cod)} · talle ${esc(talleTxt(x.t))}</small></div><span class="p">${fmt(x.precio)}</span><button class="q" data-quitar="${i}" aria-label="Quitar">−</button></div>`).join('') || '<p class="nota" style="margin:14px 0">Tu bolsa está vacía.</p>';
+  $('#items').innerHTML = bolsa.map((x, i) => `<div class="it"><div class="d">${esc([x.nombre, x.variante, talleTxt(x.t)].filter(Boolean).join(' · '))}</div><span class="p">${fmt(x.precio)}</span><button class="q" data-quitar="${i}" aria-label="Quitar">−</button></div>`).join('') || '<p class="nota" style="margin:14px 0">Tu bolsa está vacía.</p>';
   $('#total').textContent = fmt(total);
 }
 function pintarVivo() {
@@ -245,13 +285,20 @@ document.addEventListener('click', e => {
   const c = e.target.closest('[data-c]'); if (c) { filtro = c.dataset.c; pintarChips(); pintarGrilla(); window.scrollTo({ top: $('nav').offsetTop, behavior: 'smooth' }); return; }
   const tf = e.target.closest('[data-tf]');
   if (tf) { const v = tf.dataset.tf; if (!v) tallesSel.clear(); else if (tallesSel.has(v)) tallesSel.delete(v); else tallesSel.add(v); pintarTalles(); pintarGrilla(); return; }
+  const col = e.target.closest('[data-col]');
+  if (col) {
+    const g = grupoDe(col.dataset.col); if (!g) return;
+    colorElegido[g.clave] = col.dataset.col; pintarGrilla();
+    if ($('#visor').classList.contains('on')) verFotos(col.dataset.col, 0);
+    return;
+  }
   const t = e.target.closest('.t[data-cod]');
   if (t) {
     if (VIVO) { toast('Estamos en vivo: pedí en TikTok 🎥'); return; }
     const m = porCod(t.dataset.cod), tt = t.dataset.t; if (!m) return;
     if (enBolsa(m.codigo, tt) >= (m.talles[tt] || 0)) { toast('No quedan más en talle ' + talleTxt(tt)); return; }
-    bolsa.push({ cod: m.codigo, nombre: m.nombre, t: tt, precio: m.precio }); guardar(); pintarGrilla(); pintarBolsa();
-    toast('✓ ' + m.codigo + ' talle ' + talleTxt(tt) + ' a tu bolsa');
+    bolsa.push({ cod: m.codigo, nombre: m.nombre, variante: varTxt(m), t: tt, precio: m.precio }); guardar(); pintarGrilla(); pintarBolsa();
+    toast('✓ ' + [m.nombre, varTxt(m), talleTxt(tt)].filter(Boolean).join(' · ') + ' a tu bolsa');
     return;
   }
   const q = e.target.closest('[data-quitar]'); if (q) { bolsa.splice(+q.dataset.quitar, 1); guardar(); pintarGrilla(); pintarBolsa(); if (!bolsa.length) abrir(false); return; }
@@ -270,7 +317,9 @@ document.addEventListener('scroll', e => {
 function verFotos(cod, i) {
   const m = porCod(cod); if (!m) return;
   const fs = m.fotos || [], vs = $('#v-s');
-  $('#v-nom').textContent = m.codigo + ' · ' + m.nombre;
+  const g = grupoDe(cod);
+  $('#v-nom').textContent = [m.codigo, m.nombre, varTxt(m)].filter(Boolean).join(' · ');
+  $('#v-c').innerHTML = g ? botonesColor(g, m) .replace(/^<div class="cols">|<\/div>$/g, '') : '';
   vs.innerHTML = fs.map(u => `<div><img src="${esc(u)}" alt=""></div>`).join('');
   $('#visor').classList.add('on'); document.body.style.overflow = 'hidden';
   const n = () => { $('#v-n').textContent = fs.length > 1 ? (Math.round(vs.scrollLeft / vs.clientWidth) + 1) + ' / ' + fs.length : ''; };
@@ -294,7 +343,7 @@ $('#cerrar').onclick = $('#velo').onclick = () => abrir(false);
 
 /** El mensaje en el formato que lee Mabel: una línea por prenda con el código del modelo (tal cual Stock), talle y precio. */
 function mensajePedido() {
-  const lineas = bolsa.map(x => `• ${x.cod} ${nombreLinea(x.nombre)} · talle ${talleTxt(x.t)} · ${fmt(x.precio)}`);
+  const lineas = bolsa.map(x => `• ${x.cod} ${nombreLinea(x.nombre)}${x.variante ? ' · ' + varLinea(x.variante) : ''} · talle ${talleTxt(x.t)} · ${fmt(x.precio)}`);
   return `Hola Emma! Quiero pedir:\n${lineas.join('\n')}\nTotal: ${fmt(bolsa.reduce((s, x) => s + x.precio, 0))}`;
 }
 $('#pedir').onclick = async () => {
@@ -325,17 +374,17 @@ async function cargar(callado) {
       LINK_VIVO = linkVivo(d.linkVivo);
       WHATSAPP = waNumero(d.whatsapp) || waNumero(typeof NEGOCIO_DEF !== 'undefined' ? NEGOCIO_DEF.tel : '');
       CATALOGO = (Array.isArray(d.modelos) ? d.modelos : []).filter(m => CODIGO_OK.test(String(m.codigo || '')) && +m.precio > 0)
-        .map(m => ({ codigo: String(m.codigo), nombre: String(m.nombre || ''), categoria: m.categoria || 'Otros', precio: Math.round(+m.precio), fotos: (m.fotos || []).map(urlFoto), talles: m.talles || {} }));
+        .map(m => ({ codigo: String(m.codigo), nombre: String(m.nombre || ''), variante: String(m.variante || ''), categoria: m.categoria || 'Otros', precio: Math.round(+m.precio), fotos: (m.fotos || []).map(urlFoto), talles: m.talles || {} }));
       errorCarga = false;
     } catch (e) { console.error(e); if (!callado) errorCarga = true; }
   }
   cargando = false;
   // La bolsa guardada: solo lo que sigue en el catálogo, con su precio actual y sin pasarse del stock
   const cuenta = {};
-  bolsa = bolsa.filter(x => { const m = x && porCod(x.cod); if (!m) return false; const k = x.cod + '|' + x.t; cuenta[k] = (cuenta[k] || 0) + 1; if (cuenta[k] > (m.talles[x.t] || 0)) return false; x.precio = m.precio; x.nombre = m.nombre; return true; });
-  guardar(); pintar();
+  bolsa = bolsa.filter(x => { const m = x && porCod(x.cod); if (!m) return false; const k = x.cod + '|' + x.t; cuenta[k] = (cuenta[k] || 0) + 1; if (cuenta[k] > (m.talles[x.t] || 0)) return false; x.precio = m.precio; x.nombre = m.nombre; x.variante = varTxt(m); return true; });
+  armarGrupos(); guardar(); pintar();
 }
-pintar(); cargar();
+armarGrupos(); pintar(); cargar();
 setInterval(() => { if (!document.hidden) cargar(true); }, REVISAR_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) cargar(true); });
 </script>
