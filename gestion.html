@@ -657,9 +657,9 @@ function desdeArticulos(c) {
 }
 function partir(c) {
   const pub = { v: 3 };
-  ['id', 'tipo', 'estado', 'nombre', 'fecha', 'creado', 'recibida'].forEach(k => { if (c[k] !== undefined && c[k] !== null) pub[k] = c[k]; });
+  ['id', 'tipo', 'estado', 'nombre', 'fecha', 'creado', 'recibida', 'abierta', 'cerrada', 'tandas'].forEach(k => { if (c[k] !== undefined && c[k] !== null) pub[k] = c[k]; });
   pub.lineas = c.lineas.map(l => ({ lid: l.lid, descripcion: l.descripcion || '', ...(l.variante ? { variante: l.variante } : {}), qty: +l.qty || 0, reint: +l.reint || 0, ...(num(l.precioVenta) ? { precioVenta: num(l.precioVenta) } : {}), ...(l.mid ? { mid: l.mid } : {}),
-    modelos: (l.modelos || []).map(mo => ({ k: mo.k, mid: mo.mid || null, nombre: mo.nombre || '', ...(normVar(mo.variante) ? { variante: normVar(mo.variante) } : {}), categoria: mo.categoria || '', tipoTalle: mo.tipoTalle || 'unico', talles: mo.talles || {}, precioVenta: num(mo.precioVenta), repos: !!mo.repos, ...(mo.res ? { res: true } : {}), ...(mo.impreso && Object.keys(mo.impreso).length ? { impreso: mo.impreso } : {}), ...(mo.web ? { web: mo.web } : {}) })) }));
+    modelos: (l.modelos || []).map(mo => ({ k: mo.k, mid: mo.mid || null, nombre: mo.nombre || '', ...(normVar(mo.variante) ? { variante: normVar(mo.variante) } : {}), categoria: mo.categoria || '', tipoTalle: mo.tipoTalle || 'unico', talles: mo.talles || {}, precioVenta: num(mo.precioVenta), repos: !!mo.repos, ...(mo.res ? { res: true } : {}), ...(mo.impreso && Object.keys(mo.impreso).length ? { impreso: mo.impreso } : {}), ...(mo.tanda && Object.keys(mo.tanda).length ? { tanda: mo.tanda } : {}), ...(mo.tImp && Object.keys(mo.tImp).length ? { tImp: mo.tImp } : {}), ...(mo.web ? { web: mo.web } : {}) })) }));
   const priv = { blue: num(c.blue), uyu: num(c.uyu), costoImp: num(c.costoImp), l: {} };
   c.lineas.forEach(l => { const o = {}; PRIV_L.forEach(k => { if (num(l[k])) o[k] = num(l[k]); }); priv.l[l.lid] = o; });
   return { pub, priv };
@@ -675,7 +675,7 @@ async function sellar(c, key) {
 }
 /** Lo que se puede mostrar de una compra que no abre con este código (sin precios). */
 function estructuraBloqueada(raw) {
-  const c = raw.v === 3 ? { id: String(raw.id), tipo: raw.tipo, estado: raw.estado || 'recibida', nombre: raw.nombre, fecha: raw.fecha, creado: raw.creado, recibida: raw.recibida, lineas: JSON.parse(JSON.stringify(raw.lineas || [])) }
+  const c = raw.v === 3 ? { id: String(raw.id), tipo: raw.tipo, estado: raw.estado || 'recibida', nombre: raw.nombre, fecha: raw.fecha, creado: raw.creado, recibida: raw.recibida, abierta: raw.abierta, cerrada: raw.cerrada, tandas: raw.tandas, lineas: JSON.parse(JSON.stringify(raw.lineas || [])) }
     : desdeArticulos(raw);
   return Object.assign(c, { _bloqueada: true, _raw: raw });
 }
@@ -686,7 +686,7 @@ async function abrir(raw, key) {
     const priv = await descifrar(raw.priv, key);
     let c;
     if (raw.v === 3) {
-      c = { id: String(raw.id), tipo: raw.tipo, estado: raw.estado || 'recibida', nombre: raw.nombre, fecha: raw.fecha, creado: raw.creado, recibida: raw.recibida,
+      c = { id: String(raw.id), tipo: raw.tipo, estado: raw.estado || 'recibida', nombre: raw.nombre, fecha: raw.fecha, creado: raw.creado, recibida: raw.recibida, ...(raw.abierta ? { abierta: true } : {}), ...(raw.cerrada ? { cerrada: raw.cerrada } : {}), ...(raw.tandas ? { tandas: raw.tandas } : {}),
         blue: num(priv.blue), uyu: num(priv.uyu), costoImp: num(priv.costoImp),
         lineas: (raw.lineas || []).map(l => Object.assign(JSON.parse(JSON.stringify(l)), (priv.l || {})[l.lid] || {})) };
     } else {
@@ -726,6 +726,26 @@ function saveCompras() {
   return _cadena;
 }
 const compraById = id => COMPRAS.find(c => c.id === id);
+// ── Recepción en tandas (30/11) ──
+// mo.talles = lo que ya llegó (acumulado). mo.tanda = lo que se está cargando en la tanda nueva (todavía no entró).
+// Lo que entró al stock se cuenta de los movimientos "compra" de esta compra (sirve también para lo cargado a mano en la base).
+/** Importación recibida que admite otra tanda: las recibidas desde el 30/11 (o ya con tandas), mientras no se cierre. Las viejas quedan como estaban. */
+const admiteTandas = c => c && c.tipo !== 'local' && c.estado === 'recibida' && !c.cerrada && !c._bloqueada && !!(c.abierta || c.tandas || String(c.recibida || '') >= '2026-11-30');
+function entradasCompra(c) { const m = new Map(); for (const x of DB.movimientos) if (x.motivo === 'compra' && x.ref === c.id && x.stockId) m.set(x.stockId, (m.get(x.stockId) || 0) + (+x.cantidad || 0)); return m; }
+const varDe = (mo, t) => mo.mid ? DB.stock.find(x => x.modeloId === mo.mid && x.talle === t) : null;
+const entradoMo = (ent, mo, t) => { const s = varDe(mo, t); return s ? Math.max(0, ent.get(s.id) || 0) : 0; };
+/** Lo que llegó en total con la tanda en curso: talles + tanda. */
+function cargadoMo(mo) { const r = Object.assign({}, mo.talles || {}); Object.entries(mo.tanda || {}).forEach(([t, q]) => { if (+q > 0) r[t] = (+r[t] || 0) + (+q); }); return r; }
+const sumaQ = o => Object.values(o || {}).reduce((n, q) => n + (+q || 0), 0);
+const llegoLinea = l => (l.modelos || []).reduce((n, mo) => n + sumaQ(mo.talles), 0);
+const faltaLinea = l => Math.max(0, (+l.qty || 0) - llegoLinea(l) - (+l.reint || 0));
+const sobraLinea = l => Math.max(0, llegoLinea(l) - (+l.qty || 0));
+/** Unidades cargadas (llegaron) que todavía no entraron al stock: ej. las que no tenían precio. */
+function sinEntrar(c, ent) { ent = ent || entradasCompra(c); let n = 0; c.lineas.forEach(l => (l.modelos || []).forEach(mo => Object.entries(mo.talles || {}).forEach(([t, q]) => { n += Math.max(0, (+q || 0) - entradoMo(ent, mo, t)); }))); return n; }
+/** "Recibida en parte": falta que llegue algo (o hay cargado sin entrar) y no se cerró. */
+const compraAbierta = c => admiteTandas(c) && (c.lineas.some(l => faltaLinea(l) > 0) || sinEntrar(c) > 0);
+const etqPendMo = mo => Object.entries(mo.talles || {}).reduce((n, [t, q]) => n + Math.max(0, (+q || 0) - (+(mo.impreso || {})[t] || 0)), 0);
+const impresasMo = mo => Object.entries(mo.talles || {}).reduce((n, [t, q]) => n + Math.min(+q || 0, +(mo.impreso || {})[t] || 0), 0);
 const lineaDe = (c, lid) => c && c.lineas.find(l => l.lid === lid);
 
 // ── Cálculos ──
@@ -743,12 +763,14 @@ function calcCompra(c, comoRecibida) {
     if (l._sinCargar) t.sinCargarU = (t.sinCargarU || 0) + (+l.qty || 0);
     t.pedU += +l.qty || 0; t.recU += l._rec; t.faltU += l._falt; t.faltUYU += l._falt * l._base; t.arsReal += num(l.precioReal) * (+l.qty || 0);
   }
-  const unidades = imp ? (recib ? t.recU + (t.sinCargarU || 0) : t.pedU) : t.recU;
-  const prop = imp && unidades ? (num(c.costoImp) + t.faltUYU) / unidades : 0;
-  const pGasto = imp && unidades ? num(c.costoImp) / unidades : 0, pFalt = imp && unidades ? t.faltUYU / unidades : 0;
+  // Costo por unidad = lo que costó ESA prenda: precio real × cotización × (1 + % de gastos de importación).
+  // El % de gastos es el gasto de importación sobre el valor de todo lo pedido. Lo que no llegó NO se le carga a lo que sí (30/11).
+  const valorPed = imp ? c.lineas.reduce((n, l) => n + (+l.qty || 0) * l._base, 0) : 0;
+  const pct = imp && valorPed > 0 ? num(c.costoImp) / valorPed : 0;
+  t.pctGasto = pct * 100;
   for (const l of c.lineas) {
-    l._costo = l._base ? l._base + prop : 0;
-    l._gasto = l._base ? pGasto : 0; l._faltP = l._base ? pFalt : 0;   // desglose por unidad (UYU)
+    l._costo = l._base ? l._base * (1 + pct) : 0;
+    l._gasto = l._base ? l._base * pct : 0; l._faltP = 0;   // desglose por unidad (UYU)
     l._min = l._costo ? l._costo / (imp ? 0.6 : 0.7) : 0;
     const u = imp && !recib ? (+l.qty || 0) : l._rec;
     t.costo += u * l._costo;
@@ -767,11 +789,12 @@ function calcCompra(c, comoRecibida) {
 }
 /** stockId → costo unitario de la compra recibida más reciente que trajo ese modelo. */
 function mapaCostos() {
-  const m = new Map();
+  const m = new Map(); m.provisorio = new Map();   // stockId → nombre de la importación "Recibida en parte"
   [...COMPRAS].reverse().forEach(c => {
     if (c._bloqueada || c.estado === 'pedida') return;
     calcCompra(c);
-    c.lineas.forEach(l => { if (!(l._costo > 0)) return; (l.modelos || []).forEach(mo => { if (mo.mid) variantesDe(mo.mid).forEach(s => m.set(s.id, l._costo)); }); });
+    const ab = compraAbierta(c);
+    c.lineas.forEach(l => { if (!(l._costo > 0)) return; (l.modelos || []).forEach(mo => { if (mo.mid) variantesDe(mo.mid).forEach(s => { m.set(s.id, l._costo); if (ab) m.provisorio.set(s.id, c.nombre); else m.provisorio.delete(s.id); }); }); });
   });
   return m;
 }
@@ -1038,9 +1061,9 @@ function previewImp() {
   const d = BOR.imp, g = k => num($('#ai-' + k).value);
   const blue = num(d.blue), uyu = num(d.uyu), preal = g('preal'), qty = Math.max(1, g('qty')), pv = g('pv');
   if (!blue || !uyu || !preal) { $('#ai-prev').innerHTML = preal ? '<div class="prev muted">Cargá el dólar blue y el dólar en pesos para ver el costo.</div>' : ''; return; }
-  const tu = d.lineas.reduce((s, l) => s + (+l.qty || 0), 0) + qty;
-  const cf = preal / blue * uyu + (tu ? num(d.costoImp) / tu : 0);
-  $('#ai-prev').innerHTML = `<div class="prev"><span>Costo unitario aprox.: <b class="c-ok">${fmt(cf)}</b></span><span>Precio mínimo: <b class="c-pe">${fmt(cf / 0.6)}</b></span>${pv ? `<span>${margenVenta(pv, cf, cf / 0.6)}</span>` : ''}<span class="muted">El costo final se ajusta al recibir (faltantes).</span></div>`;
+  const base = preal / blue * uyu, valor = d.lineas.reduce((s, l) => s + (+l.qty || 0) * num(l.precioReal) / blue * uyu, 0) + qty * base;
+  const cf = base * (1 + (valor > 0 ? num(d.costoImp) / valor : 0));
+  $('#ai-prev').innerHTML = `<div class="prev"><span>Costo unitario aprox.: <b class="c-ok">${fmt(cf)}</b></span><span>Precio mínimo: <b class="c-pe">${fmt(cf / 0.6)}</b></span><span>Sugerido: <b>${fmt(precioSugerido(cf))}</b></span>${pv ? `<span>${margenVenta(pv, cf, cf / 0.6)}</span>` : ''}</div>`;
 }
 function previewLocal() {
   const pc = num($('#al-pcomp').value), pv = num($('#al-pv').value);
@@ -1048,6 +1071,8 @@ function previewLocal() {
   const m = pv > 0 ? (pv - pc) / pv * 100 : 0;
   $('#al-prev').innerHTML = `<div class="prev"><span>Precio mínimo (30%): <b class="c-pe">${fmt(pc / 0.7)}</b></span>${pv ? `<span>Margen: <b class="${margenCls(m)}">${pctTxt(m)}</b></span>` : ''}</div>`;
 }
+/** Precio sugerido: costo ÷ 0,6 (margen mínimo 40 %), redondeado hacia arriba terminado en 90 (859 → 890, 891 → 990). */
+const precioSugerido = costo => costo > 0 ? Math.max(90, Math.ceil((costo / 0.6 - 90) / 100) * 100 + 90) : 0;
 /** Margen de un precio de venta contra el costo: % y $; abajo del mínimo en rojo (avisa, no bloquea). */
 function margenVenta(pv, costo, min) {
   pv = num(pv); if (!pv) return '';
@@ -1104,16 +1129,18 @@ function tablaLineasImp(c, ctx) {
   const bloq = c._bloqueada, recib = c.estado === 'recibida';
   const fila = l => {
     const a = ATTR(ctx, c, l), id = ctx + '-' + esc(l.lid);
-    const falt = recib && l._falt ? `<span class="chip li">faltan ${l._falt}</span>${!bloq ? ` <button class="b sm" data-act="lnLlego" ${a}>↩️ Llegó</button> <button class="b sm" data-act="lnReint" ${a}>💸 Reintegrado</button>` : ''}` : recib ? '<span class="chip ok">completa</span>' : '';
+    const tand = admiteTandas(c), sob = recib ? sobraLinea(l) : 0;
+    const falt = recib && l._falt ? `<span class="chip li" title="Pendiente de llegar">${c.cerrada ? 'no llegaron' : 'faltan'} ${l._falt}</span>${!bloq ? `${tand ? '' : ` <button class="b sm" data-act="lnLlego" ${a}>↩️ Llegó</button>`} <button class="b sm" data-act="lnReint" ${a}>💸 Reintegrado</button>` : ''}` : recib ? (sob ? `<span class="chip pe">+${sob} sobre lo pedido</span>` : '<span class="chip ok">completa</span>') : '';
     // Venta $ (solo en la pedida): en el celu va en su propio renglón (full)
     const venta = recib ? '' : bloq ? `<td data-l="Venta $" class="n">${fmtD(l.precioVenta)}</td>`
-      : `<td data-l="Venta $" class="full vta"><span class="row" style="gap:6px;flex-wrap:nowrap;margin-left:auto">${inNum('in-sm', 'pv-' + id, 'lnPv', a, l.precioVenta, '$ venta', ` data-inp="lnPvVivo"`)}<span id="mg-${id}">${margenVenta(l.precioVenta, l._costo, l._min)}</span></span></td>`;
+      : `<td data-l="Venta $" class="full vta"><span class="row" style="gap:6px;flex-wrap:nowrap;margin-left:auto">${inNum('in-sm', 'pv-' + id, 'lnPv', a, l.precioVenta, l._costo ? 'sug. ' + precioSugerido(l._costo) : '$ venta', ` data-inp="lnPvVivo"`)}<span id="mg-${id}">${margenVenta(l.precioVenta, l._costo, l._min)}</span></span></td>`;
     const precios = bloq ? '<td data-l="Costos" class="n muted">🔒</td>' + venta : `<td data-l="P. imp ARS">${inNum('in-sm', 'pi-' + id, 'lnPrecio', a + ' data-f="precioImp"', l.precioImp, '$ imp.')}</td>
       <td data-l="P. real ARS">${inNum('in-sm', 'pr-' + id, 'lnPrecio', a + ' data-f="precioReal"', l.precioReal, '$ real')}</td>
       ${venta}<td data-l="Costo UYU" class="n c-ok">${fmtD(l._costo)}</td><td data-l="Mín. venta" class="n c-pe">${fmtD(l._min)}</td>`;
     const modelos = recib ? (l.modelos || []).map(mo => {
       const m = mo.mid && modeloById(mo.mid);
-      return `<tr class="sub"><td data-l="" class="full" colspan="3"><span class="cod">${m ? m.num : '?'}</span> ${esc(m ? m.nombre : mo.nombre)} <span class="muted small">· ${esc(tallesTxt(mo))}</span></td>
+      const und = unidadesDe(mo), impr = impresasMo(mo);
+      return `<tr class="sub"><td data-l="" class="full" colspan="3"><span class="cod">${m ? m.num : '?'}</span> ${esc(m ? m.nombre : mo.nombre)}${m && varTxt(m) ? ' · ' + esc(varTxt(m)) : ''} <span class="muted small">· ${esc(tallesTxt(mo))}</span>${m && und ? ` <span class="small ${impr < und ? 'c-pe' : 'c-ok'}">· 🏷️ ${impr}/${und}</span>${impr < und ? ` <button class="b sm gh" data-act="moPend" ${ATTR(ctx, c, l, mo)} title="Imprimir las que faltan">🏷️</button>` : ''}${impr ? ` <button class="b sm gh" data-act="moVolverPend" ${ATTR(ctx, c, l, mo)} title="Volver a pendiente">↺</button>` : ''}` : ''}</td>
         <td data-l="P. venta" colspan="${bloq ? 1 : 2}">${inNum('in-sm', 'pv-' + id + '-' + esc(mo.k), 'moPv', ATTR(ctx, c, l, mo), mo.precioVenta, '$ venta', bloq ? ' disabled' : '')}</td>
         <td data-l="Margen" class="n ${margenCls(mo._margen)}" colspan="${bloq ? 1 : 2}">${mo._margen ? pctTxt(mo._margen) : '—'}</td><td></td></tr>`;
     }).join('') : '';
@@ -1196,7 +1223,7 @@ function entrarModelos(c, lineas) {
         if (!(+q > 0)) continue;
         const s = asegurarVariante(m, t);
         mov(s.id, +q, 'compra', c.id);
-        etq.push({ sid: s.id, qty: Math.max(0, +q - (+(mo.impreso || {})[t] || 0)), precio: num(m.precioVenta) });   // lo ya impreso en Recibir no se repite
+        etq.push({ sid: s.id, qty: Math.max(0, +q - (+(mo.impreso || {})[t] || 0)), precio: num(m.precioVenta), mk: { cid: c.id, lid: l.lid, k: mo.k, t } });   // lo ya impreso en Recibir no se repite
       }
       sincronizarVariantes(m);
     }
@@ -1248,11 +1275,11 @@ function renderHist() {
   if (!COMPRAS.length) { $('#h-lista').innerHTML = '<div class="empty">Sin compras ni importaciones guardadas.<br>Cargalas en Importación o Compra local.</div>'; return; }
   const card = c => {
     const t = calcCompra(c), recib = c.estado === 'recibida';
-    const est = c.tipo === 'local' ? '' : recib ? '<span class="chip ok">📥 Recibida</span>' : '<span class="chip pe">📤 Pedida</span>';
+    const est = c.tipo === 'local' ? '' : compraAbierta(c) ? '<span class="chip pe">📦 Recibida en parte</span>' : recib ? `<span class="chip ok">📥 Recibida${c.cerrada ? ' · cerrada' : ''}</span>` : '<span class="chip pe">📤 Pedida</span>';
     return `<div class="ic${UI.histSel === c.id ? ' on' : ''}" data-act="histSel" data-cid="${esc(c.id)}">
       <div class="row"><span class="t grow">${esc(c.nombre)}</span><span class="mono small muted">${fechaUY(c.fecha)}</span></div>
       <div class="s">${est}<span>${c.lineas.length} ${c.tipo === 'local' ? 'prendas' : 'líneas'} · ${recib ? t.recU : t.pedU} unidades</span>
-        ${recib && t.faltU ? `<span class="chip li">⚠️ ${t.faltU} faltante${t.faltU > 1 ? 's' : ''}</span>` : ''}
+        ${recib && t.faltU ? `<span class="chip li">${admiteTandas(c) ? 'faltan ' + t.faltU : c.cerrada ? 'no llegaron ' + t.faltU : '⚠️ ' + t.faltU + ' faltante' + (t.faltU > 1 ? 's' : '')}</span>` : ''}
         ${c._bloqueada ? '<span class="chip">🔒 otro código</span>' : c.tipo === 'local' ? `<span class="c-gu">${fmt(t.costo)} UYU</span>` : `<span class="c-bl">${t.usd ? 'U$S ' + Math.round(t.usd).toLocaleString('es-UY') + ' real' : 'sin dólar'}</span>`}</div>
     </div>${UI.histSel === c.id ? (UI.recibir === c.id ? recepcionHTML(c) : detalleCompra(c)) : ''}`;
   };
@@ -1283,8 +1310,18 @@ function detalleCompra(c) {
     <div class="small mt" style="color:var(--tx)">Al cambiar el dólar o el gasto se recalculan los costos y márgenes.</div>
     <div class="row mt"><button class="b ok sm" data-act="cabGuardar" data-cid="${id}">✓ Guardar</button><button class="b sm gh" data-act="cabEdit" data-cid="${id}">Cancelar</button></div>
   </div>` : '';
+  const tand = admiteTandas(c), abierta = tand && compraAbierta(c);
+  let resumen = '';
+  if (imp && !ped && !c._bloqueada) {
+    const lleg = c.lineas.reduce((n, l) => n + llegoLinea(l), 0), pedU = c.lineas.reduce((n, l) => n + (+l.qty || 0), 0), falt = c.lineas.reduce((n, l) => n + faltaLinea(l), 0), sobra = c.lineas.reduce((n, l) => n + sobraLinea(l), 0);
+    const pend = c.lineas.reduce((n, l) => n + l.modelos.reduce((k, mo) => k + (mo.mid ? etqPendMo(mo) : 0), 0), 0), se = tand ? sinEntrar(c) : 0;
+    resumen = `<div class="alert ${abierta ? 'pe' : 'ok'} mt" style="font-weight:500">${abierta ? '📦 <b>Recibida en parte.</b> ' : ''}Llegó <b>${lleg}</b> de <b>${pedU}</b>${falt ? ` · ${c.cerrada ? 'no llegaron' : 'faltan'} <b>${falt}</b>` : ''}${sobra ? ` · +${sobra} sobre lo pedido` : ''} · etiquetas pendientes <b>${pend}</b>${se ? ` · ${se} cargadas sin entrar al stock (sin precio)` : ''}${(c.tandas || []).length > 1 ? ` · ${c.tandas.length} tandas` : ''}</div>
+      ${c.cerrada ? `<div class="small muted mt">Cerrada el ${fechaUY(c.cerrada.fecha)}${(c.cerrada.faltantes || []).length ? ' · no llegó: ' + esc(c.cerrada.faltantes.map(f => `${f.descripcion} (${f.faltan})`).join(', ')) : ''}</div>` : ''}
+      <div class="row mt">${tand ? `<button class="b ok" data-act="rcAbrir" data-cid="${id}">📦 Recibir otra tanda</button>` : ''}${pend ? `<button class="b" data-act="cpPend" data-cid="${id}">🏷️ Etiquetas pendientes (${pend})</button>` : ''}<button class="b gh sm" data-act="cpVolverPend" data-cid="${id}">↺ Volver a pendiente</button>${abierta ? `<span class="grow"></span><button class="b dan sm" data-act="cpCerrar" data-cid="${id}">🚫 No llega más, cerrar</button>` : ''}</div>`;
+  }
   return `<div class="card" style="margin-top:-2px">
     ${edit || info}
+    ${resumen}
     ${ped && !c._bloqueada ? `<button class="b ok lg blk mt" data-act="rcAbrir" data-cid="${id}">📥 Recibir mercadería</button>` : ''}
     <div class="row mt mb">
       ${imp ? `<button class="b sm" data-act="csvImportador" data-src="${id}" title="PDF para mandarle al importador (sin costos internos)">📄 PDF importador</button>` : ''}
@@ -1299,9 +1336,17 @@ function detalleCompra(c) {
   </div>`;
 }
 /** Pantalla de recepción: cada línea pedida se abre en modelos (colores) con sus talles. */
-const faltaCargar = l => unidadesLinea(l) < (+l.qty || 0) - (+l.reint || 0);
+const faltaCargar = l => unidadesLinea(l) + (l.modelos || []).reduce((n, mo) => n + sumaQ(mo.tanda), 0) < (+l.qty || 0) - (+l.reint || 0);
+/** Etiquetas que faltan imprimir en Recibir: en la primera recepción, lo cargado sin imprimir; en una tanda, lo de la tanda sin imprimir. */
+function etqPend(c, mo) {
+  if (c.estado !== 'recibida') return pendientesEtq(mo);
+  const ent = entradasCompra(c);
+  return Object.entries(cargadoMo(mo)).reduce((n, [t, q]) => { const nuevo = Math.max(0, (+q || 0) - entradoMo(ent, mo, t)); return n + Math.max(0, nuevo - (+(mo.tImp || {})[t] || 0)); }, 0);
+}
 const pendientesEtq = mo => Object.entries(mo.talles || {}).reduce((n, [t, q]) => n + Math.max(0, (+q || 0) - (+(mo.impreso || {})[t] || 0)), 0);
 function recepcionHTML(c) {
+  const tanda = c.estado === 'recibida', ent = tanda ? entradasCompra(c) : null;
+  const campo = mo => tanda ? (mo.tanda = mo.tanda || {}) : (mo.talles = mo.talles || {});
   c.lineas.forEach(l => {
     if (!l.modelos.length) {
       const m = l.mid && modeloById(l.mid);   // reposición detectada al pedir: arranca como ese modelo (se puede deshacer)
@@ -1309,7 +1354,7 @@ function recepcionHTML(c) {
     }
     // Colores abiertos antes con "Remera / Letras" por defecto y sin nada cargado: toman lo que sugiere la descripción
     l.modelos.forEach(mo => {
-      if (mo.mid || unidadesDe(mo) || mo.categoria !== 'Remera') return;
+      if (mo.mid || unidadesDe(mo) || sumaQ(mo.tanda) || mo.categoria !== 'Remera') return;
       const cat = adivinarCat(mo.nombre) || adivinarCat(l.descripcion);
       if (cat && cat !== 'Remera') { mo.categoria = cat; mo.tipoTalle = adivinarTipo(cat); }
     });
@@ -1317,55 +1362,61 @@ function recepcionHTML(c) {
   const t = calcCompra(c, 'parcial'), id = esc(c.id), soloFalt = UI.rcFalt === c.id;
   let pendTot = 0;
   const lineas = c.lineas.map(l => {
-    const rec = unidadesLinea(l), falt = Math.max(0, (+l.qty || 0) - rec - (+l.reint || 0));
-    const pendL = l.modelos.reduce((n, mo) => n + pendientesEtq(mo), 0); pendTot += pendL;
+    const ahora = tanda ? l.modelos.reduce((n, mo) => n + sumaQ(mo.tanda), 0) : 0;
+    const rec = unidadesLinea(l) + ahora, falt = Math.max(0, (+l.qty || 0) - rec - (+l.reint || 0));
+    const pendL = l.modelos.reduce((n, mo) => n + etqPend(c, mo), 0); pendTot += pendL;
     return `<div class="rc" id="rcl-${esc(l.lid)}"${soloFalt && !faltaCargar(l) ? ' hidden' : ''}>
-      <div class="row"><b class="grow">${esc(l.descripcion)}</b><span class="small">pedidas <b>${l.qty}</b> · recibidas <b>${rec}</b>${!rec ? ' · <span class="c-pe">sin cargar</span>' : falt ? ` · <span class="c-li">faltan ${falt}</span>` : rec > l.qty ? ` · <span class="c-pe">sobran ${rec - l.qty}</span>` : ' · <span class="c-ok">completa</span>'}</span></div>
+      <div class="row"><b class="grow">${esc(l.descripcion)}${l.variante ? ' · ' + esc(l.variante) : ''}</b><span class="small">pedidas <b>${l.qty}</b> · ${tanda ? `llegaron <b>${rec - ahora}</b>${ahora ? ` <span class="c-ok">+${ahora} ahora</span>` : ''}` : `recibidas <b>${rec}</b>`}${!rec ? ' · <span class="c-pe">sin cargar</span>' : falt ? ` · <span class="c-li">faltan ${falt}</span>` : rec > l.qty ? ` · <span class="c-pe">+${rec - l.qty} sobre lo pedido</span>` : ' · <span class="c-ok">completa</span>'}</span></div>
       <div class="small muted">Costo por unidad: <b class="mono">${fmtD(l._costo)}</b> · mínimo ${fmtD(l._min)}${num(l.precioVenta) ? ` · venta pedida <b class="mono">${fmt(l.precioVenta)}</b>` : ''}</div>
-      <div class="small muted" style="font-size:11.5px">${l._base ? `precio real $${num(l.precioReal).toLocaleString('es-UY')} ARS → ${fmt(l._base)} UYU + gasto ${fmt(l._gasto)}${l._faltP >= 0.5 ? ` + faltantes ${fmt(l._faltP)}` : ''} = <b>${fmt(l._costo)}</b> por unidad` : 'Falta el precio real o el dólar (✏️ Editar datos) para calcular el costo.'}</div>
+      <div class="small muted" style="font-size:11.5px">${l._base ? `precio real $${num(l.precioReal).toLocaleString('es-UY')} ARS → ${fmt(l._base)} UYU + gasto ${fmt(l._gasto)} (${pctTxt(t.pctGasto || 0)}) = <b>${fmt(l._costo)}</b> por unidad · sugerido ${fmt(precioSugerido(l._costo))}` : 'Falta el precio real o el dólar (✏️ Editar datos) para calcular el costo.'}</div>
       ${l.modelos.map(mo => {
         const a = ATTR('h', c, l, mo), ix = id + '-' + esc(mo.k), m = mo.mid && modeloById(mo.mid), tipo = mo.tipoTalle || 'unico', tl = TALLES[tipo];
-        const rg = (UI.rango || {})[mo.k] || {}, und = unidadesDe(mo), pend = pendientesEtq(mo);
+        const rg = (UI.rango || {})[mo.k] || {}, und = sumaQ(campo(mo)), pend = etqPend(c, mo);
+        const fijo = tanda && sumaQ(mo.talles) > 0, dis = fijo ? ' disabled title="Ya llegó: se edita en Stock"' : '';
+        const noEntro = tanda ? Object.entries(mo.talles || {}).reduce((n, [tt, q]) => n + Math.max(0, (+q || 0) - entradoMo(ent, mo, tt)), 0) : 0;
         const rango = tipo === 'unico' ? '' : `<div class="rc-rango">Del <select id="rgd-${ix}">${optsLista(tl, rg.d || tl[0])}</select> al <select id="rga-${ix}">${optsLista(tl, rg.a || tl[tl.length - 1])}</select> ·
             <input id="rgq-${ix}" type="number" inputmode="numeric" min="0" value="${rg.q != null ? rg.q : 1}"> por talle
             <button class="b sm" data-act="rcRango" ${a}>Aplicar</button><button class="b sm gh" data-act="rcTodos" ${a}>1 por talle (todos)</button><button class="b sm gh" data-act="rcLimpiar" ${a}>Limpiar</button></div>`;
-        const chip = m && mo.res ? `<div class="mt"><span class="chip">🏷️ Código reservado: <b class="mono">${esc(numTxt(m))}</b> (entra al stock al confirmar)</span></div>`
+        const chip = fijo ? `<div class="mt"><span class="chip ok">En el stock: <b class="mono">${esc(numTxt(m || {}))}</b></span></div>` : m && mo.res ? `<div class="mt"><span class="chip">🏷️ Código reservado: <b class="mono">${esc(numTxt(m))}</b> (entra al stock al confirmar)</span></div>`
           : m ? `<div class="mt"><span class="chip ac">🔁 Reposición de <b class="mono">${esc(numTxt(m))}</b> · quedan ${totalModelo(m)}</span> <button class="b sm gh" data-act="rcSinRepos" ${a}>No es reposición</button></div>` : '';
         return `<div class="rcm">
-          <div class="row"><input class="grow" list="dl-modelos" id="rn-${ix}" data-chg="rcNom" ${a} value="${esc(mo.nombre)}" placeholder="Nombre (ej: ${esc(l.descripcion)})" style="min-width:140px">
-            <input id="rv-${ix}" data-chg="rcVar" ${a} value="${esc(normVar(mo.variante))}" maxlength="20" placeholder="Variante (ej: NEGRO)" title="Variante (ej: el color)" style="width:130px;text-transform:uppercase"${m && !mo.res ? ' disabled' : ''}>
+          <div class="row"><input class="grow" list="dl-modelos" id="rn-${ix}" data-chg="rcNom" ${a} value="${esc(mo.nombre)}" placeholder="Nombre (ej: ${esc(l.descripcion)})" style="min-width:140px"${dis}>
+            <input id="rv-${ix}" data-chg="rcVar" ${a} value="${esc(normVar(mo.variante))}" maxlength="20" placeholder="Variante (ej: NEGRO)" title="Variante (ej: el color)" style="width:130px;text-transform:uppercase"${(m && !mo.res) || fijo ? ' disabled' : ''}>
             <button class="b sm" data-act="ftCompra" ${a} title="Fotos para el catálogo">📷 Fotos${fotosDe(m || mo).length ? ' (' + fotosDe(m || mo).length + ')' : ''}</button>
-            <button class="b sm dan" data-act="rcDelMo" ${a} title="Quitar este color">✕</button></div>
+            ${fijo ? '' : `<button class="b sm dan" data-act="rcDelMo" ${a} title="Quitar este color">✕</button>`}</div>
           ${chip}
           <div class="grid3 mt">
-            <div><label class="lb">Categoría</label><select id="rc-${ix}" data-chg="rcCat" ${a}>${optsCat(mo.categoria)}</select></div>
-            <div><label class="lb">Talles</label><select id="rt-${ix}" data-chg="rcTipo" ${a}>${optsTipo(tipo)}</select></div>
-            <div><label class="lb">Precio de venta</label>${inNum('', 'rp-' + ix, 'moPv', a, mo.precioVenta, '$ venta')}</div>
+            <div><label class="lb">Categoría</label><select id="rc-${ix}" data-chg="rcCat" ${a}${dis}>${optsCat(mo.categoria)}</select></div>
+            <div><label class="lb">Talles</label><select id="rt-${ix}" data-chg="rcTipo" ${a}${dis}>${optsTipo(tipo)}</select></div>
+            <div><label class="lb">Precio de venta${!num(mo.precioVenta) && l._costo ? ` <a href="#" data-act="rcSug" ${a} data-v="${precioSugerido(l._costo)}">usar ${fmt(precioSugerido(l._costo))}</a>` : ''}</label>${inNum('', 'rp-' + ix, 'moPv', a, mo.precioVenta, l._costo ? 'sugerido ' + precioSugerido(l._costo) : '$ venta')}</div>
           </div>
           ${rango}
-          <div class="tg mt">${tl.map(tt => `<label class="tq"><span>${tipo === 'unico' ? 'Cantidad' : tt}</span><input type="number" inputmode="numeric" min="0" id="rq-${ix}-${tt}" data-chg="rcTalle" data-t="${tt}" ${a} value="${(mo.talles || {})[tt] || ''}" placeholder="0"></label>`).join('')}</div>
-          <div class="row mt small"><span class="grow">Total de este color: <b class="mono">${und}</b>${mo._margen ? ` · margen <b class="${margenCls(mo._margen)}">${pctTxt(mo._margen)}</b>` : ''}</span>
-            ${und ? `<button class="b sm" data-act="rcEtqMo" ${a}>🏷️ Etiquetas${pend ? ` (${pend})` : ' ✓'}</button>` : ''}</div>
+          ${tanda ? `<div class="small muted mt">Cargá lo que llegó <b>en esta tanda</b> (debajo de cada talle, lo que ya había llegado).</div>` : ''}
+          ${noEntro ? `<div class="alert pe mt" style="font-weight:500">${noEntro} cargada(s) antes que no entraron al stock (¿sin precio?): entran con esta tanda.</div>` : ''}
+          <div class="tg mt">${tl.map(tt => `<label class="tq"><span>${tipo === 'unico' ? 'Cantidad' : tt}</span><input type="number" inputmode="numeric" min="0" id="rq-${ix}-${tt}" data-chg="rcTalle" data-t="${tt}" ${a} value="${campo(mo)[tt] || ''}" placeholder="0">${tanda ? `<small class="muted" style="font-weight:500">ya ${+(mo.talles || {})[tt] || 0}</small>` : ''}</label>`).join('')}</div>
+          <div class="row mt small"><span class="grow">${tanda ? 'En esta tanda' : 'Total de este color'}: <b class="mono">${und}</b>${mo._margen ? ` · margen <b class="${margenCls(mo._margen)}">${pctTxt(mo._margen)}</b>` : ''}</span>
+            ${und || noEntro ? `<button class="b sm" data-act="rcEtqMo" ${a}>🏷️ Etiquetas${pend ? ` (${pend})` : ' ✓'}</button>` : ''}</div>
         </div>`;
       }).join('')}
       <div class="row mt"><button class="b sm" data-act="rcAddMo" ${ATTR('h', c, l)}>+ Otro color / modelo de esta línea</button>
-        ${rec ? `<span class="grow"></span><button class="b sm" data-act="rcEtqLinea" ${ATTR('h', c, l)}>🏷️ Etiquetas de esta línea${pendL ? ` (${pendL})` : ' ✓'}</button>` : ''}</div>
+        ${(tanda ? pendL : rec) > 0 ? `<span class="grow"></span><button class="b sm" data-act="rcEtqLinea" ${ATTR('h', c, l)}>🏷️ Etiquetas de esta línea${pendL ? ` (${pendL})` : ' ✓'}</button>` : ''}</div>
     </div>`;
   }).join('');
   const nFalt = c.lineas.filter(faltaCargar).length;
   return `<div class="card" style="margin-top:-2px">
-    <div class="alert ac" style="font-weight:500">📥 <b>Recepción.</b> Cada línea arranca con su nombre: agregale el color y cargá cuántas llegaron de cada talle. Si vino en varios colores, tocá <b>+ Otro color</b>. Lo que no llegó queda como faltante y su costo se reparte entre lo recibido. Si es algo que ya tenías, elegilo de la lista (🔁 reposición, mismo número).</div>
+    ${tanda ? `<div class="alert ac" style="font-weight:500">📦 <b>Otra tanda.</b> Cargá solo lo que llegó ahora, por artículo y talle. Al confirmar entra al stock y salen las etiquetas de esta tanda. Lo que siga faltando queda pendiente de llegar.</div>`
+      : `<div class="alert ac" style="font-weight:500">📥 <b>Recepción.</b> Cada línea arranca con su nombre: agregale el color y cargá cuántas llegaron de cada talle. Si vino en varios colores, tocá <b>+ Otro color</b>. Lo que no llegó queda <b>pendiente de llegar</b> (después cargás otra tanda o la cerrás). Si es algo que ya tenías, elegilo de la lista (🔁 reposición, mismo número).</div>`}
     <div class="rc-bus">
       <div class="row"><input id="rc-q" class="grow" data-inp="rcBuscar" data-cid="${id}" data-enter="rcIrUnico" placeholder="🔎 Buscar prenda…" autocomplete="off" value="${esc(UI.rcQ || '')}" style="min-width:150px">
         <button class="b sm${soloFalt ? ' pri' : ''}" data-act="rcSoloFalt" data-cid="${id}">${soloFalt ? '✓ ' : ''}Solo faltan cargar (${nFalt})</button>
-        <button class="b sm" data-act="rcEtqTodo" data-cid="${id}">🏷️ Imprimir lo cargado${pendTot ? ` (${pendTot})` : t.recU ? ' ✓' : ''}</button></div>
+        <button class="b sm" data-act="rcEtqTodo" data-cid="${id}">🏷️ Imprimir ${tanda ? 'esta tanda' : 'lo cargado'}${pendTot ? ` (${pendTot})` : ''}</button></div>
       <div class="rc-res" id="rc-res">${rcResultados(c, UI.rcQ)}</div>
     </div>
     ${lineas}
     <div class="sec-t">Resumen</div>
     <div class="tiles">${tile('Recibidas / pedidas', `${t.recU} / ${t.pedU}`)}${tile('Faltantes', t.faltU ? `${t.faltU} u. · ${fmt(t.faltUYU)}` : '0', t.faltU ? 'c-li' : 'c-ok', t.sinCargarU ? `+ ${t.sinCargarU} u. de líneas sin cargar` : '')}${tile('% gasto de importación', t.pctImp ? pctTxt(t.pctImp) : '—', 'c-gu')}${tile('% real con faltantes', t.pctReal ? pctTxt(t.pctReal) : '—', t.faltU ? 'c-li' : 'c-gu')}${tile('Venta estimada', fmtD(t.venta), 'c-ok')}</div>
-    ${t.sinCargarU ? '<div class="small muted mt">Mientras cargás, las líneas sin nada cargado no cuentan como faltantes. Al confirmar, lo que no llegó sí se reparte en el costo.</div>' : ''}
-    <button class="b ok lg blk mt" data-act="rcOk" data-cid="${id}">✓ Confirmar recepción (entra al stock)</button>
+    <div class="small muted mt">El costo de cada prenda es solo lo que costó esa prenda (con su parte del gasto de importación): lo que no llegó no se le carga a lo que sí.</div>
+    <button class="b ok lg blk mt" data-act="${tanda ? 'rcTandaOk' : 'rcOk'}" data-cid="${id}">${tanda ? '✓ Entrar esta tanda al stock' : '✓ Confirmar recepción (entra al stock)'}</button>
     <button class="b gh blk mt" data-act="rcCerrar" data-cid="${id}">Seguir después (queda guardado)</button>
   </div>`;
 }
@@ -1390,10 +1441,11 @@ function rcIr(cid, lid) {
 }
 /** Carga rápida de talles: rango "del X al Y" con N por talle (el resto queda como está), 1 en todos, o limpiar. */
 function rcTallesRapido(d, modo) {
-  const { mo } = recibirDe(d); if (!mo) return;
+  const { c, mo } = recibirDe(d); if (!mo) return;
   const tl = TALLES[mo.tipoTalle || 'unico'], ix = d.cid + '-' + d.k, v = k => (document.getElementById(k + '-' + ix) || {}).value;
-  mo.talles = mo.talles || {};
-  if (modo === 'limpiar') mo.talles = {};
+  const k = c.estado === 'recibida' ? 'tanda' : 'talles';
+  mo[k] = mo[k] || {};
+  if (modo === 'limpiar') mo[k] = {};
   else {
     let i0 = 0, i1 = tl.length - 1, q = 1;
     if (modo === 'rango') {
@@ -1402,39 +1454,43 @@ function rcTallesRapido(d, modo) {
       if (i0 > i1) [i0, i1] = [i1, i0];
       UI.rango = UI.rango || {}; UI.rango[mo.k] = { d: tl[i0], a: tl[i1], q };
     }
-    for (let i = i0; i <= i1; i++) { if (q) mo.talles[tl[i]] = q; else delete mo.talles[tl[i]]; }
+    for (let i = i0; i <= i1; i++) { if (q) mo[k][tl[i]] = q; else delete mo[k][tl[i]]; }
   }
   saveCompras(); render();
 }
 /** Etiquetas antes de confirmar: se reserva el código (modelo y talles con stock 0, sin mostrarse en Pedidos). El stock entra recién al confirmar. */
 function reservarCodigos(c, mos) {
-  const sinNom = mos.filter(mo => unidadesDe(mo) && !String(mo.nombre || '').trim()).length;
-  if (sinNom) { toast('Poné el nombre (con el color) antes de imprimir'); return false; }
+  const sinNom = mos.filter(mo => sumaQ(cargadoMo(mo)) && !String(mo.nombre || '').trim()).length;
+  if (sinNom) { toast('Poné el nombre antes de imprimir'); return false; }
   mutStock(() => mos.forEach(mo => {
-    if (!unidadesDe(mo)) return;
+    if (!sumaQ(cargadoMo(mo))) return;
     let m = mo.mid && modeloById(mo.mid);
     if (!m) { m = crearModelo(mo); m.activo = false; mo.mid = m.id; mo.res = true; mo.repos = false; }
     else if (mo.res) Object.assign(m, { nombre: mo.nombre, variante: normVar(mo.variante) || undefined, categoria: mo.categoria || m.categoria, tipoTalle: mo.tipoTalle || m.tipoTalle, precioVenta: num(mo.precioVenta) });
-    Object.entries(mo.talles || {}).forEach(([t, q]) => { if (+q > 0) asegurarVariante(m, t); });
+    Object.entries(cargadoMo(mo)).forEach(([t, q]) => { if (+q > 0) asegurarVariante(m, t); });
     sincronizarVariantes(m);
   }));
   return true;
 }
 /** Abre la ventana de etiquetas con lo cargado. pend: solo lo que falta imprimir (si no hay nada, ofrece reimprimir). */
 function rcEtiquetas(c, mos, titulo) {
-  mos = mos.filter(mo => unidadesDe(mo));
+  const tanda = c.estado === 'recibida', ent = tanda ? entradasCompra(c) : null;
+  mos = mos.filter(mo => sumaQ(cargadoMo(mo)));
   if (!mos.length) return toast('Todavía no cargaste cantidades');
-  let pend = mos.some(mo => pendientesEtq(mo));
+  let pend = mos.some(mo => etqPend(c, mo));
   if (!pend && !confirm('Ya imprimiste todo lo cargado acá.\n\n¿Reimprimir?')) return;
   if (!reservarCodigos(c, mos)) return;
   const items = [];
   c.lineas.forEach(l => l.modelos.forEach(mo => {
     if (!mos.includes(mo)) return;
     const m = modeloById(mo.mid); if (!m) return;
-    Object.entries(mo.talles || {}).sort((a, b) => ordenTalle(a[0]) - ordenTalle(b[0])).forEach(([t, q]) => {
-      const n = pend ? Math.max(0, (+q || 0) - (+(mo.impreso || {})[t] || 0)) : +q || 0;
+    Object.entries(cargadoMo(mo)).sort((a, b) => ordenTalle(a[0]) - ordenTalle(b[0])).forEach(([t, q]) => {
+      // tanda: lo que todavía no entró (lo de esta tanda + lo cargado antes que no entró); primera recepción: lo cargado
+      const base = tanda ? Math.max(0, (+q || 0) - entradoMo(ent, mo, t)) : +q || 0;
+      const ya = tanda ? +(mo.tImp || {})[t] || 0 : +(mo.impreso || {})[t] || 0;
+      const n = pend ? Math.max(0, base - ya) : base;
       const sv = DB.stock.find(x => x.modeloId === m.id && x.talle === t);
-      if (sv && n > 0) items.push({ sid: sv.id, qty: n, precio: num(mo.precioVenta) || num(m.precioVenta), mk: { cid: c.id, lid: l.lid, k: mo.k, t } });
+      if (sv && n > 0) items.push({ sid: sv.id, qty: n, precio: num(mo.precioVenta) || num(m.precioVenta), mk: { cid: c.id, lid: l.lid, k: mo.k, t, tanda } });
     });
   }));
   saveCompras(); render();
@@ -1447,8 +1503,10 @@ function marcarImpresas(lista) {
   lista.forEach(e => {
     if (!e.mk || !(+e.qty > 0)) return;
     const c = compraById(e.mk.cid), l = lineaDe(c, e.mk.lid), mo = l && l.modelos.find(x => x.k === e.mk.k); if (!mo) return;
+    const tope = +cargadoMo(mo)[e.mk.t] || 0;
     mo.impreso = mo.impreso || {};
-    mo.impreso[e.mk.t] = Math.min(+(mo.talles || {})[e.mk.t] || 0, (+mo.impreso[e.mk.t] || 0) + (+e.qty));
+    mo.impreso[e.mk.t] = Math.min(tope, (+mo.impreso[e.mk.t] || 0) + (+e.qty));
+    if (e.mk.tanda) { mo.tImp = mo.tImp || {}; mo.tImp[e.mk.t] = (+mo.tImp[e.mk.t] || 0) + (+e.qty); }
     hubo = true;
   });
   if (hubo) { saveCompras(); render(); }
@@ -1484,16 +1542,98 @@ async function confirmarRecepcion(cid) {
   const sinCargar = c.lineas.filter(l => !unidadesLinea(l));
   const sinPv = c.lineas.reduce((n, l) => n + l.modelos.filter(mo => unidadesDe(mo) && !num(mo.precioVenta)).length, 0);
   if (sinPv) return toast(`${sinPv} modelo(s) sin precio de venta: completalo antes de confirmar (la etiqueta lleva el precio)`, 4500);
-  if (!confirm(`Confirmar recepción de "${c.nombre}":\n\n• Recibidas: ${t.recU} de ${t.pedU} unidades\n• Faltantes: ${t.faltU}${t.faltU ? ' (' + fmt(t.faltUYU) + ', se reparte en el costo)' : ''}${sinCargar.length ? `\n• ⚠️ ${sinCargar.length} línea(s) sin nada cargado: ${sinCargar.slice(0, 5).map(l => l.descripcion).join(', ')}${sinCargar.length > 5 ? '…' : ''} (cuentan como faltantes)` : ''}${sinPv ? `\n• ${sinPv} modelo(s) sin precio de venta (la etiqueta sale sin precio)` : ''}\n\nLo recibido entra al stock. ¿Seguir?`)) return;
+  if (!confirm(`Confirmar recepción de "${c.nombre}":\n\n• Llegaron: ${t.recU} de ${t.pedU} unidades\n• Faltan: ${t.faltU}${t.faltU ? ' (quedan pendientes de llegar: la compra queda "Recibida en parte" y después cargás otra tanda o la cerrás)' : ''}${sinCargar.length ? `\n• ${sinCargar.length} línea(s) sin nada cargado: ${sinCargar.slice(0, 5).map(l => l.descripcion).join(', ')}${sinCargar.length > 5 ? '…' : ''}` : ''}${sinPv ? `\n• ${sinPv} modelo(s) sin precio de venta (la etiqueta sale sin precio)` : ''}\n\nLo recibido entra al stock. ¿Seguir?`)) return;
   c.lineas.forEach(l => { l.modelos = l.modelos.filter(mo => unidadesDe(mo) > 0); });
   const etq = entrarModelos(c, c.lineas);
   c.estado = 'recibida'; c.recibida = hoyISO();
+  c.tandas = [{ fecha: ahoraISO(), unidades: t.recU }];
+  if (t.faltU) c.abierta = true;
   UI.recibir = null;
   await saveCompras();
   pintarDatalist();
   render();
   const yaImp = c.lineas.reduce((n, l) => n + l.modelos.reduce((k, mo) => k + Object.values(mo.impreso || {}).reduce((a, b) => a + (+b || 0), 0), 0), 0);
-  abrirEtiquetas(etq, `✓ Recibida · ${t.recU} unidades entraron al stock${t.faltU ? ` · ⚠️ ${t.faltU} faltantes` : ''}${yaImp ? ` · ${yaImp} etiquetas ya impresas en Recibir (no se repiten)` : ''}`);
+  abrirEtiquetas(etq, `✓ ${t.faltU ? 'Recibida en parte' : 'Recibida'} · ${t.recU} unidades entraron al stock${t.faltU ? ` · faltan ${t.faltU}` : ''}${yaImp ? ` · ${yaImp} etiquetas ya impresas en Recibir (no se repiten)` : ''}`);
+}
+/** Otra tanda: entra al stock lo que llegó ahora (y lo cargado antes que no había entrado). Etiquetas: solo de esta tanda. */
+async function confirmarTanda(cid) {
+  const c = compraById(cid); if (!admiteTandas(c)) return;
+  const ent = entradasCompra(c), plan = [];
+  c.lineas.forEach(l => l.modelos.forEach(mo => Object.entries(cargadoMo(mo)).forEach(([t, q]) => {
+    const d = (+q || 0) - entradoMo(ent, mo, t);
+    if (d > 0) plan.push({ l, mo, t, total: +q, delta: d, nuevo: Math.min(d, +(mo.tanda || {})[t] || 0) });
+  })));
+  if (!plan.length) return toast('Cargá lo que llegó en esta tanda');
+  const mos = [...new Set(plan.map(x => x.mo))];
+  if (mos.some(mo => !String(mo.nombre || '').trim())) return toast('Hay colores con unidades y sin nombre');
+  const sinCat = mos.filter(mo => !mo.categoria && !(mo.mid && !mo.res)).length;
+  if (sinCat) return toast(`${sinCat} color(es) sin categoría: elegila antes de confirmar`, 4500);
+  const sinPv = mos.filter(mo => !num(mo.precioVenta) && !(mo.mid && num((modeloById(mo.mid) || {}).precioVenta))).length;
+  if (sinPv) return toast(`${sinPv} modelo(s) sin precio de venta: completalo antes de confirmar (la etiqueta lleva el precio)`, 4500);
+  const u = plan.reduce((n, x) => n + x.delta, 0), nuevas = plan.reduce((n, x) => n + x.nuevo, 0), viejas = u - nuevas;
+  const nomViejas = [...new Set(plan.filter(x => x.delta > x.nuevo).map(x => x.mo.nombre))];
+  if (!confirm(`Entrar esta tanda de "${c.nombre}":\n\n• ${nuevas} unidad(es) que llegaron ahora${viejas ? `\n• ${viejas} que estaban cargadas y no habían entrado: ${nomViejas.slice(0, 5).join(', ')}${nomViejas.length > 5 ? '…' : ''}` : ''}\n\nEntran ${u} al stock. ¿Seguir?`)) return;
+  const etq = [];
+  mutStock(() => {
+    for (const mo of mos) {
+      let m = mo.mid && modeloById(mo.mid);
+      if (!m) { m = crearModelo(mo); mo.mid = m.id; mo.repos = false; }
+      else {
+        if (mo.res) { Object.assign(m, { nombre: String(mo.nombre || m.nombre).trim(), categoria: mo.categoria || m.categoria || 'Otro', tipoTalle: mo.tipoTalle || m.tipoTalle }); if (normVar(mo.variante)) m.variante = normVar(mo.variante); else delete m.variante; }
+        if (num(mo.precioVenta)) m.precioVenta = num(mo.precioVenta);
+        if (m.activo === false || !(+m.num)) activar(m);
+      }
+      mo.nombre = m.nombre; mo.categoria = m.categoria; if (!num(mo.precioVenta)) mo.precioVenta = num(m.precioVenta);
+      pasarFotosAlModelo(mo, m);
+      for (const x of plan.filter(p => p.mo === mo)) {
+        const s = asegurarVariante(m, x.t);
+        mov(s.id, x.delta, 'compra', c.id);
+        const imp = +(mo.impreso || {})[x.t] || 0, timp = +(mo.tImp || {})[x.t] || 0;
+        const n = Math.max(0, Math.min(x.delta, x.total - (imp - timp)) - timp);   // lo de esta tanda que no se imprimió antes
+        if (n) etq.push({ sid: s.id, qty: n, precio: num(m.precioVenta), mk: { cid: c.id, lid: x.l.lid, k: mo.k, t: x.t } });
+      }
+      sincronizarVariantes(m);
+    }
+  });
+  c.lineas.forEach(l => l.modelos.forEach(mo => { if (sumaQ(mo.tanda)) mo.talles = cargadoMo(mo); delete mo.tanda; delete mo.tImp; }));
+  (c.tandas = c.tandas || []).push({ fecha: ahoraISO(), unidades: u });
+  c.abierta = true;
+  UI.recibir = null;
+  await saveCompras(); pintarDatalist(); render();
+  const falta = c.lineas.reduce((n, l) => n + faltaLinea(l), 0);
+  abrirEtiquetas(etq, `✓ Tanda: ${u} unidad(es) entraron al stock${falta ? ` · todavía faltan ${falta}` : ' · ¡llegó todo!'}`);
+}
+/** "No llega más": la compra se cierra y queda anotado qué no llegó. Los costos se recalculan (no dependen de lo que falta). */
+async function cerrarCompra(cid) {
+  const c = compraById(cid); if (!admiteTandas(c)) return;
+  const falt = c.lineas.filter(l => faltaLinea(l) > 0).map(l => ({ descripcion: l.descripcion + (l.variante ? ' · ' + l.variante : ''), pedidas: +l.qty || 0, llegaron: llegoLinea(l), faltan: faltaLinea(l) }));
+  const se = sinEntrar(c);
+  if (!confirm(`Cerrar "${c.nombre}" (no llega más):\n\n${falt.length ? `No llegaron:\n${falt.slice(0, 12).map(f => `• ${f.descripcion}: faltan ${f.faltan} de ${f.pedidas}`).join('\n')}${falt.length > 12 ? '\n…' : ''}` : 'Llegó todo.'}${se ? `\n\n⚠️ ${se} unidad(es) cargadas no entraron al stock (sin precio): quedan afuera.` : ''}\n\nQueda el registro de lo que no llegó. ¿Cerrar?`)) return;
+  c.cerrada = { fecha: hoyISO(), faltantes: falt, sinEntrar: se };
+  delete c.abierta;
+  c.lineas.forEach(l => l.modelos.forEach(mo => { delete mo.tanda; delete mo.tImp; }));
+  if (UI.recibir === c.id) UI.recibir = null;
+  await saveCompras(); render();
+  toast('✓ Compra cerrada · costos recalculados (también en la ganancia de los lives)', 4500);
+}
+/** Volver a pendiente las etiquetas (por color o toda la compra). */
+function etqVolverPendiente(c, mos) {
+  if (!confirm(mos.length > 1 ? `¿Volver a pendiente todas las etiquetas de "${c.nombre}"?` : '¿Volver a pendiente las etiquetas de este artículo?')) return;
+  mos.forEach(mo => { delete mo.impreso; delete mo.tImp; });
+  saveCompras(); render(); toast('✓ Etiquetas en pendiente');
+}
+/** Etiquetas pendientes de una compra (lo que llegó y no se imprimió). */
+function etqPendientesCompra(c, mos) {
+  const items = [];
+  c.lineas.forEach(l => l.modelos.forEach(mo => {
+    if (mos && !mos.includes(mo)) return;
+    Object.entries(mo.talles || {}).forEach(([t, q]) => {
+      const n = Math.max(0, (+q || 0) - (+(mo.impreso || {})[t] || 0)), sv = varDe(mo, t), m = mo.mid && modeloById(mo.mid);
+      if (sv && n) items.push({ sid: sv.id, qty: n, precio: num(mo.precioVenta) || num(m && m.precioVenta), mk: { cid: c.id, lid: l.lid, k: mo.k, t } });
+    });
+  }));
+  if (!items.length) return toast('No hay etiquetas pendientes');
+  ETQ = items; pintarEtiquetas('Etiquetas pendientes de ' + c.nombre);
 }
 /** Faltante que llegó después: entra al stock en el modelo/talle que se elija. */
 function llegoDespues(d) {
@@ -1976,7 +2116,7 @@ let ETQ = [];
 /** Ventana para elegir cuántas etiquetas de cada talle imprimir. items: [{ sid, qty }] */
 function abrirEtiquetas(items, titulo) {
   const junt = new Map();
-  for (const it of items || []) if (it.qty > 0) { const j = junt.get(it.sid); if (j) j.qty += it.qty; else junt.set(it.sid, { sid: it.sid, qty: it.qty, ...(it.precio != null ? { precio: it.precio } : {}) }); }
+  for (const it of items || []) if (it.qty > 0) { const j = junt.get(it.sid); if (j) j.qty += it.qty; else junt.set(it.sid, { sid: it.sid, qty: it.qty, ...(it.precio != null ? { precio: it.precio } : {}), ...(it.mk ? { mk: it.mk } : {}) }); }
   ETQ = [...junt.values()].filter(e => stockById(e.sid));
   if (!ETQ.length) { if (titulo) toast(titulo); return; }
   pintarEtiquetas(titulo);
@@ -1992,6 +2132,20 @@ function pintarEtiquetas(titulo) {
       : `<div class="alert ${/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 'pe' : 'ac'} mt" style="font-weight:500">Tenés elegido rollo ${esc(impChicoTxt().replace(/^Rollo\s*/i, ''))}. ¿Imprimir en hoja A4? <button class="b sm" data-act="etqHojaA4">📄 Cambiar a hoja A4</button></div>`}
     <div class="row mt"><button class="b pri" data-act="etqImprimir">🖨️ Imprimir ${total} etiqueta${total === 1 ? '' : 's'}</button><button class="b gh" data-act="closeModal">Ahora no</button></div>`);
   $('#mbox').dataset.tipo = 'etq';
+}
+/** Después de mandar a imprimir etiquetas de una compra: "¿Salieron bien?". Recién ahí se marcan impresas. */
+let IMP_PREG = [];
+function preguntarImpresas(lista) {
+  IMP_PREG = lista.filter(e => e.mk && +e.qty > 0).map(e => Object.assign({}, e));
+  if (!IMP_PREG.length) return;
+  const n = IMP_PREG.reduce((k, e) => k + e.qty, 0);
+  showModal(`<h3>🏷️ ¿Salieron bien las etiquetas?</h3><p class="small muted mb">${n} etiqueta(s). Se marcan como impresas solo las que salieron.</p>
+    <div class="row"><button class="b ok" data-act="impTodas">✓ Sí, todas</button><button class="b" data-act="impAlgunas">Salieron algunas</button><button class="b dan" data-act="impNada">✕ No salió nada</button></div>`);
+}
+function pintarImpAlgunas() {
+  showModal(`<h3>🏷️ ¿Cuáles salieron?</h3><p class="small muted mb">Tildá las que salieron bien (artículo y talle).</p>
+    <div style="max-height:50vh;overflow-y:auto">${IMP_PREG.map((e, i) => { const s = stockById(e.sid), m = s && modeloById(s.modeloId); return `<label class="vt" style="cursor:pointer"><input type="checkbox" id="imc-${i}" style="width:auto"><span class="cod">${esc(s ? s.codigo : '')}</span><span class="grow small">${esc(m ? m.nombre : '')}${m && varTxt(m) ? ' · ' + esc(varTxt(m)) : ''} · <b>${esc(talleTxt(e.mk.t))}</b></span><b class="mono">× ${e.qty}</b></label>`; }).join('')}</div>
+    <div class="row mt"><button class="b ok" data-act="impMarcar">✓ Marcar las tildadas</button><button class="b gh" data-act="impNada">Ninguna</button></div>`);
 }
 function imprimirEtiquetas(lista) {
   const html = lista.flatMap(e => { const s = stockById(e.sid); return s ? Array(Math.max(0, +e.qty || 0)).fill(etqPrendaHTML(s, e.precio)) : []; });
@@ -2130,6 +2284,7 @@ function gananciaLiveHTML(live, r) {
   const gan = r.ventaConCosto - r.costo, pk = packPedido(), packTot = r.nCob * pk, gs = gastosDe(live.id), extras = gs.reduce((s, x) => s + num(x.monto), 0);
   const real = gan - packTot - extras, id = esc(live.id);
   return `<div class="card"><div class="card-t">💰 Ganancia real del live</div>
+    ${r.prov && r.prov.size ? `<div class="alert pe mb">⚠️ Costos provisorios: ${[...r.prov].map(n => 'la importación ' + esc(n)).join(' y ')} todavía no llegó completa.</div>` : ''}
     <div class="gl"><span>Venta cobrada de prendas con costo</span><b class="mono">${fmt(r.ventaConCosto)}</b></div>
     <div class="gl"><span>− Costo de esas prendas</span><b class="mono c-li">−${fmt(r.costo).replace('$', '$')}</b></div>
     <div class="gl"><span><b>= Ganancia por prendas</b> <span class="muted small">(margen ${pctTxt(r.ventaConCosto ? gan / r.ventaConCosto * 100 : 0)})</span></span><b class="mono">${fmt(gan)}</b></div>
@@ -2163,7 +2318,7 @@ function calcPedido(p, live) {
 function costoPrendas(prendas, factor, costos, acc) {
   for (const pr of prendas || []) {
     const q = pr.qty || 1, u = pr.stockId && costos.get(pr.stockId);
-    if (u) { acc.costo += u * q; acc.ventaConCosto += pr.precio * q * factor; } else acc.sinCosto += q;
+    if (u) { acc.costo += u * q; acc.ventaConCosto += pr.precio * q * factor; if (costos.provisorio && costos.provisorio.has(pr.stockId)) (acc.prov = acc.prov || new Set()).add(costos.provisorio.get(pr.stockId)); } else acc.sinCosto += q;
   }
 }
 /** Pagos (tabla pagos) por pedido. */
@@ -2331,16 +2486,17 @@ const ACT = {
   rcAbrir: d => { UI.recibir = d.cid; UI.rcQ = ''; UI.rcFalt = null; render(); pintarDatalist(); },
   rcIr: d => rcIr(d.cid, d.lid),
   rcIrUnico: d => { const c = compraById(d.cid), r = c ? rcCoinciden(c, UI.rcQ) : []; if (r.length === 1) rcIr(d.cid, r[0].lid); else if (r.length) toast(`${r.length} coincidencias: tocá una`); },
+  rcSug: d => cambiarPv(d, d.v),
   rcSoloFalt: d => { UI.rcFalt = UI.rcFalt === d.cid ? null : d.cid; render(); },
   rcRango: d => rcTallesRapido(d, 'rango'),
   rcTodos: d => rcTallesRapido(d, 'todos'),
-  rcLimpiar: d => { const { mo } = recibirDe(d); if (mo && unidadesDe(mo) && !confirm('¿Borrar las cantidades de todos los talles de este color?')) return; rcTallesRapido(d, 'limpiar'); },
+  rcLimpiar: d => { const { c, mo } = recibirDe(d); if (mo && sumaQ(c.estado === 'recibida' ? mo.tanda : mo.talles) && !confirm('¿Borrar las cantidades de todos los talles de este color?')) return; rcTallesRapido(d, 'limpiar'); },
   rcEtqMo: d => { const { c, mo } = recibirDe(d); if (mo) rcEtiquetas(c, [mo], mo.nombre); },
   rcEtqLinea: d => { const { c, l } = recibirDe(d); if (l) rcEtiquetas(c, l.modelos, l.descripcion); },
   rcEtqTodo: d => { const c = compraById(d.cid); if (c) rcEtiquetas(c, c.lineas.flatMap(l => l.modelos), 'Lo cargado de ' + c.nombre); },
   rcCerrar: () => { UI.recibir = null; render(); },
   rcAddMo: d => { const { c, l } = recibirDe(d); if (!l) return; const ult = l.modelos[l.modelos.length - 1]; l.modelos.push(modeloVacio(l, ult ? { categoria: ult.categoria, tipoTalle: ult.tipoTalle, precioVenta: ult.precioVenta } : {})); saveCompras(); render(); },
-  rcDelMo: d => { const { l, mo } = recibirDe(d); if (!mo) return; if (unidadesDe(mo) && !confirm('¿Quitar este color con sus cantidades?')) return; if (fotosDe(mo).length && !confirm('Este color tiene fotos cargadas: se borran. ¿Seguir?')) return; const mres = mo.res && modeloById(mo.mid); if (mres) mutStock(() => { mres.archivado = ahoraISO(); }); l.modelos = l.modelos.filter(x => x !== mo); borrarDeStorage(fotosDe(mo).map(f => f.p)); saveCompras(); render(); },
+  rcDelMo: d => { const { c, l, mo } = recibirDe(d); if (!mo) return; if (c.estado === 'recibida' && sumaQ(mo.talles)) return toast('Ese color ya llegó y está en el stock: no se quita'); if (sumaQ(cargadoMo(mo)) && !confirm('¿Quitar este color con sus cantidades?')) return; if (fotosDe(mo).length && !confirm('Este color tiene fotos cargadas: se borran. ¿Seguir?')) return; const mres = mo.res && modeloById(mo.mid); if (mres) mutStock(() => { mres.archivado = ahoraISO(); }); l.modelos = l.modelos.filter(x => x !== mo); borrarDeStorage(fotosDe(mo).map(f => f.p)); saveCompras(); render(); },
   rcSinRepos: d => { const { mo } = recibirDe(d); if (!mo) return; mo.mid = null; mo.repos = false; saveCompras(); render(); },
   rcOk: d => confirmarRecepcion(d.cid),
   lnLlego: d => llegoDespues(d),
@@ -2356,7 +2512,17 @@ const ACT = {
   etqModelo: d => { const items = variantesDe(d.id).filter(s => s.activo !== false && +s.stock > 0).map(s => ({ sid: s.id, qty: +s.stock })); if (!items.length) return toast('No hay stock para etiquetar'); abrirEtiquetas(items); },
   etqHojaA4: () => { impresoraGuardar({ chicoA4: true }); toast('✓ Etiquetas en hoja A4 (36 por hoja)'); pintarEtiquetas(); },
   etqRollo: () => { impresoraGuardar({ chicoA4: false }); toast('✓ Etiquetas en rollo'); pintarEtiquetas(); },
-  etqImprimir: () => { $$('[data-eti]').forEach(i => { const e = ETQ[+i.dataset.eti]; if (e) e.qty = Math.max(0, parseInt(i.value, 10) || 0); }); imprimirEtiquetas(ETQ); marcarImpresas(ETQ); },
+  etqImprimir: () => { $$('[data-eti]').forEach(i => { const e = ETQ[+i.dataset.eti]; if (e) e.qty = Math.max(0, parseInt(i.value, 10) || 0); }); imprimirEtiquetas(ETQ); preguntarImpresas(ETQ); },
+  impTodas: () => { marcarImpresas(IMP_PREG); IMP_PREG = []; closeModal(); toast('✓ Etiquetas marcadas como impresas'); },
+  impNada: () => { IMP_PREG = []; closeModal(); toast('No se marcó nada: siguen pendientes'); },
+  impAlgunas: () => pintarImpAlgunas(),
+  impMarcar: () => { const sel = IMP_PREG.filter((e, i) => { const c = document.getElementById('imc-' + i); return c && c.checked; }); marcarImpresas(sel); closeModal(); toast(sel.length ? `✓ ${sel.reduce((n, e) => n + e.qty, 0)} etiqueta(s) marcadas` : 'No se marcó nada'); IMP_PREG = []; },
+  rcTandaOk: d => confirmarTanda(d.cid),
+  cpCerrar: d => cerrarCompra(d.cid),
+  cpPend: d => { const c = compraById(d.cid); if (c) etqPendientesCompra(c); },
+  cpVolverPend: d => { const c = compraById(d.cid); if (c) etqVolverPendiente(c, c.lineas.flatMap(l => l.modelos)); },
+  moVolverPend: d => { const c = compraById(d.cid), l = lineaDe(c, d.lid), mo = l && l.modelos.find(x => x.k === d.k); if (mo) etqVolverPendiente(c, [mo]); },
+  moPend: d => { const c = compraById(d.cid), l = lineaDe(c, d.lid), mo = l && l.modelos.find(x => x.k === d.k); if (mo) etqPendientesCompra(c, [mo]); },
   etqProbar: () => {
     const s = DB.stock.find(x => x.activo !== false && x.modeloId && x.talle !== 'U') || DB.stock.find(x => x.activo !== false && x.modeloId);
     if (!s) return toast('Todavía no hay artículos');
@@ -2437,8 +2603,8 @@ const CHG = {
     saveCompras(); render();
   },
   rcCat: (d, el) => { const { mo } = recibirDe(d); if (mo) { mo.categoria = el.value; saveCompras(); } },
-  rcTipo: (d, el) => { const { mo } = recibirDe(d); if (!mo) return; mo.tipoTalle = el.value; const ok = new Set(TALLES[el.value]); Object.keys(mo.talles || {}).forEach(t => { if (!ok.has(t)) delete mo.talles[t]; }); saveCompras(); render(); },
-  rcTalle: (d, el) => { const { mo } = recibirDe(d); if (!mo) return; const q = Math.max(0, parseInt(el.value, 10) || 0); if (q) mo.talles[d.t] = q; else delete mo.talles[d.t]; saveCompras(); render(); },
+  rcTipo: (d, el) => { const { mo } = recibirDe(d); if (!mo) return; mo.tipoTalle = el.value; const ok = new Set(TALLES[el.value]); Object.keys(mo.talles || {}).forEach(t => { if (!ok.has(t)) delete mo.talles[t]; }); Object.keys(mo.tanda || {}).forEach(t => { if (!ok.has(t)) delete mo.tanda[t]; }); saveCompras(); render(); },
+  rcTalle: (d, el) => { const { c, mo } = recibirDe(d); if (!mo) return; const k = c.estado === 'recibida' ? 'tanda' : 'talles'; mo[k] = mo[k] || {}; const q = Math.max(0, parseInt(el.value, 10) || 0); if (q) mo[k][d.t] = q; else delete mo[k][d.t]; saveCompras(); render(); },
   llMo: (d, el) => { const c = compraById(d.cid), l = lineaDe(c, d.lid), mo = l && l.modelos.find(x => x.k === el.value); if (mo) $('#ll-t').innerHTML = optsLista(TALLES[mo.tipoTalle || 'unico'], null, talleTxt); },
   pf: (d, el) => { PF[d.f] = el.type === 'checkbox' ? el.checked : el.value; if (d.f === 'tipo' || d.f === 'modo') pintarPromoForm(); },
   pfLive: (d, el) => { PF.liveId = el.checked ? cfg('liveActualId') : null; },

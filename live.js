@@ -615,6 +615,13 @@ nuevoLive = function () {
   if (DB.lives.length > antes && !vivoOn()) { prenderVivo(); try { pintarVivo(); } catch (_) {} }
   return r;
 };
+// 30/11: quedaron dos lives con el mismo nombre el mismo día (uno vacío). Antes de crear otro live el mismo día, pregunta.
+const _nuevoLive_dup = nuevoLive;
+nuevoLive = function () {
+  const hoy = DB.lives.filter(l => l.fecha === hoyISO() && l.tipo !== 'ventas');
+  if (hoy.length && !confirm('Ya hay un live de hoy: ' + hoy.map(l => '"' + l.nombre + '" (' + (l.pedidos || []).length + ' pedidos)').join(', ') + '.\n\n¿Crear otro live igual?')) return;
+  return _nuevoLive_dup.apply(this, arguments);
+};
 const _renderLive_vivo = renderLive;
 renderLive = function () { _renderLive_vivo.apply(this, arguments); try { pintarVivo(); } catch (e) { console.warn(e); } };
 setInterval(() => { try { if (document.getElementById('live-vivo')) pintarVivo(); } catch (_) {} }, 60e3); // se apaga solo a las 6 h
