@@ -699,9 +699,10 @@ export async function resolverPendientes(telKey: string, porque: string) {
   return out;
 }
 
-export const FRASE_PASE = 'Ya se lo paso a Yanaina. Contame en un mensaje qué necesitás y ella te contesta 🫶';
+// 1/12: frase más corta (antes: 'Ya se lo paso a Yanaina. Contame en un mensaje qué necesitás y ella te contesta 🫶').
+export const FRASE_PASE = 'Dale bella, ya se lo paso a Yanaina 🫶';
 // 15/11: durante el modo ausente que atiende, el pase avisa que Yanaina contesta a la vuelta.
-export const FRASE_PASE_AUSENTE = 'Ya se lo paso a Yanaina. Contame en un mensaje qué necesitás y ella te contesta a la vuelta del viaje 🫶';
+export const FRASE_PASE_AUSENTE = 'Dale bella, ya se lo paso a Yanaina y te contesta a la vuelta del viaje 🫶';
 // 20/11 (Tanda D, D-2 y D-9): la frase la decide la herramienta. Durante el vivo nadie puede contestar; lo de Yharol lleva su frase.
 export const FRASE_PASE_VIVO = 'Ya se lo paso a Yanaina. Ahora estamos en vivo, apenas termine te contesta 🫶';
 export const FRASE_YHAROL = 'Dale bella, le avisamos a Yharol por tu pedido 🫶';

@@ -551,7 +551,7 @@ async function procesarUna(telKey: string, wa: string, opts: { dry?: boolean; re
     await sb.from('mabel_mensajes').insert({ id, tel_key: telKey, wa_id: wa, direccion: 'out', tipo: 'text', texto: txt, procesado: true });
     return { respuesta: txt, motivo: 'llegó a retirar dentro del horario', ...(opts.dry ? { prueba: true } : {}) };
   }
-  // 14/11 (MAC-01): primera respuesta de la clienta después de un pase con frase ("Contame en un mensaje qué necesitás…").
+  // 14/11 (MAC-01): primera respuesta de la clienta después de un pase con frase ("Dale bella, ya se lo paso a Yanaina"; antes "Contame en un mensaje…").
   // Mabel no la contesta, aunque haya pasado la hora: queda SIN LEER en el celular de Yanaina y se suma al pendiente de la bandeja.
   // Si trae un archivo, Mabel lo revisa en silencio (registra el comprobante o la entrega si cierra). Vale mientras el pendiente
   // siga abierto, hasta 12 h, y se corta si Yanaina le escribe desde el celular o le devuelve la conversación a Mabel.
@@ -597,7 +597,7 @@ async function procesarUna(telKey: string, wa: string, opts: { dry?: boolean; re
   }
   // 4/11: una sola frase de pase a Yanaina (si ya lo dijo con otras palabras, se saca la frase fija)
   {
-    const FIJA = /\s*(ya le aviso a yanaina y te escribe enseguida|ya se lo paso a yanaina\. contame en un mensaje qu[eé] necesit[aá]s y ella te contesta)[.!]?\s*/i;
+    const FIJA = /\s*(ya le aviso a yanaina y te escribe enseguida|ya se lo paso a yanaina\. contame en un mensaje qu[eé] necesit[aá]s y ella te contesta|dale bella, ya se lo paso a yanaina(?: y te contesta a la vuelta del viaje)?)[.!]?\s*/i;
     const sinFija = respuesta.replace(FIJA, ' ');
     if (FIJA.test(respuesta) && /(le paso a yanaina|se lo paso a yanaina|le aviso a yanaina|lo ve yanaina|lo revisa yanaina|te escribe yanaina|lo confirma yanaina|lo define yanaina|yanaina te confirma|yanaina te escribe|yanaina lo)/i.test(sinFija)) {
       const emo = (respuesta.match(/(\p{Extended_Pictographic}\uFE0F?)\s*$/u) || [])[1] || '';
