@@ -2281,19 +2281,20 @@ const packPedido = () => Math.max(0, num(cfg('packagingPedido', 30)));
 const gastosDe = liveId => ((cfg('gastosLive', null) || {})[liveId]) || [];
 function guardarGastos(liveId, arr) { const g = Object.assign({}, cfg('gastosLive', null) || {}); if (arr.length) g[liveId] = arr; else delete g[liveId]; saveConfig({ gastosLive: g }); }
 function gananciaLiveHTML(live, r) {
-  const gan = r.ventaConCosto - r.costo, pk = packPedido(), packTot = r.nCob * pk, gs = gastosDe(live.id), extras = gs.reduce((s, x) => s + num(x.monto), 0);
+  const gan = r.ventaConCosto - r.costo, pk = packPedido(), packTot = r.nVend * pk, gs = gastosDe(live.id), extras = gs.reduce((s, x) => s + num(x.monto), 0);
   const real = gan - packTot - extras, id = esc(live.id);
   return `<div class="card"><div class="card-t">💰 Ganancia real del live</div>
     ${r.prov && r.prov.size ? `<div class="alert pe mb">⚠️ Costos provisorios: ${[...r.prov].map(n => 'la importación ' + esc(n)).join(' y ')} todavía no llegó completa.</div>` : ''}
-    <div class="gl"><span>Venta cobrada de prendas con costo</span><b class="mono">${fmt(r.ventaConCosto)}</b></div>
+    <div class="gl"><span>Venta de prendas con costo <span class="muted small">(${r.nVend} pedidos vendidos, sin los liberados)</span></span><b class="mono">${fmt(r.ventaConCosto)}</b></div>
     <div class="gl"><span>− Costo de esas prendas</span><b class="mono c-li">−${fmt(r.costo).replace('$', '$')}</b></div>
     <div class="gl"><span><b>= Ganancia por prendas</b> <span class="muted small">(margen ${pctTxt(r.ventaConCosto ? gan / r.ventaConCosto * 100 : 0)})</span></span><b class="mono">${fmt(gan)}</b></div>
-    <div class="gl"><span>− Packaging: ${r.nCob} pedidos × $<input class="in-xs" type="number" inputmode="numeric" id="vt-pack" data-chg="vtPack" value="${pk}"></span><b class="mono c-li">−${fmt(packTot)}</b></div>
+    <div class="gl"><span>− Packaging: ${r.nVend} pedidos × $<input class="in-xs" type="number" inputmode="numeric" id="vt-pack" data-chg="vtPack" value="${pk}"></span><b class="mono c-li">−${fmt(packTot)}</b></div>
     ${gs.map(x => `<div class="gl"><span>− ${esc(x.desc)} <button class="b sm gh" data-act="gastoDel" data-live="${id}" data-id="${esc(x.id)}" title="Quitar">✕</button></span><b class="mono c-li">−${fmt(x.monto)}</b></div>`).join('')}
     <div class="row mt"><input id="vg-desc" class="grow" placeholder="Gasto extra (ej: Ayudante, Uber, flete)" data-enter="gastoAdd" data-live="${id}" style="min-width:160px"><input id="vg-monto" type="number" inputmode="numeric" placeholder="$" style="width:110px" data-enter="gastoAdd" data-live="${id}"><button class="b" data-act="gastoAdd" data-live="${id}">+ Sumar gasto</button></div>
     <div class="gl tot"><span>= Ganancia real</span><b class="mono ${real >= 0 ? 'c-ok' : 'c-li'}">${fmt(real)}</b></div>
-    ${r.sinCosto ? `<div class="small muted mt">⚠️ ${r.sinCosto} prendas sin costo cargado (manuales o del stock viejo) no entran: la ganancia real puede ser un poco mayor.</div>` : ''}
-    <div class="small muted mt">Packaging y gastos se cuentan sobre los pedidos cobrados. El costo por pedido vale para todos los lives.</div>
+    <div class="small mt">Cobrado hasta ahora: <b>${r.nCob}</b> pedido${r.nCob === 1 ? '' : 's'} · <b>${fmt(r.cobrado)}</b> (${pctTxt(r.vendido ? r.cobrado / r.vendido * 100 : 0)} de lo vendido)</div>
+    ${r.sinCosto ? `<div class="small muted mt">⚠️ ${r.sinCosto} prenda${r.sinCosto === 1 ? '' : 's'} sin costo cargado (manuales o del stock viejo) no entra${r.sinCosto === 1 ? '' : 'n'}: la ganancia real puede ser un poco mayor.</div>` : ''}
+    <div class="small muted mt">Se calcula sobre todo lo vendido (pendientes, pagados, guardados y enviados): si se libera un pedido o se saca una prenda, se resta solo. El packaging por pedido vale para todos los lives.</div>
   </div>`;
 }
 
@@ -2331,18 +2332,19 @@ function cobradoP(p, gs) {
 }
 function resumenLive(l, costos, pagosMap) {
   const PM = pagosMap || pagosPorPedido();
-  const r = { n: 0, vendido: 0, cobrado: 0, nCob: 0, porCobrar: 0, nPor: 0, sinPago: 0, nSinPago: 0, guardado: 0, nGua: 0, liberado: 0, nLib: 0, prendas: 0, manU: 0, manP: 0,
+  const r = { n: 0, vendido: 0, nVend: 0, cobrado: 0, nCob: 0, porCobrar: 0, nPor: 0, sinPago: 0, nSinPago: 0, guardado: 0, nGua: 0, liberado: 0, nLib: 0, prendas: 0, manU: 0, manP: 0,
     costo: 0, ventaConCosto: 0, sinCosto: 0, transf: 0, envios: 0, ajustes: 0, cuentas: new Map(), salidas: { retiro: 0, agencia: 0, cadeteria: 0, otro: 0 }, paraArmar: 0, dPromo: 0, dVip: 0, dLive: 0 };
   for (const p of l.pedidos || []) {
     if (p.cambio) continue;
     const t = calcPedido(p, l), gs = PM.get(p.id) || [], activo = esActivo(p.estado); r.n++;
     if (!activo) { r.liberado += t.total; r.nLib++; continue; }
-    r.vendido += t.total; r.dPromo += t.dPromo || 0; r.dVip += t.dVip || 0; r.dLive += t.dLive || 0;
+    r.vendido += t.total; r.nVend++; costoPrendas(p.prendas, t.bruto ? t.sub / t.bruto : 1, costos, r);   // la ganancia se calcula sobre lo vendido (1/12)
+    r.dPromo += t.dPromo || 0; r.dVip += t.dVip || 0; r.dLive += t.dLive || 0;
     for (const pr of p.prendas || []) { const q = pr.qty || 1; r.prendas += q; if (!pr.stockId) { r.manU += q; r.manP += pr.precio * q; } }
     const salio = p.estado === 'enviado';
     if (salio) { const tp = (p.salida && p.salida.tipo) || p.entrega; if (r.salidas[tp] !== undefined) r.salidas[tp]++; else r.salidas.otro++; }
     if (cobradoP(p, gs)) {
-      r.cobrado += t.total; r.nCob++; costoPrendas(p.prendas, t.bruto ? t.sub / t.bruto : 1, costos, r);
+      r.cobrado += t.total; r.nCob++;
       if (!salio) r.paraArmar++;
       for (const g of gs) { const m = +g.monto || 0; r.transf += m; r.envios += +g.envio || 0; r.ajustes += +g.ajuste || 0; r.cuentas.set(g.cuenta || '¿?', (r.cuentas.get(g.cuenta || '¿?') || 0) + m); }
     } else if (salio) { r.sinPago += t.total; r.nSinPago++; }
@@ -2355,7 +2357,7 @@ function resumenLive(l, costos, pagosMap) {
   if (z) {
     const en = z.enviados || { n: 0, total: 0 }, li = z.liberados || { n: 0, total: 0 }, ab = z.abandonados || { n: 0, total: 0 };
     r.n += +z.pedidos || 0;
-    r.cobrado += +en.total || 0; r.nCob += +en.n || 0; r.vendido += +en.total || 0;
+    r.cobrado += +en.total || 0; r.nCob += +en.n || 0; r.vendido += +en.total || 0; r.nVend += +en.n || 0;
     r.liberado += (+li.total || 0) + (+ab.total || 0); r.nLib += (+li.n || 0) + (+ab.n || 0);
     r.archivados = +z.pedidos || 0;
     r.prendasArch = +z.prendas || 0; r.manArch = +z.prendasManuales || 0;
@@ -2367,7 +2369,7 @@ function balanceMensual(costos) {
   const g = ym => { if (!M.has(ym)) M.set(ym, { ym, lives: 0, nLives: 0, mostr: 0, cambios: 0, costo: 0, ventaConCosto: 0, sinCosto: 0, compras: 0, gastos: 0 }); return M.get(ym); };
   const pk = packPedido();
   const PM = pagosPorPedido();
-  DB.lives.forEach(l => { const r = resumenLive(l, costos, PM), row = g(mesDe(l.fecha)); row.nLives++; row.lives += r.cobrado; row.costo += r.costo; row.ventaConCosto += r.ventaConCosto; row.sinCosto += r.sinCosto; row.gastos += r.nCob * pk + gastosDe(l.id).reduce((s, x) => s + num(x.monto), 0); });
+  DB.lives.forEach(l => { const r = resumenLive(l, costos, PM), row = g(mesDe(l.fecha)); row.nLives++; row.lives += r.cobrado; row.costo += r.costo; row.ventaConCosto += r.ventaConCosto; row.sinCosto += r.sinCosto; row.gastos += r.nVend * pk + gastosDe(l.id).reduce((s, x) => s + num(x.monto), 0); });
   DB.mostrador.forEach(v => {
     const row = g(mesDe(v.fecha));
     if (v.tipo === 'venta') { row.mostr += +v.total || 0; costoPrendas(v.prendas, 1, costos, row); }
