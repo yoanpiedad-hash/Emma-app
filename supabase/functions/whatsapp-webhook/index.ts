@@ -15,4 +15,5 @@
 // v120 (26/11): pedido nuevo → el pagado sin salir espera y sale junto (alerta si el nuevo vence o hay paquete armado), pregunta de envío sin contestar en Despacho, pendientes que se cierran solos, el repaso real no toca los números del banco.
 // v121 (1/12): pedido del catálogo web (crear_pedido_web: aparta stock, Ventas · mes, plazo 2 h o hasta las 11, junto con el vivo, pausa en vivo), link del catálogo para sumar sin vivo, frase de pase corta ('Dale bella, ya se lo paso a Yanaina 🫶'). Volver atrás: fijar en 77e7b1c (v120).
 // v124 (3/12): sin vivo y con días de retiro cargados, ofrece venir al local a comprar con día y hora (aviso en silencio a Yanaina). Volver atrás: fijar en c04c278 (v121).
-import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/c0da2f3ac0221b9999515a5d912b4dc7fbf363d5/supabase/functions/whatsapp-webhook/app.ts';
+// v125 (8/12): pedidos con plazo libre (cierre del vivo) sin fecha: si pregunta el plazo, 'lo tenés guardado'. Volver atrás: fijar en c0da2f3 (v124).
+import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/c5fa16de68fa6c2253585086d17645ccba9bcae9/supabase/functions/whatsapp-webhook/app.ts';
