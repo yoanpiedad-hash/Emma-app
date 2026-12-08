@@ -203,6 +203,8 @@ Deno.serve(async (req) => {
   const ck = req.headers.get('x-recordatorios-clave');
   if (ck) {
     if (!A.RECORDATORIOS_CLAVE || A.RECORDATORIOS_CLAVE.length < 24 || ck !== A.RECORDATORIOS_CLAVE) return j({ ok: false, error: 'clave' }, 403);
+    // {accion:'cola', t}: la lista de hoy SIN mandar nada (para revisarla desde la base, ej. con net.http_post)
+    if (body.accion === 'cola') { try { const t = +body.t === 2 ? 2 : 1; return j({ ok: true, cola: await colaRecordatorio(t, A), hora: horaUY(), ventana: recVentana(t, horaUY()) }); } catch (e) { return j({ ok: false, error: String((e as Error).message || e) }, 500); } }
     try { return j({ ok: true, hechos: await correrAuto(A) }); } catch (e) { return j({ ok: false, error: String((e as Error).message || e) }, 500); }
   }
   // App: solo alguien del equipo con sesión
