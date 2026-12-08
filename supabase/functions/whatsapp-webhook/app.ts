@@ -965,8 +965,8 @@ async function repasarPendientes(soloTel = '', dry = false) {
     else { const nd: any = { ...(cv?.datos || d), repaso: new Date().toISOString(), repasoNota: nota.slice(0, 500) }; delete nd.repasoErrores; delete nd.repasoErrorEn; await sb.from('conversaciones').update({ datos: nd }).eq('id', telKey); }
     hechos.push({ tel: telKey, nota, ...(rzE ? { resueltos: rzE.cerrados, quedan: rzE.abiertos } : {}) });
   }
-  if (dry) return hechos; // banco: no levanta pendientes de otras clientas
   try { hechos.push(...await repasarEsperaTecnica(convs || [], soloTel, dry, equipo, solo)); } catch (e) { hechos.push({ espera_tecnica: 'error ' + String((e as Error).message || e).slice(0, 120) }); }
+  if (dry) return hechos; // banco: no levanta pendientes de otras clientas
   try { hechos.push(...(await revisarEsperas(null)).map((x: any) => ({ esperas: x }))); } catch (e) { hechos.push({ esperas: 'error ' + String((e as Error).message || e).slice(0, 120) }); } // 26/11 (Parte A)
   try { hechos.push(...(await cerrarSolos(null)).map((x: any) => ({ tel: x.telKey, cerrado_solo: x.regla || x.error }))); } catch (e) { hechos.push({ cerrar_solos: 'error ' + String((e as Error).message || e).slice(0, 120) }); } // 26/11 (Parte B)
   try { const { data: enEsp } = await sb.from('conversaciones').select('id').eq('datos->>estado', 'espera_tecnica').limit(1000); // 08/12: en espera técnica no se levanta pendiente por clienta
