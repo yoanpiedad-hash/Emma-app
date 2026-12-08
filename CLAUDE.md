@@ -63,6 +63,14 @@ En cada publicación:
 - WhatsApp: `config.negocio.whatsapp` → `config.negocio.tel` → `NEGOCIO_DEF.tel`. Se editan en ⚙️ Config de Pedidos (también `linkVivo`).
 - Pedidos web: Mabel los crea en el registro "Ventas · mes" (live con `tipo: 'ventas'`, id `lventas-AAAA-MM`), cada uno con `p.web.pagarHasta`. `ventas.js` (Pedidos, al final) lo reconoce; "Para liberar" (`mabel.js`) usa `p.web.pagarHasta` mientras el pedido está pendiente.
 
+## Recordatorios R1/R2 automáticos (08/12, migración `20261208_recordatorios_automaticos.sql`)
+- La lista de a quién le llega la arma **una sola función**: `colaRecordatorio()` en `supabase/functions/whatsapp-recordatorios/recordatorios.ts`. La usan la vista previa del botón (`accion: 'cola'`), el envío del botón (`accion: 'enviar'`) y el automático (pg_cron cada 5 min, cabecera `x-recordatorios-clave` = `mabel_ajustes.RECORDATORIOS_CLAVE`, URL en `mabel_ajustes.RECORDATORIOS_URL`).
+- Reciben: sin pago, aunque la tenga Yanaina, y los que pagan al retirar. No: pagados, guardados sin pagar con plazo vigente, plazo libre (`p.plazoLibre` o clienta `plazoLibre`), equipo, comprobante sin marcar / derivado de pago (`filtro.ts`), los que ya tienen `recR1`/`recR2`, sin teléfono. Un mensaje por teléfono.
+- Horarios en `config.recordatorios` (Mabel → Ajustes). Sin la clave o con `activo: false`: solo el cartel. El R2 nunca sale desde las 16:00. Tope 100 por corrida (frena y avisa en rojo). Candado `tomar_candado('recordatorios')` para el botón y el automático.
+- Marca en el pedido: `recR1 = { ts, auto, por }` (la pone el servidor con `marcar_recordatorio`; las marcas viejas son texto). Registro en `config.recordatoriosLog` (cartel "enviado automáticamente"). Si un teléfono falla en el automático no se reintenta solo.
+- `whatsapp-recordatorios` se publica como Mabel: `index.ts` importa `recordatorios.ts` fijado a un commit (verify_jwt apagado). Base de prueba: `mabel_ajustes.RECORDATORIOS_SIMULAR = 1` marca sin mandar por WhatsApp.
+- `whatsapp-enviar` ya no lo usa la app para los recordatorios (sigue para totales, confirmación y chat). `filtro.ts` ya no saca a las que tiene Yanaina.
+
 ## Datos del negocio (COD-10)
 - `negocio.js` tiene todo lo que cambia de una tienda a otra: nombre, nombre en etiquetas, teléfono, RUT, ciudad, tarifa, recargo de Mercado Pago, extra del cadete, cuentas de cobro, horarios de corte y barrios de la cadetería. Se usan con `negocio('tel')`, `NEGOCIO_DEF.x`, `CORTES.x`, `BARRIOS_GRISAL`.
 - Lo que se guarda en ⚙️ Config gana: `config.negocio` = { nombre, marca, tel, rut, ciudad }, `config.tarifaEnvio`, `config.mpRecargo`, `config.cuentasPago`, `config.extraCobroCadete`. Config solo escribe lo que cambió.

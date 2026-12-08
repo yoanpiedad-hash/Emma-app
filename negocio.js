@@ -24,10 +24,9 @@ const NEGOCIO_DEF = {
 // Horarios de corte. NO se editan en Config porque Mabel tiene las mismas horas en su código (tools.ts):
 // si se cambian, se cambian en los dos lados a la vez.
 const CORTES = {
-  horaLiberar: 16,   // el pedido sin pagar se puede liberar desde esta hora del día siguiente a la fecha de pago
-  horaR1: 20,        // recordatorio 1 (día de pago)
-  horaR2: 10         // recordatorio 2 (día siguiente)
+  horaLiberar: 16    // el pedido sin pagar se puede liberar desde esta hora del día siguiente a la fecha de pago (y desde ahí no sale el R2)
 };
+// Los horarios de los recordatorios R1/R2 (08/12) se editan en Mabel → Ajustes: config.recordatorios (live.js · whatsapp-recordatorios).
 /** Un dato del negocio: lo de Config si está, si no el de arriba. */
 function negocio(k) {
   const c = (typeof DB !== 'undefined' && DB.config && DB.config.negocio) || {};

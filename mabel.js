@@ -196,6 +196,13 @@ function montarCfgMabel() {
     <textarea id="mb-ig-t" rows="3" class="mt" placeholder="099 123 456 proveedor Once&#10;098 765 432 personal"></textarea>
     <div class="row mt"><button class="b sm" data-act="mbIgAdd">+ Agregar</button></div>
     <div id="mb-ig-lista" class="mt"></div>
+    <div class="card-t mt">🔔 Recordatorios de pago R1 / R2</div>
+    <div class="small muted">A la hora de <b>aviso</b> aparece arriba el cartel "Falta mandar el R1". Si a la hora <b>automática</b> no se mandó, sale solo a quien falte (sin pagar, aunque la tenga Yanaina). El R2 nunca sale desde las ${CORTES.horaLiberar}:00.</div>
+    <div class="grid2 mt">
+      <div><label class="lb">R1 (día de pago): aviso · sale solo</label><div class="row" style="gap:6px"><input id="mb-r1a" type="time" data-chg="mbRec" style="width:auto"><input id="mb-r1u" type="time" data-chg="mbRec" style="width:auto"></div></div>
+      <div><label class="lb">R2 (día siguiente): aviso · sale solo</label><div class="row" style="gap:6px"><input id="mb-r2a" type="time" data-chg="mbRec" style="width:auto"><input id="mb-r2u" type="time" data-chg="mbRec" style="width:auto"></div></div>
+    </div>
+    <label class="row mt"><input id="mb-rac" type="checkbox" data-chg="mbRec"> <span>Mandar solos a la hora automática <span class="small muted">(apagado: solo el cartel)</span></span></label>
     <div class="grid2 mt">
       <div><label class="lb">Día de otras agencias (no DAC, Núñez ni Correo)</label><select id="mb-dia" data-chg="mbCfg" data-k="diaOtrasAgencias">${DIAS_SEM.slice(1).map(x => `<option>${x}</option>`).join('')}</select></div>
       <div><label class="lb">Recargo Mercado Pago (%)</label><input id="mb-mp" type="number" inputmode="numeric" data-chg="mbCfg" data-k="mpRecargo"></div>
@@ -241,6 +248,7 @@ function pintarCfgMabel() {
   $('#mb-dia').value = cfgN('diaOtrasAgencias', 'viernes');
   if (a !== $('#mb-mp')) $('#mb-mp').value = cfgN('mpRecargo', NEGOCIO_DEF.mpRecargo);
   if (a !== $('#mb-gsp')) $('#mb-gsp').value = cfgN('guardarSinPagarDias', 30);
+  if (typeof recCfgApp === 'function' && $('#mb-r1a')) { const rc = recCfgApp(); $('#mb-r1a').value = rc.r1.aviso; $('#mb-r1u').value = rc.r1.auto; $('#mb-r2a').value = rc.r2.aviso; $('#mb-r2u').value = rc.r2.auto; $('#mb-rac').checked = rc.activo; }
 }
 const _renderConfig = renderConfig;
 renderConfig = function () { _renderConfig(); pintarCfgMabel(); };
@@ -309,6 +317,12 @@ Object.assign(CHG, {
   cobroTog: (d, el) => { el.checked ? UI.cobroSel.add(d.id) : UI.cobroSel.delete(d.id); pintarModalCobro(); },
   cobroEnv: (d, el) => { UI.cobroEnv = el.checked; pintarModalCobro(); },
   mbNov: () => { const t = $('#mb-nov').value.trim(); saveConfig({ novedadesHoy: t ? { texto: t, vence: $('#mb-vence').value || hoyISO() } : null }); toast('✓ Novedades guardadas'); pintarCfgMabel(); },
+  mbRec: () => { // 08/12: horarios de los recordatorios (los usa la app y la función whatsapp-recordatorios)
+    const v = id => ($(id) || {}).value || '', r = { r1: { aviso: v('#mb-r1a'), auto: v('#mb-r1u') }, r2: { aviso: v('#mb-r2a'), auto: v('#mb-r2u') }, activo: !!($('#mb-rac') || {}).checked };
+    if ([r.r1, r.r2].some(x => !x.aviso || !x.auto || x.auto < x.aviso)) { toast('La hora automática tiene que ser igual o después del aviso'); return pintarCfgMabel(); }
+    if (r.r2.auto >= String(CORTES.horaLiberar).padStart(2, '0') + ':00') { toast(`El R2 tiene que salir antes de las ${CORTES.horaLiberar}:00`); return pintarCfgMabel(); }
+    saveConfig({ recordatorios: r }); toast(r.activo ? '✓ Guardado · salen solos' : '✓ Guardado · solo el cartel'); pintarCfgMabel();
+  },
   mbCfg: (d, el) => { const v = d.k === 'diaOtrasAgencias' ? el.value : Math.max(0, num(el.value)); saveConfig({ [d.k]: v }); toast('✓ Guardado'); pintarCfgMabel(); }
 });
 // ─── Plazos: "Más plazo" y "Para liberar" (28/10) ─────────────
@@ -404,6 +418,7 @@ const _avisosMabelHTML = avisosMabelHTML;
 avisosMabelHTML = function () {
   let h = _avisosMabelHTML(); const n = paraLiberar().length;
   if (n) h += `<div class="mb-av"><span class="grow">⏳ ${n} pedido${n > 1 ? 's' : ''} sin pagar con el plazo vencido: para liberar o aplazar</span><button class="b sm" data-act="verLiberar">Ver</button></div>`;
+  try { if (typeof avisosRecHTML === 'function') h = avisosRecHTML() + h; } catch (e) { console.warn(e); } // 08/12: recordatorios R1/R2 (live.js)
   return h;
 };
 pintarAvisosMabel();
@@ -425,7 +440,7 @@ pintarAvisosMabel = function () {
   let h;
   if (items.length <= 1) h = tmp.innerHTML;
   else {
-    const iPri = Math.max(0, items.findIndex(x => x.classList.contains('az')));
+    const iRec = items.findIndex(x => x.classList.contains('pri')), iPri = iRec >= 0 ? iRec : Math.max(0, items.findIndex(x => x.classList.contains('az'))); // 08/12: el cartel de recordatorios va primero
     const pri = items[iPri], resto = items.filter((_, i) => i !== iPri), ab = avisosAbiertos();
     h = `<div class="mb-plg">${pri.outerHTML}<button class="b sm" type="button" data-act="togAvisos" title="${ab ? 'Plegar' : 'Ver los otros avisos'}">${ab ? '▴' : `+${resto.length} ▾`}</button></div>` + (ab ? resto.map(x => x.outerHTML).join('') : '');
   }

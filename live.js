@@ -423,136 +423,115 @@ function pintarSinTel() {
 const _renderLive_sintel = renderLive;
 renderLive = function () { _renderLive_sintel.apply(this, arguments); try { pintarSinTel(); } catch (e) { console.warn(e); } };
 
-// ─── Recordatorios R1 / R2 por la API (5/11) ───────────────────
-// Cola de quienes siguen sin pagar, con vista previa y confirmación. Igual que "Mandar los totales": plantilla aprobada de Meta por whatsapp-enviar.
-//  R1 = el día de la fecha de pago del live (desde las 20:00) · plantilla emma_recordatorio_1 [nombre, pedido, total]
-//  R2 = el día siguiente (desde las 10:00, el plazo llega hasta las 16:00) · plantilla emma_recordatorio_2 [nombre, pedido]
-// Entran: pedidos sin pagar (pendiente/listo) de los lives cuya fecha de pago es la de la cola (R1: hoy · R2: ayer).
-// Quedan afuera: guardados sin pagar, retiros que pagan al llegar (recibeRecordatorio), clientas sin teléfono, conversaciones donde
-// Yanaina está atendiendo y números del equipo (esto último lo decide la función del servidor, que conoce MABEL_EQUIPO).
-// Una clienta con varios pedidos en la cola recibe UN solo mensaje: "pedido #12 y #15 por $X" (suma).
+// ─── Recordatorios R1 / R2 (5/11 · 08/12: la lista la arma el servidor y salen solos) ───
+// La lista de a quién le llega la arma la función whatsapp-recordatorios (la MISMA para este botón y para el envío automático).
+//  R1 = el día de la fecha de pago del live · plantilla emma_recordatorio_1 [nombre, pedido, total]
+//  R2 = el día siguiente (el plazo llega hasta las 16:00) · plantilla emma_recordatorio_2 [nombre, pedido]
+// Sí reciben: los pedidos sin pago del live, aunque la conversación la tenga Yanaina, y los que pagan al retirar (decisión del 13/11).
+// No: con pago · guardados sin pagar con plazo vigente · plazo libre · número del equipo · comprobante sin marcar o derivado de pago ·
+// los que ya tienen recR1/recR2. Una clienta con varios pedidos recibe UN solo mensaje.
+// Horarios: config.recordatorios = { r1:{aviso, auto}, r2:{aviso, auto}, activo } (Mabel → Ajustes). A la hora de aviso aparece el cartel;
+// a la hora automática, si activo, el servidor manda solo a quien falte (pg_cron cada 5 min). Con activo:false solo queda el cartel.
+const REC_DEF = { r1: { aviso: '17:00', auto: '17:30' }, r2: { aviso: '10:00', auto: '10:30' }, activo: false };
+function recCfgApp() {
+  const c = cfg('recordatorios') || {}, hh = (v, d) => /^\d{1,2}:\d{2}$/.test(String(v || '')) ? String(v).padStart(5, '0') : d;
+  return { r1: { aviso: hh(c.r1 && c.r1.aviso, REC_DEF.r1.aviso), auto: hh(c.r1 && c.r1.auto, REC_DEF.r1.auto) }, r2: { aviso: hh(c.r2 && c.r2.aviso, REC_DEF.r2.aviso), auto: hh(c.r2 && c.r2.auto, REC_DEF.r2.auto) }, activo: c.activo === true };
+}
+const recHoras = t => recCfgApp()['r' + t];
+const horaAhora = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const REC = {
-  1: { plantilla: 'emma_recordatorio_1', campo: 'recR1', nombre: 'R1', desde: CORTES.horaR1, titulo: 'Último día para pagar' },
-  2: { plantilla: 'emma_recordatorio_2', campo: 'recR2', nombre: 'R2', desde: CORTES.horaR2, titulo: 'Pagan hasta hoy ' + CORTES.horaLiberar + ':00' },
+  1: { plantilla: 'emma_recordatorio_1', campo: 'recR1', nombre: 'R1', titulo: 'Último día para pagar' },
+  2: { plantilla: 'emma_recordatorio_2', campo: 'recR2', nombre: 'R2', titulo: 'Pagan hasta hoy ' + CORTES.horaLiberar + ':00' },
 };
 const recFecha = t => t === 1 ? hoyISO() : sumarDias(hoyISO(), -1);
-/** ¿Se puede mandar ahora? Devuelve { ok, aviso, motivo }. Fuera de fecha no se manda; antes de la hora pedimos una confirmación extra. */
+/** ¿Se puede mandar ahora? Devuelve { ok, aviso, motivo }. Fuera de fecha no se manda; antes de la hora de aviso pedimos una confirmación extra. */
 function recVentana(t) {
-  const h = new Date().getHours(), r = REC[t];
-  if (t === 2 && h >= CORTES.horaLiberar) return { ok: false, motivo: `Pasaron las ${CORTES.horaLiberar}:00: el plazo ya venció, el R2 sería engañoso` };
-  return { ok: true, aviso: h < r.desde ? `Todavía no son las ${r.desde}:00 (el horario previsto del ${r.nombre})` : '' };
+  const h = horaAhora(), r = REC[t], av = recHoras(t).aviso;
+  if (t === 2 && new Date().getHours() >= CORTES.horaLiberar) return { ok: false, motivo: `Pasaron las ${CORTES.horaLiberar}:00: el plazo ya venció, el R2 sería engañoso` };
+  return { ok: true, aviso: h < av ? `Todavía no son las ${av} (el horario previsto del ${r.nombre})` : '' };
 }
 function nombresPedidos(ps) {
   const n = ps.map(p => p.num).sort((a, b) => a - b).map((x, i) => i === 0 ? String(x) : '#' + x);
   return n.length < 2 ? n[0] : n.slice(0, -1).join(', ') + ' y ' + n[n.length - 1];
 }
-function convYanainaDe(c) {
-  const k = c.telKey || '';
-  return (typeof convActivas === 'function' ? convActivas() : []).some(v => v.clienteId === c.id || (k && (v.id === k || (typeof telKey === 'function' && telKey(v.tel) === k))));
-}
-/** La cola de un recordatorio: { grupos:[{c, ps, total}], afuera:{...} } */
+/** Lives que tocan para un recordatorio (sin el registro de ventas del catálogo). */
+const recLives = t => DB.lives.filter(l => !l.borrado && l.tipo !== 'ventas' && l.fechaPagoISO === recFecha(t));
+/** Cuenta APROXIMADA (para el cartel y la barra): las mismas reglas que el servidor, sin las que necesitan la base
+ *  (equipo, comprobante sin marcar). La lista que vale es la del servidor (vista previa). */
 function colaRecordatorio(t) {
-  const fecha = recFecha(t), r = REC[t];
-  const lives = DB.lives.filter(l => !l.borrado && l.fechaPagoISO === fecha);
-  const ids = new Set(lives.map(l => l.id));
-  const abiertos = todosPedidos().filter(p => ids.has(p.liveId) && !p.borrado && !p.cambio && p.prendas && p.prendas.length && ['pendiente', 'listo', 'guardado'].includes(p.estado) && !pagado(p));
-  const afuera = { guardados: 0, alRetirar: 0, sinTel: 0, yanaina: 0, yaMandado: 0 };
-  const porCli = new Map();
-  abiertos.forEach(p => {
-    const ep = estadoPago(p);
-    if (ep === 'guardado_sin_pagar') { afuera.guardados++; return; }
-    if (ep === 'al_retirar') { afuera.alRetirar++; return; }
-    if (!recibeRecordatorio(p)) return;
-    if (p[r.campo]) { afuera.yaMandado++; return; }
-    if (!porCli.has(p.clienteId)) porCli.set(p.clienteId, []);
-    porCli.get(p.clienteId).push(p);
+  const fecha = recFecha(t), r = REC[t], lives = recLives(t), ids = new Set(lives.map(l => l.id)), hoy = hoyISO();
+  const porTel = new Map(); let pendientes = 0;
+  todosPedidos().forEach(p => {
+    if (!ids.has(p.liveId) || p.borrado || p.cambio || !(p.prendas && p.prendas.length) || !['pendiente', 'listo', 'guardado'].includes(p.estado) || pagado(p)) return;
+    if (estadoPago(p) === 'guardado_sin_pagar' && (!p.guardadoSinPagar.hasta || p.guardadoSinPagar.hasta >= hoy)) return;
+    const c = cliById(p.clienteId) || {};
+    if (p.plazoLibre || c.plazoLibre) return;
+    if (p[r.campo]) return;
+    const k = c.tel ? telKey(c.tel) : ''; if (!k) return;
+    pendientes++; porTel.set(k, true);
   });
-  const grupos = [];
-  porCli.forEach((ps, cid) => {
-    const c = cliById(cid) || { id: cid, nombre: '' };
-    if (!c.tel || !telKey(c.tel)) { afuera.sinTel += ps.length; return; }
-    if (convYanainaDe(c)) { afuera.yanaina += ps.length; return; }
-    grupos.push({ c, ps, total: ps.reduce((s, p) => s + calc(p).total, 0) });
-  });
-  grupos.sort((a, b) => Math.min(...a.ps.map(p => p.num)) - Math.min(...b.ps.map(p => p.num)));
-  return { fecha, lives, grupos, afuera };
+  return { fecha, lives, n: porTel.size, pendientes };
 }
-const recVars = (t, g) => {
-  const nom = String(g.c.nombre || '').trim() || 'bella', n = nombresPedidos(g.ps);
-  return t === 1 ? [nom, n, fmt(g.total).replace(/^\$\s*/, '')] : [nom, n];
-};
-function recResumenAfuera(a, extra) {
-  const x = [];
-  if (a.guardados) x.push(`${a.guardados} guardado${a.guardados > 1 ? 's' : ''} sin pagar`);
-  if (a.alRetirar) x.push(`${a.alRetirar} retiro${a.alRetirar > 1 ? 's' : ''} que pagan al llegar`);
-  if (a.yanaina) x.push(`${a.yanaina} con Yanaina atendiendo`);
-  if (a.equipo) x.push(`${a.equipo} del equipo`);
-  if (a.pago) x.push(`${a.pago} que ya mandaron comprobante (en revisión)`); // 26/11 (caso #24)
-  if (a.sinTel) x.push(`${a.sinTel} sin teléfono`);
-  if (a.yaMandado) x.push(`${a.yaMandado} ya recibieron este recordatorio`);
-  (extra || []).forEach(e => x.push(e));
+function recResumenAfuera(a) {
+  const x = [], s = (n, uno, var_) => n ? x.push(`${n} ${n > 1 ? var_ : uno}`) : 0;
+  s(a.guardados, 'guardado sin pagar con plazo', 'guardados sin pagar con plazo');
+  s(a.plazoLibre, 'con plazo libre', 'con plazo libre');
+  s(a.equipo, 'del equipo', 'del equipo');
+  s(a.pago, 'que ya mandó comprobante (en revisión)', 'que ya mandaron comprobante (en revisión)');
+  s(a.sinTel, 'sin teléfono', 'sin teléfono');
+  s(a.yaMandado, 'ya recibió este recordatorio', 'ya recibieron este recordatorio');
   return x;
 }
-/** Paso 1: vista previa. Le pregunta a la función del servidor quiénes no salen (equipo / Yanaina) SIN mandar nada. */
+const recVivoTxt = lives => lives.map(l => 'del ' + fechaUY(l.fecha, 1)).join(' y ');
+/** Paso 1: vista previa. La lista la arma el servidor (la misma que usa el envío automático), SIN mandar nada. */
 async function recordatorioVer(t) {
   const r = REC[t], v = recVentana(t);
   if (!v.ok) return toast(v.motivo, 5000);
   if (typeof NUBE === 'undefined' || !NUBE.sb) return toast('Sin conexión con la nube');
-  const q = colaRecordatorio(t);
-  if (!q.lives.length) return toast(`No hay ningún live con fecha de pago ${t === 1 ? 'hoy' : 'ayer'} (${fechaUY(q.fecha, 1)})`, 4500);
-  if (!q.grupos.length) return showModal(`<h3>🔔 ${r.nombre} · nadie para avisar</h3><p class="small muted">${recResumenAfuera(q.afuera).join(' · ') || 'Todos los pedidos de esos lives figuran pagados.'}</p><div class="row mt"><button class="b pri" data-act="closeModal">Cerrar</button></div>`);
-  toast('Revisando la cola…', 1500);
-  let excl = new Map();
+  if (!recLives(t).length) return toast(`No hay ningún live con fecha de pago ${t === 1 ? 'hoy' : 'ayer'} (${fechaUY(recFecha(t), 1)})`, 4500);
+  toast('Armando la lista…', 1500);
+  let q;
   try {
-    const { data, error } = await NUBE.sb.functions.invoke('whatsapp-enviar', { body: { accion: 'revisar', items: q.grupos.map(g => ({ ref: g.c.id, tel: g.c.tel })) } });
-    // Si la función todavía es la versión vieja contesta "plantilla desconocida": NO se manda nada hasta que esté publicada la nueva.
-    if (error || !data || !data.revisar) return showModal(`<h3>🔔 ${r.nombre} · falta publicar la función</h3><p class="small">La función <b>whatsapp-enviar</b> todavía no tiene el filtro de números del equipo y de Yanaina. Por seguridad no se manda nada hasta publicarla.</p><div class="row mt"><button class="b pri" data-act="closeModal">Cerrar</button></div>`);
-    (data.res || []).forEach(x => { if (!x.ok) excl.set(x.ref, x); });
-  } catch (e) { return toast('No se pudo revisar la cola: ' + (e.message || e), 5000); }
-  const grupos = q.grupos.filter(g => !excl.has(g.c.id));
-  q.grupos.forEach(g => { const x = excl.get(g.c.id); if (!x) return; if (x.skip === 'yanaina') q.afuera.yanaina += g.ps.length; else if (x.skip === 'pago') q.afuera.pago = (q.afuera.pago || 0) + g.ps.length; else q.afuera.equipo = (q.afuera.equipo || 0) + g.ps.length; });
-  UI.recCola = { t, ids: grupos.map(g => ({ cid: g.c.id, pids: g.ps.map(p => p.id) })), fecha: q.fecha };
-  const afuera = recResumenAfuera(q.afuera);
-  if (!grupos.length) return showModal(`<h3>🔔 ${r.nombre} · nadie para avisar</h3><p class="small muted">Quedan afuera: ${esc(afuera.join(' · '))}</p><div class="row mt"><button class="b pri" data-act="closeModal">Cerrar</button></div>`);
+    const { data, error } = await NUBE.sb.functions.invoke('whatsapp-recordatorios', { body: { accion: 'cola', t } });
+    if (error || !data || !data.ok) return showModal(`<h3>🔔 ${r.nombre} · no se pudo armar la lista</h3><p class="small">${esc((data && data.error) || (error && error.message) || 'La función whatsapp-recordatorios no contestó.')}<br>Por seguridad no se manda nada.</p><div class="row mt"><button class="b pri" data-act="closeModal">Cerrar</button></div>`);
+    q = data.cola;
+  } catch (e) { return toast('No se pudo armar la lista: ' + (e.message || e), 5000); }
+  const grupos = q.grupos || [], afuera = recResumenAfuera(q.afuera || {});
+  UI.recCola = { t, tks: grupos.map(g => g.tk), fecha: q.fecha };
+  if (!grupos.length) return showModal(`<h3>🔔 ${r.nombre} · nadie para avisar</h3><p class="small muted">${esc(afuera.join(' · ') || 'Todos los pedidos de esos lives figuran pagados.')}</p><div class="row mt"><button class="b pri" data-act="closeModal">Cerrar</button></div>`);
   const costo = (grupos.length * 0.45).toFixed(2).replace('.', ',');
   const msg = t === 1 ? 'Hola {nombre}! … Hoy es el último día para abonar tu pedido #{n} por ${total}. Si ya pagaste, ignorá este mensaje.' : 'Hola {nombre}! … Tu pedido #{n} era para abonar hasta ayer. Podés pagarlo hasta hoy a las 16:00; después se libera.';
   showModal(`<h3>🔔 ${r.nombre} · ${r.titulo}</h3>
     <p class="small muted">Lives con pago ${t === 1 ? 'hoy' : 'ayer'} (${fechaUY(q.fecha, 1)}): ${q.lives.map(l => esc(l.nombre)).join(' · ')}</p>
     ${v.aviso ? `<div class="av am mb"><span class="grow">⏰ ${esc(v.aviso)}</span></div>` : ''}
     <div class="small muted mb" style="font-style:italic">${esc(msg)}</div>
-    <div style="max-height:42vh;overflow:auto;border:1px solid var(--bd);border-radius:10px;padding:6px 10px">${grupos.map(g => `<div class="row" style="gap:6px;padding:3px 0;border-bottom:1px solid var(--bd)"><b>#${esc(nombresPedidos(g.ps))}</b><span class="grow" style="flex:1">${esc(g.c.nombre || '?')}</span><b class="mono">${fmt(g.total)}</b></div>`).join('')}</div>
-    <p class="mt"><b>${grupos.length} mensaje${grupos.length > 1 ? 's' : ''}</b> · unos $${costo} de Meta${grupos.some(g => g.ps.length > 1) ? ' · las que tienen más de un pedido reciben un solo mensaje con todos' : ''}</p>
+    <div style="max-height:42vh;overflow:auto;border:1px solid var(--bd);border-radius:10px;padding:6px 10px">${grupos.map(g => `<div class="row" style="gap:6px;padding:3px 0;border-bottom:1px solid var(--bd)"><b>#${esc(nombresPedidos(g.pedidos))}</b><span class="grow" style="flex:1">${esc(g.nombre || '?')}</span><b class="mono">${fmt(g.total)}</b></div>`).join('')}</div>
+    <p class="mt"><b>${grupos.length} mensaje${grupos.length > 1 ? 's' : ''}</b> · unos $${costo} de Meta${grupos.some(g => g.pedidos.length > 1) ? ' · las que tienen más de un pedido reciben un solo mensaje con todos' : ''}</p>
     ${afuera.length ? `<p class="small muted">Quedan afuera: ${esc(afuera.join(' · '))}</p>` : ''}
     <div class="row mt"><button class="b wa" data-act="recEnviar">📤 Mandar ${grupos.length} ${r.nombre} ahora</button><button class="b gh" data-act="closeModal">Cancelar</button></div>`);
 }
-/** Paso 2: manda lo que se vio en la vista previa (de a 15). Se vuelve a calcular la cola por si algo cambió (pagó, la agarró Yanaina). */
+/** Paso 2: manda lo que se vio en la vista previa. El servidor vuelve a armar la lista (si alguien pagó o ya lo recibió, no sale)
+ *  y marca recR1/recR2 en cada pedido; acá se copia la misma marca para que la pantalla quede igual que la base. */
 async function recordatorioEnviar() {
   const sel = UI.recCola; if (!sel) return;
   const t = sel.t, r = REC[t], v = recVentana(t);
   if (!v.ok) return toast(v.motivo, 5000);
   if (v.aviso && !confirm(`${v.aviso}.\n\n¿Mandar igual?`)) return;
-  const vivos = new Map(colaRecordatorio(t).grupos.map(g => [g.c.id, g]));
-  const lista = sel.ids.map(x => vivos.get(x.cid)).filter(Boolean);
   UI.recCola = null; closeModal();
-  if (!lista.length) return toast('Ya no queda nadie para avisar');
-  let bien = 0; const mal = [], saltados = [];
-  for (let i = 0; i < lista.length; i += 15) {
-    const tanda = lista.slice(i, i + 15);
-    toast(`📤 Enviando ${r.nombre}… ${i}/${lista.length}`, 4000);
-    try {
-      const { data, error } = await NUBE.sb.functions.invoke('whatsapp-enviar', { body: { plantilla: r.plantilla, items: tanda.map(g => ({ ref: g.c.id, tel: g.c.tel, vars: recVars(t, g) })) } });
-      if (error) throw error;
-      (data.res || []).forEach(x => {
-        const g = tanda.find(y => y.c.id === x.ref); if (!g) return;
-        if (x.ok) { g.ps.forEach(p => { p[r.campo] = ahoraISO(); }); bien++; }
-        else if (x.skip) saltados.push(`${g.c.nombre || '?'}: ${x.error}`);
-        else mal.push(`#${nombresPedidos(g.ps)} ${g.c.nombre || ''}: ${x.error}`);
-      });
-    } catch (e) { tanda.forEach(g => mal.push(`#${nombresPedidos(g.ps)} ${g.c.nombre || ''}: ${e.message || e}`)); }
-    guardar();
-  }
+  toast(`📤 Enviando ${sel.tks.length} ${r.nombre}…`, 6000);
+  let data;
+  try {
+    const x = await NUBE.sb.functions.invoke('whatsapp-recordatorios', { body: { accion: 'enviar', t, tks: sel.tks } });
+    if (x.error) throw x.error;
+    data = x.data;
+  } catch (e) { return alert('⚠️ No se pudo mandar: ' + (e.message || e) + '\n\nNo salió nada. Probá de nuevo en un rato.'); }
+  if (!data || !data.ok) return alert('⚠️ ' + ((data && data.error) || 'No se pudo mandar.'));
+  if (data.nota) return toast(data.nota, 4000);
+  const res = data.res || [];
+  res.forEach(x => { if (x.ok && x.marca) (x.pedidos || []).forEach(id => { const p = typeof pedById === 'function' ? pedById(id) : null; if (p) p[r.campo] = x.marca; }); });
   render();
-  alert(`✅ ${bien} ${r.nombre} enviados.` + (saltados.length ? `\n\nNo salieron (a propósito) ${saltados.length}:\n` + saltados.slice(0, 15).join('\n') : '') + (mal.length ? `\n\n⚠️ Fallaron ${mal.length} (mandalos con 💬 WhatsApp):\n` + mal.slice(0, 25).join('\n') : ''));
+  const bien = res.filter(x => x.ok).length, mal = res.filter(x => !x.ok);
+  alert(`✅ ${bien} ${r.nombre} enviados.` + (mal.length ? `\n\n⚠️ Fallaron ${mal.length} (mandalos con 💬 WhatsApp):\n` + mal.slice(0, 25).map(x => '…' + String(x.tk).slice(-3) + ': ' + x.error).join('\n') : ''));
 }
 Object.assign(ACT, { recVer: d => recordatorioVer(+d.t), recEnviar: () => recordatorioEnviar() });
 function pintarRecordatorios() {
@@ -564,11 +543,39 @@ function pintarRecordatorios() {
     tot.insertAdjacentElement('afterend', bar);
   }
   const t = bar.querySelector('#live-rec-t'); if (!t) return;
-  const n1 = colaRecordatorio(1), n2 = colaRecordatorio(2);
-  t.textContent = `R1 (día de pago, ${CORTES.horaR1}:00): ${n1.lives.length ? '~' + n1.grupos.length + ' por avisar' : 'ningún live paga hoy'} · R2 (día siguiente, ${CORTES.horaR2}:00): ${n2.lives.length ? '~' + n2.grupos.length + ' por avisar' : 'ningún live pagó ayer'}`;
+  const rc = recCfgApp(), n1 = colaRecordatorio(1), n2 = colaRecordatorio(2), au = x => rc.activo ? `, sale solo ${x.auto}` : '';
+  t.textContent = `R1 (día de pago, ${rc.r1.aviso}${au(rc.r1)}): ${n1.lives.length ? '~' + n1.n + ' por avisar' : 'ningún live paga hoy'} · R2 (día siguiente, ${rc.r2.aviso}${au(rc.r2)}): ${n2.lives.length ? '~' + n2.n + ' por avisar' : 'ningún live pagó ayer'}`;
 }
 const _pintarFP_rec = pintarFechaPago;
 pintarFechaPago = function () { _pintarFP_rec.apply(this, arguments); try { pintarRecordatorios(); } catch (e) { console.warn(e); } };
+
+// Cartel de arriba (08/12): "Falta mandar el R1…" desde la hora de aviso · "enviado automáticamente a N" · en rojo si el automático frenó.
+// Lo agrega mabel.js a los avisos de arriba (avisosMabelHTML).
+const recLog = () => (Array.isArray(cfg('recordatoriosLog')) ? cfg('recordatoriosLog') : []);
+function recVistos() { try { return JSON.parse(localStorage.getItem('emma_rec_vistos') || '[]'); } catch (e) { return []; } }
+function avisosRecHTML() {
+  const rc = recCfgApp(), h = horaAhora(), vistos = new Set(recVistos());
+  let out = '', hechos = '';   // primero lo que falta (es lo que se ve con los avisos plegados), después los ✅
+  [1, 2].forEach(t => {
+    const r = REC[t], hs = rc['r' + t], fecha = recFecha(t), lives = recLives(t);
+    if (!lives.length) return;
+    const log = recLog().filter(x => x && x.t === t && x.fecha === fecha), vivo = recVivoTxt(lives);
+    log.filter(x => x.auto && x.enviados > 0).forEach(x => {
+      if (vistos.has(x.ts)) return;
+      hechos += `<div class="mb-av az"><span class="grow">✅ ${r.nombre} del vivo ${esc(vivo)} enviado automáticamente a ${x.enviados} clienta${x.enviados > 1 ? 's' : ''} (${horaCorta(x.ts)})${x.fallaron ? ` · ⚠️ ${x.fallaron} fallaron: mandalos con el botón` : ''}</span><button class="b sm" data-act="recVisto" data-ts="${esc(x.ts)}">OK</button></div>`;
+    });
+    const ventanaOk = recVentana(t).ok;
+    if (!ventanaOk || h < hs.aviso) return;
+    const n = colaRecordatorio(t).n; if (!n) return;
+    const fren = log.find(x => x.frenado);
+    if (fren) { out += `<div class="mb-av pri" style="background:#3a0d14;border-color:var(--li);color:#ffb3c0"><span class="grow">🛑 El ${r.nombre} del vivo ${esc(vivo)} NO salió solo: eran ${fren.n} mensajes (más de 100). Revisá la lista y mandalo con el botón</span><button class="b sm" data-act="recVer" data-t="${t}">Revisar</button></div>`; return; }
+    const cuando = !rc.activo ? '' : (h < hs.auto ? ` · si no, sale solo a las ${hs.auto}` : ' · sale solo en unos minutos');
+    out += `<div class="mb-av pri"><span class="grow">🔔 Falta mandar el ${r.nombre} del vivo ${esc(vivo)} · ~${n} clienta${n > 1 ? 's' : ''}${cuando}</span><button class="b sm" data-act="recVer" data-t="${t}">Ver y mandar</button></div>`;
+  });
+  return out + hechos;
+}
+ACT.recVisto = d => { const v = recVistos().filter(x => x >= new Date(Date.now() - 3 * 864e5).toISOString()); v.push(d.ts); try { localStorage.setItem('emma_rec_vistos', JSON.stringify(v)); } catch (e) {} if (typeof pintarAvisosMabel === 'function') pintarAvisosMabel(); };
+setInterval(() => { try { if (typeof pintarAvisosMabel === 'function') pintarAvisosMabel(); } catch (_) {} }, 60e3); // el cartel aparece solo a la hora de aviso
 
 // ─── Vivo en curso (25/11) ─────────────────────────────────────
 // Botón en la pestaña Live. Se prende solo al crear el live y se apaga solo al mandar los totales por la API (o a las 6 h);

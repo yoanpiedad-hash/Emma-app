@@ -74,7 +74,7 @@ const cuentasDe = (c: any): string[] => Array.isArray(c.cuentasPago) && c.cuenta
 export const novedadesVigentes = (c: any) => { const n = c.novedadesHoy; return n && n.texto && (!n.vence || n.vence >= hoyUY()) ? n : null; };
 
 // ─── Reglas de la app ───────────────────────────────────────────
-const pagado = (p: any) => !!p.cambio || !!p.pago || p.estado === 'listo';
+export const pagado = (p: any) => !!p.cambio || !!p.pago || p.estado === 'listo';
 // 21/11 (MAI-08): la fecha desde la que atiende Mabel ya no está fija en el código. Sale de Config (clave mabelInicio, AAAA-MM-DD).
 // Sin la clave vale el 4/11 (activación). Con mabelInicio = "" (o null) la regla de pedidos anteriores se apaga (por ejemplo, después del reinicio).
 const INICIO_MABEL_DEF = '2026-11-04';
@@ -83,7 +83,7 @@ const esAnteriorAMabel = (r: any, live: any, cfg: Record<string, any>) => { cons
 const entregaEf = (p: any, cli: any) => (p.entrega && p.entrega !== 'sin_definir') ? p.entrega : (cli && cli.datos?.agencia ? 'agencia' : (p.entrega || 'sin_definir'));
 // Stock → modelo, para las promos del pedido. Se llena con cargarModelos(filas) antes de calcular (10/11).
 const MODELO_DE = new Map<string, string>();
-async function cargarModelos(filas: any[]) {
+export async function cargarModelos(filas: any[]) {
   const ids = new Set<string>();
   for (const r of filas || []) { const p = r?.datos; if (!p || !(p.promoCalc?.promos || []).length) continue; for (const pr of p.prendas || []) if (pr.stockId && !MODELO_DE.has(pr.stockId)) ids.add(pr.stockId); }
   if (!ids.size) return;
@@ -147,7 +147,7 @@ function esperadoDe(base: number, env: number, cuenta: string, mp: number) {
   const rec = medioDe(cuenta) === 'mercadopago' ? Math.round((base + env) * mp / 100) : 0;
   return { base, env, rec, total: base + env + rec };
 }
-function estadoPago(p: any, cli: any): string {
+export function estadoPago(p: any, cli: any): string {
   if (pagado(p)) return 'pagado';
   if (p.estado === 'guardado' && p.guardadoSinPagar) return 'guardado_sin_pagar';
   if (p.pagaAlRetirar && entregaEf(p, cli) === 'retiro') return 'al_retirar';

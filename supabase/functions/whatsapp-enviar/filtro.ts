@@ -1,18 +1,15 @@
-// Filtro de los recordatorios (separado para poder probarlo sin la base). v8 (26/11): skip 'pago'.
+// Filtro de los recordatorios (separado para poder probarlo sin la base). v8 (26/11): skip 'pago'. v9 (08/12): sin skip 'yanaina'.
+// Lo usan whatsapp-enviar y whatsapp-recordatorios (este último lo importa del repo, fijado a un commit).
 // Recordatorios (5/11): además de lo que filtra la app, la función misma NO manda a los números del equipo (MABEL_EQUIPO)
-// ni a clientas cuya conversación está con Yanaina ahora. Con accion:'revisar' devuelve qué saldría y qué no, SIN mandar nada.
+// (la regla de Yanaina se sacó el 08/12). Con accion:'revisar' devuelve qué saldría y qué no, SIN mandar nada.
 export const SKIP_TXT: Record<string, string> = { equipo: 'número del equipo', yanaina: 'Yanaina la está atendiendo', pago: 'ya mandó comprobante (en revisión)' };
 export const CON_FILTRO = new Set(['emma_recordatorio_1', 'emma_recordatorio_2']);
 export async function excluidos(sb: any, A: Record<string, string>, tks: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const equipo = new Set(String(A.MABEL_EQUIPO || '').split(',').map((x) => telKeyDe(x)).filter(Boolean));
   tks.forEach((t) => { if (equipo.has(t)) out.set(t, 'equipo'); });
-  const resto = tks.filter((t) => !out.has(t));
-  if (resto.length) {
-    const { data: cv } = await sb.from('conversaciones').select('id,datos').in('id', resto).eq('borrado', false);
-    const ahora = new Date().toISOString();
-    (cv || []).forEach((c: any) => { if (c.datos?.estado === 'yanaina' && (!c.datos.hasta || c.datos.hasta > ahora)) out.set(String(c.id), 'yanaina'); });
-  }
+  // 08/12 (decisión de Yoan del 13/11): la conversación con Yanaina ya NO deja afuera a nadie. Mejor que le llegue por error
+  // a alguna clienta que dejar sin aviso a una que lo necesita.
   // v8 (26/11, caso #24): tampoco a quien ya mandó comprobante: pendiente de pago abierto en la bandeja, o una foto/PDF de la clienta
   // después del último total (o en los últimos 3 días si no figura el total).
   const resto2 = tks.filter((t) => !out.has(t));
