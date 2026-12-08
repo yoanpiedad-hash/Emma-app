@@ -344,3 +344,5 @@ avisosMabelHTML = (function (orig) {
   };
 })(avisosMabelHTML);
 pintarAvisosMabel();
+// 08/12: el cartel de Mabel caída (mabel.js) va siempre primero en los avisos, antes del cierre y los recordatorios.
+if (typeof apiCaidaHTML === 'function') { const _avApi = avisosMabelHTML; avisosMabelHTML = function () { const r = apiCaidaHTML(false); const h = _avApi(); return r ? r + h.replace(r, '') : h; }; }
