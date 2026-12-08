@@ -23,7 +23,7 @@ En cada publicación:
 
 ## Cómo está armado el código
 - `index.html` y `gestion.html` se editan **directo** (los parches viejos `herramientas/agregar-*.py` ya no existen).
-- Orden de carga en Pedidos: `vendor/supabase` → `version.js` → `negocio.js` → `impresora.js` → `nube.js` → script de `index.html` → `despacho.js` → `pagos.js` → `vendor/qrcode` → `escaner.js` → `etiquetas.js` → `live.js` → `promos.js` → `pedidos4.js` → `mabel.js` → `mabeltab.js` → `stock.js` → `ventas.js`. Gestión: `vendor/supabase` → `qrcode` → `version.js` → `negocio.js` → `impresora.js` → `promos.js` → `nube.js` → script de `gestion.html`.
+- Orden de carga en Pedidos: `vendor/supabase` → `version.js` → `negocio.js` → `impresora.js` → `nube.js` → script de `index.html` → `despacho.js` → `pagos.js` → `vendor/qrcode` → `escaner.js` → `etiquetas.js` → `live.js` → `promos.js` → `pedidos4.js` → `mabel.js` → `mabeltab.js` → `stock.js` → `ventas.js` → `cierre.js`. Gestión: `vendor/supabase` → `qrcode` → `version.js` → `negocio.js` → `impresora.js` → `promos.js` → `nube.js` → script de `gestion.html`.
 - Los `.js` **extienden** lo anterior: `const _x = f; f = function () { _x(); … }` y `Object.assign(ACT, {…})`. Una función de `index.html` puede estar reemplazada por un archivo de más abajo (ej. `etqHTML` en `despacho.js`, `etqPedido` y `cambiarLive` en `live.js`, `bbScan` en `escaner.js`). Antes de arreglar algo, buscá la última definición.
 - Botones: `data-act` → `ACT`, `data-chg` → `CHG`, `data-inp` → `INP`.
 - Datos: todo vive en Supabase. `nube.js` carga las tablas al entrar, detecta qué filas cambiaron cuando la app llama a `put('emma_…')` y las sube; si no hay internet, encola. Una fila que falta en memoria se sube como `borrado: true`: **nunca reemplazar `DB.lives`, `DB.clientes`, etc. por una copia vieja** (por eso se sacaron "Recuperar", "Importar backup" y "Empezar de cero").
@@ -70,6 +70,13 @@ En cada publicación:
 - Marca en el pedido: `recR1 = { ts, auto, por }` (la pone el servidor con `marcar_recordatorio`; las marcas viejas son texto). Registro en `config.recordatoriosLog` (cartel "enviado automáticamente"). Si un teléfono falla en el automático no se reintenta solo.
 - `whatsapp-recordatorios` se publica como Mabel: `index.ts` importa `recordatorios.ts` fijado a un commit (verify_jwt apagado). Base de prueba: `mabel_ajustes.RECORDATORIOS_SIMULAR = 1` marca sin mandar por WhatsApp.
 - `whatsapp-enviar` ya no lo usa la app para los recordatorios (sigue para totales, confirmación y chat). `filtro.ts` ya no saca a las que tiene Yanaina.
+
+## Cierre del vivo (08/12, `cierre.js`)
+- Subpestaña "🔍 Cierre" de Despacho; reemplaza a "Para liberar" (`liberarHTML` de mabel.js ya no se muestra). Cartel arriba desde las 16:00 del día del R2 (`cierreLive()`: el último live con la fecha de pago vencida).
+- Lista (`cierreCat`): sin pagar vencidos (incluye guardados sin pagar vencidos y web vencidos), con pago sin salida (pendiente con pago o listo) de vivos vencidos, y "paga al retirar" vencidos. Nunca: plazo libre, guardados pagos, cambios.
+- Estado por pedido, para dos celulares a la vez: `p.cierreEsc = {id, ts, por}` (escaneado) y `p.cierreRes = {id, accion, ts, por}` (destino). `id` = id del live que se cierra. En ese live: `l.cierre = {abierto, cerrado, resumen}`.
+- Plazo libre: `p.plazoLibre = true` y `guardadoSinPagar = {…, hasta: '2099-12-31', libre: true}`. Los recordatorios no le llegan (whatsapp-recordatorios).
+- El buscador y la 📷 de Despacho, con la subpestaña Cierre abierta, escanean para el cierre (`abrirPorCodigo` envuelto).
 
 ## Datos del negocio (COD-10)
 - `negocio.js` tiene todo lo que cambia de una tienda a otra: nombre, nombre en etiquetas, teléfono, RUT, ciudad, tarifa, recargo de Mercado Pago, extra del cadete, cuentas de cobro, horarios de corte y barrios de la cadetería. Se usan con `negocio('tel')`, `NEGOCIO_DEF.x`, `CORTES.x`, `BARRIOS_GRISAL`.
