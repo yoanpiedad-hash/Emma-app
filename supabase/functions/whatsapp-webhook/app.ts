@@ -864,6 +864,7 @@ async function repasarPendientes(soloTel = '', dry = false) {
   const apiCaida = !!(await estadoApi(!!soloTel && esTelPrueba(soloTel)).catch(() => ({} as any)))?.caida;
   const cand = (convs || []).filter((c: any) => {
     const d = c.datos || {}, rep = d.repaso || '';
+    if (d.estado === 'espera_tecnica') return false; // 08/12: la atiende repasarEsperaTecnica
     if (soloTel) return c.id === soloTel; // prueba: fuerza una conversación
     if (/^99000\d{3}$/.test(c.id)) return false; // 26/11 (R05): el repaso real nunca toca los números del banco (099000xxx)
     if (equipo.includes(c.id) || (solo.length && !solo.includes(c.id))) return false;
@@ -968,7 +969,8 @@ async function repasarPendientes(soloTel = '', dry = false) {
   try { hechos.push(...await repasarEsperaTecnica(convs || [], soloTel, dry, equipo, solo)); } catch (e) { hechos.push({ espera_tecnica: 'error ' + String((e as Error).message || e).slice(0, 120) }); }
   try { hechos.push(...(await revisarEsperas(null)).map((x: any) => ({ esperas: x }))); } catch (e) { hechos.push({ esperas: 'error ' + String((e as Error).message || e).slice(0, 120) }); } // 26/11 (Parte A)
   try { hechos.push(...(await cerrarSolos(null)).map((x: any) => ({ tel: x.telKey, cerrado_solo: x.regla || x.error }))); } catch (e) { hechos.push({ cerrar_solos: 'error ' + String((e as Error).message || e).slice(0, 120) }); } // 26/11 (Parte B)
-  try { hechos.push(...await levantarSinRespuesta([...equipo], solo, va)); } catch (e) { hechos.push({ sin_respuesta: 'error ' + String((e as Error).message || e).slice(0, 120) }); }
+  try { const { data: enEsp } = await sb.from('conversaciones').select('id').eq('datos->>estado', 'espera_tecnica').limit(1000); // 08/12: en espera técnica no se levanta pendiente por clienta
+    hechos.push(...await levantarSinRespuesta([...equipo, ...(enEsp || []).map((x: any) => x.id)], solo, va)); } catch (e) { hechos.push({ sin_respuesta: 'error ' + String((e as Error).message || e).slice(0, 120) }); }
   return hechos;
 }
 
