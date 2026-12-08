@@ -124,8 +124,23 @@ function devolverAMabel(id) {
 }
 
 // ─── Pantallas ────────────────────────────────────────────────
+// 08/12: Mabel caída (config.mabelApi lo escribe la función de Mabel: caída, tipo, conversaciones en espera, por dónde salió el aviso)
+const API_TXT = { credito: 'la API de Claude se quedó sin crédito', cuenta: 'la clave de la API de Claude no funciona', pasajero: 'la API de Claude no responde' };
+const hhmm = iso => { try { return new Date(iso).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); } catch (_) { return ''; } };
+function apiCaidaHTML(detalle) {
+  const e = cfgN('mabelApi', null);
+  if (!e || typeof e !== 'object') return '';
+  const n = +e.enEspera || 0, esp = n ? ` · ${n} conversaci${n > 1 ? 'ones' : 'ón'} en espera` : '';
+  if (e.caida) {
+    const dia = String(e.caida).slice(0, 10) !== new Date().toISOString().slice(0, 10) ? fechaUY(String(e.caida).slice(0, 10), 1) + ' ' : '';
+    return `<div class="mb-av pri" style="background:#3a0d14;border-color:var(--li);color:#ffb3c0"><span class="grow">🔴 Mabel no puede responder desde ${dia}las ${hhmm(e.caida)}: ${esc(API_TXT[e.tipo] || 'falla de la API de Claude')}${esp}. Las clientas no pasan a Yanaina: Mabel las contesta sola cuando vuelva.${detalle && e.avisoCanal ? ` <span class="small">(aviso: ${esc(e.avisoCanal)})</span>` : ''}${detalle && e.tipo === 'credito' ? ' <span class="small">Cargá crédito en console.anthropic.com.</span>' : ''}</span></div>`;
+  }
+  if (e.volvio && Date.parse(e.volvio) > Date.now() - 3 * 3600e3 && (n || Date.parse(e.volvio) > Date.now() - 3600e3))
+    return `<div class="mb-av az"><span class="grow">✅ Mabel volvió a responder a las ${hhmm(e.volvio)}${e.ultimaCaida ? ` (estuvo caída desde las ${hhmm(e.ultimaCaida.desde)})` : ''}${esp}${n ? ': las va contestando sola' : ''}.</span></div>`;
+  return '';
+}
 function avisosMabelHTML() {
-  let h = '';
+  let h = apiCaidaHTML(false);
   const venc = gspVencidos(), porCli = new Map();
   venc.forEach(p => { if (!porCli.has(p.clienteId)) porCli.set(p.clienteId, []); porCli.get(p.clienteId).push(p); });
   for (const [cid, ps] of porCli) { const c = cliById(cid) || { nombre: '?' }; h += `<div class="mb-av"><span class="grow">⏰ ${ps[0].guardadoSinPagar.hasta < hoyISO() ? 'Venció' : 'Vence hoy'} el guardado sin pagar de <b>${esc(c.nombre)}</b> (${ps.map(p => '#' + p.num).join(' · ')}): contactala vos</span><button class="b sm" data-act="tab" data-t="guardados">Ver</button></div>`; }
@@ -179,7 +194,7 @@ itemClienta = function (c, h) {
 function montarCfgMabel() {
   const cf = document.getElementById('mbt-aj') || document.getElementById('p-config'); if (!cf || document.getElementById('cf-mabel')) return; // 11/11: va en la pestaña Mabel → Ajustes
   const d = document.createElement('div'); d.className = 'card'; d.id = 'cf-mabel';
-  d.innerHTML = `<div class="card-t">🤖 Mabel (agente de WhatsApp)</div>
+  d.innerHTML = `<div id="mb-api"></div><div class="card-t">🤖 Mabel (agente de WhatsApp)</div>
     <label class="lb">📣 Avisos de hoy (ej. “hoy no hay cadetería”). Los horarios de retiro se cargan más abajo, por fecha.</label>
     <textarea id="mb-nov" rows="3" data-chg="mbNov" placeholder="ej: Hoy retiro de 16 a 20 hs"></textarea>
     <div class="row mt"><label class="small muted">Vale hasta</label><input id="mb-vence" type="date" data-chg="mbNov" style="width:auto"><span class="small" id="mb-nov-est"></span></div>
@@ -238,6 +253,7 @@ function pintarIgnorados() {
 }
 function pintarCfgMabel() {
   montarCfgMabel();
+  { const el = $('#mb-api'), h = apiCaidaHTML(true); if (el && el.innerHTML !== h) el.innerHTML = h; }
   const n = cfgN('novedadesHoy', null) || {}, a = document.activeElement;
   if (a !== $('#mb-nov')) $('#mb-nov').value = n.texto || '';
   if (a !== $('#mb-vence')) $('#mb-vence').value = n.vence || hoyISO();
