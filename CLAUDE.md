@@ -78,6 +78,26 @@ En cada publicación:
 - Plazo libre: `p.plazoLibre = true` y `guardadoSinPagar = {…, hasta: '2099-12-31', libre: true}`. Los recordatorios no le llegan (whatsapp-recordatorios).
 - El buscador y la 📷 de Despacho, con la subpestaña Cierre abierta, escanean para el cierre (`abrirPorCodigo` envuelto).
 
+## Errores de la API de Claude y espera técnica (08/12, `caida.ts`)
+- `claude()` (app.ts) reintenta 2 veces (2 s y 6 s) solo los errores pasajeros (529, 429, 5xx, red). Crédito, clave y pedidos mal armados no se reintentan.
+- Un error de la API **no deriva**: la conversación pasa a `estado: 'espera_tecnica'` con `revisarDesde`, y a la clienta se le dice una sola vez "Bella, ya te respondo en un ratito 🫶" (`esperaAvisada`). Lo que escribe no se filtra. Si ya la tenía Yanaina por un pase vigente, no se toca. Un "pedido mal armado" (invalid_request que no es de crédito) sigue derivando como antes.
+- El repaso (`repasarEsperaTecnica`) la retoma: dentro de las 24 h contesta con el estado actual del pedido (y "Perdón la demora bella" si pasaron más de 2 h); fuera de las 24 h hace en silencio lo que se pueda y deja un pendiente con el texto sugerido para mandar desde el celular. Con la caída declarada prueba con una sola por corrida.
+- Un repaso que falla ya no se graba como hecho: `repasoNota` + `repasoErrores`, y lo toma el próximo repaso.
+- `config.mabelApi` (la escribe la función): caída, tipo, contador, `enEspera`, `avisoCanal`, `volvio`. La app muestra el cartel rojo en Mabel → Ajustes y en los avisos (`apiCaidaHTML`, mabel.js). Caída = primer error de crédito/clave o 3 seguidos.
+- Aviso a Yoan (`mabel_ajustes.AVISO_TEL`): plantilla `emma_aviso_mabel` (2 variables: qué pasa, conversaciones en espera); sin plantilla aprobada, texto común si Yoan escribió en las últimas 24 h; si no, solo el cartel. Máximo 1 por hora (candado `aviso-mabel`) y otro cuando vuelve. Un solo derivado general (`telKey: 'mabel-sistema'`) que se cierra solo al volver.
+- La plantilla se crea/consulta con la función `mabel-plantilla` (`{"accion":"crear"|"estado"}`, cabecera `x-recordatorios-clave`).
+- Prueba: `MABEL_SIMULAR_ERROR` (secreto o `mabel_ajustes`) o el campo `simular` del modo prueba = `credito` | `sobrecarga` (falla el primer intento) | `caida`; solo números 099000xxx, que usan `config.mabelApiPrueba` y no avisan. `ver_api: true` devuelve ese estado y la conversación.
+- Barrido único (08/12): `x-mabel-repaso` con `{"barrido":"correr","cerrar":[…],"retomar":[…]}`.
+
+## Envío pagado aparte, "lo transfiero" y barrio (09/12, Parte B, `tools.ts`)
+- **Envío aparte** (`marcar_pagado` → `registrarEnvioAparte`): pedido ya pago + comprobante de la tarifa ($250, o $375 con cambio, o lo que falte si `cobroEnvio: 'monto'`; por Mercado Pago también con recargo) a una cuenta de Emma → otro pago del pedido (`soloEnvio: true`, `envio`) y `cobroEnvio: 'pago'` en todos los pedidos que salen juntos, más `p.pagoEnvio = {id, cuenta, fecha, monto, envio}`. Retiro o sin entrega → pasa a cadetería y Mabel pide dirección y barrio. Agencia, monto que no da o cuenta ajena → Yanaina. Si ya salió (enviado en los últimos 3 días) → registra y deja un pendiente en silencio "avisarle al cadete que no cobre".
+- `guardar_entrega` cuenta `p.pagoEnvio.envio` como transferido (no lo vuelve a 'cobrar').
+- **"Lo transfiero"** sin comprobante: el pedido sigue con 'cobrar' y queda el aviso de Despacho "Dijo que transfiere el envío (falta el comprobante)"; Mabel dice "Dale bella, cuando transfieras los $250 mandame el comprobante". El aviso se borra al registrar el envío o si elige pagarle al cadete.
+- **Barrio una sola vez** (caso #40): el pedido guarda `barrioPreguntado` (y `barrioOpciones` si se le ofrecieron opciones después de contestar). Ya preguntado o `barrio_desconocido` (dijo que no lo sabe → `barrioDesconocido`) → `falta_barrio` con `barrio_ya_preguntado` y el cierre sin la pregunta. El aviso de Despacho queda igual.
+- **Cambio de tipo de entrega:** `limpiarEntregaAnterior` borra las notas y avisos que dejó Mabel para la entrega anterior (`p.notasMabel`, `p.avisosMabel`; antes de la marca: líneas 📦, 🕒 "(le dijo a Mabel)" y 🔄 con cambio, y avisos que nombran esa entrega), más retiro/horario. Lo escrito a mano no se toca.
+- **Comprobante del envío repetido:** si ya hay un `pagoEnvio` por ese monto, o un pago con mismo monto, fecha, hora y cuenta, contesta `ya_registrado` (no registra ni deriva).
+- **Barrio:** `barrioCanon` acepta el nombre completo de la lista ("Zona / Barrio") o una sola parte si es de un único barrio (sin mayúsculas, tildes, `/` o `-`), y guarda el nombre completo. Si la parte es de varios, `opciones` trae los nombres completos.
+
 ## Datos del negocio (COD-10)
 - `negocio.js` tiene todo lo que cambia de una tienda a otra: nombre, nombre en etiquetas, teléfono, RUT, ciudad, tarifa, recargo de Mercado Pago, extra del cadete, cuentas de cobro, horarios de corte y barrios de la cadetería. Se usan con `negocio('tel')`, `NEGOCIO_DEF.x`, `CORTES.x`, `BARRIOS_GRISAL`.
 - Lo que se guarda en ⚙️ Config gana: `config.negocio` = { nombre, marca, tel, rut, ciudad }, `config.tarifaEnvio`, `config.mpRecargo`, `config.cuentasPago`, `config.extraCobroCadete`. Config solo escribe lo que cambió.

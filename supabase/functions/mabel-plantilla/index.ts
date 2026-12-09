@@ -1,0 +1,23 @@
+// Plantilla de WhatsApp del aviso de Mabel caída (08/12). Crea o consulta emma_aviso_mabel en la cuenta de WhatsApp.
+// Se llama solo con la cabecera x-recordatorios-clave = mabel_ajustes.RECORDATORIOS_CLAVE (desde SQL con net.http_post).
+// Body: {"accion":"crear"} o {"accion":"estado"}. Devuelve la respuesta de la API (sin claves). verify_jwt apagado.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+const NOMBRE = 'emma_aviso_mabel';
+const TEXTO = 'Aviso del sistema de Emma: {{1}}. Conversaciones en espera: {{2}}. Más detalle en la app, en Mabel > Ajustes.';
+Deno.serve(async (req) => {
+  const { data } = await sb.from('mabel_ajustes').select('clave,valor');
+  const A: Record<string, string> = {}; for (const r of data || []) A[r.clave] = String(r.valor || '');
+  const E = (k: string) => Deno.env.get(k) || A[k] || '';
+  const clave = req.headers.get('x-recordatorios-clave') || '';
+  if (!A.RECORDATORIOS_CLAVE || A.RECORDATORIOS_CLAVE.length < 24 || clave !== A.RECORDATORIOS_CLAVE) return new Response('no', { status: 401 });
+  const body = await req.json().catch(() => ({}));
+  const base = (E('WHATSAPP_API_BASE') || 'https://graph.facebook.com/v21.0').replace(/\/+$/, '');
+  const url = `${base}/${E('WHATSAPP_WABA_ID')}/message_templates`;
+  const h = { Authorization: `Bearer ${E('WHATSAPP_TOKEN')}`, 'Content-Type': 'application/json' };
+  const r = body.accion === 'crear'
+    ? await fetch(url, { method: 'POST', headers: h, body: JSON.stringify({ name: NOMBRE, language: 'es', category: 'UTILITY', components: [{ type: 'BODY', text: TEXTO, example: { body_text: [['Mabel no puede responder porque la API de Claude se quedó sin crédito', '12']] } }] }) })
+    : await fetch(`${url}?name=${NOMBRE}`, { headers: h });
+  const j = await r.json().catch(() => ({}));
+  return Response.json({ status: r.status, respuesta: j });
+});
