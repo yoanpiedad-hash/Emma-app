@@ -1,2 +1,2 @@
 // Versión visible en Config de Pedidos y de Gestión. Cambiarla (y subir la caché de sw.js) en cada publicación.
-const EMMA_VERSION = '08/12 · Cierre del vivo con escáner: subpestaña 🔍 Cierre en Despacho, cartel del cierre, plazo libre';
+const EMMA_VERSION = '09/12 · Grisal diciembre (aviso del 24 y 31 en Despacho) y envíos no entregados en Mabel → Derivados';

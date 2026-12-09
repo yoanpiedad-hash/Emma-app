@@ -541,3 +541,63 @@ Object.assign(INP, {
   mbDerQ: el => { UI.mb.dq = el.value; renderDerivados(); },
   mbVincQ: () => mbVincPintar()
 });
+
+// ─── 09/12: envíos de cadetería no entregados (correo de GrisalExpress · función grisal-envios) ───
+// Arriba de Derivados: los casos abiertos y la lista "Avisar a Grisal" (avisos que no salieron solos, con el texto para copiar).
+// Los casos viven en la base (envios_casos) y se leen por la función: la app no los guarda en DB.
+function envCargar(forzar) {
+  const E = UI.mb.env || (UI.mb.env = { t: 0, casos: [], correos: [], cargando: false });
+  if (E.cargando || (!forzar && Date.now() - E.t < 120e3)) return;
+  E.cargando = true;
+  NUBE.sb.functions.invoke('grisal-envios', { body: { accion: 'lista' } })
+    .then(({ data }) => { if (data && data.ok) Object.assign(E, { t: Date.now(), casos: data.casos || [], correos: data.correos || [], error: '' }); else E.error = (data && data.error) || 'no se pudo leer'; })
+    .catch(e => { E.error = String(e && e.message || e); })
+    .finally(() => { E.cargando = false; E.t = E.t || Date.now(); if (UI.tab === 'mabel' && UI.mb.sub === 'derivados') renderEnvios(); });
+}
+const envDia = f => { if (!/^\d{4}-\d{2}-\d{2}$/.test(f || '')) return f || ''; const d = new Date(f + 'T12:00:00'); return ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d.getDay()] + ' ' + d.getDate() + '/' + (d.getMonth() + 1); };
+const envHora = iso => { try { const d = new Date(iso); return pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); } catch (e) { return ''; } };
+const NOV_TXT = { confirma: 'confirma el día', otro_dia: 'pide otro día', nueva_direccion: 'pasó otra dirección', estuvo_y_no_pasaron: 'dice que estuvo y no pasaron', ya_lo_recibio: 'ya lo recibió' };
+function envCasoHTML(c) {
+  const cl = c.clienta || {}, r = cl.respuesta, ult = (c.grisal || []).slice(-1)[0];
+  const est = c.estado === 'reprogramado' ? `🔁 Reprogramado ${c.fecha ? 'para el ' + envDia(c.fecha) : esc(c.dia || '')}` : `🚫 No entregado${c.razon ? ' · ' + esc(c.razon) : ''}`;
+  const cli = c.recibido ? '✅ La clienta dice que ya lo recibió' : r ? `💬 Contestó: ${NOV_TXT[r.novedad] || r.novedad}${r.fecha ? ' (' + envDia(r.fecha) + ')' : ''}${r.direccion ? ' · ' + esc(r.direccion) : ''}`
+    : cl.pendiente ? '⏰ Se le escribe a las 8:00' : cl.enviado ? (cl.enviado.ok ? `📨 Le escribimos ${envHora(cl.enviado.ts)}${cl.recordatorio ? ' · recordatorio ' + envHora(cl.recordatorio.ts) : ''}${c.estado === 'reprogramado' ? '' : ' · sin respuesta'}` : '⚠️ No se le pudo escribir: ' + esc(cl.enviado.error || '')) : '';
+  const gr = ult ? `🚴 Grisal: ${ult.ok ? 'avisado' : 'NO salió'} ${envHora(ult.ts)} · "${esc(ult.texto)}"` : '';
+  const pend = c.avisoPendiente ? `<div class="alert li">Avisar a Grisal a mano: <span style="font-weight:400">"${esc(c.avisoPendiente.texto)}"</span>${c.avisoPendiente.error ? `<div class="small" style="font-weight:400">(${esc(c.avisoPendiente.error)})</div>` : ''}
+      <div class="row mt" style="gap:6px"><button class="b sm pri" data-act="envCopiar" data-id="${esc(c.id)}">📋 Copiar texto</button><button class="b sm" data-act="envAvisado" data-id="${esc(c.id)}">✓ Ya lo avisé</button><button class="b sm" data-act="envReintentar" data-id="${esc(c.id)}">↻ Reintentar</button></div></div>` : '';
+  return `<div class="dsp-k" style="flex-direction:column;align-items:stretch;gap:2px"><div class="row"><b class="grow">${esc(c.nombreCli || c.nombre || '?')} <span class="small muted">${(c.pedidos || []).map(x => '#' + x).join(' ')}${c.barrio ? ' · ' + esc(c.barrio) : ''}</span></b><button class="b sm gh" data-act="envCerrar" data-id="${esc(c.id)}" title="Cerrar el caso a mano">✕</button></div>
+    <div class="small">${est}</div>${cli ? `<div class="small muted">${cli}</div>` : ''}${gr ? `<div class="small muted">${gr}</div>` : ''}${pend}</div>`;
+}
+function envHTML() {
+  const E = UI.mb.env; if (!E) return '';
+  const casos = (E.casos || []).filter(c => (c.paqueteId && !c.arranque) || c.avisoPendiente);
+  const sinPaq = (E.casos || []).filter(c => !c.paqueteId).length, cr = (E.correos || [])[0];
+  const ult = cr ? `<div class="small muted mt">Último correo de Grisal: ${envDia(cr.fecha)} (llegó ${envHora(cr.recibido)}) · ${cr.bloques || 0} envío(s)${cr.error ? ' · ⚠️ ' + esc(cr.error) : ''}${!cr.activo ? ' · el sistema estaba apagado (solo se leyó)' : ''}</div>` : '';
+  if (!casos.length && !cfgN('grisalEnvios', {}).activo && !cr) return '';
+  const pend = casos.filter(c => c.avisoPendiente).length;
+  return `<div class="card mb"><div class="row"><div class="card-t grow" style="margin:0">🚚 Envíos no entregados (Grisal) <span class="bdg">${casos.length}</span>${pend ? ` <span class="bdg red">${pend} para avisar a Grisal</span>` : ''}</div><button class="b sm gh" data-act="envRefrescar">${E.cargando ? '…' : '↻'}</button></div>
+    ${casos.length ? casos.map(envCasoHTML).join('') : '<div class="small muted mt">No hay envíos no entregados abiertos 🎉</div>'}
+    ${sinPaq ? `<div class="small muted mt">${sinPaq} caso(s) del correo sin paquete en la app (están en Derivados).</div>` : ''}${E.error ? `<div class="small c-li mt">⚠️ ${esc(E.error)}</div>` : ''}${ult}</div>`;
+}
+function renderEnvios() {
+  let el = $('#mbt-envios');
+  if (!el) { const d = $('#mbt-deriv'); if (!d) return; el = document.createElement('div'); el.id = 'mbt-envios'; d.before(el); }
+  el.hidden = UI.mb.sub !== 'derivados';
+  const h = envHTML(); if (el.innerHTML !== h) el.innerHTML = h;
+}
+const _renderDerivadosEnv = renderDerivados;
+renderDerivados = function () { _renderDerivadosEnv(); renderEnvios(); envCargar(); };
+const _renderMabelEnv = renderMabel;
+renderMabel = function () { _renderMabelEnv(); const el = $('#mbt-envios'); if (el) el.hidden = UI.mb.sub !== 'derivados'; };
+async function envAccion(accion, id, ok) {
+  const { data, error } = await NUBE.sb.functions.invoke('grisal-envios', { body: { accion, id } }).catch(e => ({ error: e }));
+  if (error || !data || !data.ok) { toast('⚠️ ' + ((data && data.error) || (error && error.message) || 'No se pudo')); return; }
+  toast(ok); envCargar(true);
+}
+Object.assign(ACT, {
+  envRefrescar: () => envCargar(true),
+  envCopiar: async d => { const c = ((UI.mb.env || {}).casos || []).find(x => x.id === d.id); if (!c || !c.avisoPendiente) return; const ok = await copiarTexto(c.avisoPendiente.texto); toast(ok ? '📋 Copiado: pegalo en el WhatsApp de Grisal' : 'No se pudo copiar'); },
+  envAvisado: d => envAccion('avisado', d.id, '✓ Marcado como avisado'),
+  envReintentar: d => envAccion('reintentar', d.id, '✓ Aviso a Grisal enviado'),
+  envCerrar: d => { if (confirm('¿Cerrar este caso? Deja de aparecer acá (si Grisal lo vuelve a mandar, se abre de nuevo).')) envAccion('cerrar', d.id, '✓ Caso cerrado'); }
+});

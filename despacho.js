@@ -242,7 +242,8 @@ function inicioHTML() {
   let V = UI.desp.vista || 'armar'; if (V === 'liberar' && typeof liberarHTML !== 'function') V = 'armar';
   const vs = [['armar', '📦 Para armar', nArmar], ['liberar', '⏳ Para liberar', nLib], ['hoy', '🚚 Salió hoy', nHoy]]
     .map(([k, txt, n]) => `<button class="b${V === k ? ' on' : ''}${k === 'liberar' && n ? ' warn' : ''}" data-act="despVista" data-v="${k}"><b>${n}</b>${txt}</button>`).join('');
-  const pes = `<div class="dsp-fil dsp-vistas">${vs}</div>`;
+  // 9/12 (GrisalExpress): el 24/12 y el 31/12 Grisal recibe paquetes solo hasta las 11 (y entrega hasta las 18)
+  const pes = (['12-24', '12-31'].includes(hoyISO().slice(5)) ? '<div class="alert pe mb">🚴 <b>Cadetería: entregar a Grisal antes de las 11.</b> Hoy reciben paquetes hasta las 11 y entregan hasta las 18. Lo que se pague después sale el siguiente día hábil (mañana no hay cadetería).</div>' : '') + `<div class="dsp-fil dsp-vistas">${vs}</div>`;
   if (V === 'liberar') return pes + liberarHTML();
   if (V === 'hoy') return pes + (hoyHTML() || '<div class="empty">Todavía no salió nada hoy</div>');
   return pes + h;

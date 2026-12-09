@@ -10,6 +10,8 @@ import { resolverPendientes } from './tools.ts';
 import { sb, cargarClienta, hoyUY, ahoraTxtUY, uid, telKeyDe, leerConfig, conCfgPrueba, novedadesVigentes, horariosRetiroTexto, tarifaDe, mpDe, buscarPedido, ejecutar, HERRAMIENTAS, pasarAYanaina, sinSalida, pausaTexto, salidaPrevista, FRASE_PASE_AUSENTE, registrarDerivado, resolverPorEquipo, FRASE_PASE, RE_PASE, categoriaDe, esAck, esPregunta, vincularPedido, confirmarPedido, revisarEsperas, marcarPregunta, cerrarSolos, vivoEnCurso, pareceCatalogo, vencerPedidosWeb, type Ctx } from './tools.ts';
 import { SYSTEM_BASE } from './prompt.ts';
 import { proximosVivosTexto } from './vivo.ts';
+import { casosTexto, HERR_NOVEDAD_ENVIO, novedadEnvio, grisalTk, mensajeDeGrisal } from './envios.ts';
+import { enDiciembre } from './grisal.ts';
 import { extractText, getDocumentProxy } from 'npm:unpdf@0.12.1';
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
@@ -261,7 +263,7 @@ async function historia(telKey: string, excluir: string[]) {
 async function claude(system: any[], messages: any[]) {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST', headers: { 'x-api-key': ENV('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: MODELO, max_tokens: 1500, system, tools: HERRAMIENTAS, messages }),
+    body: JSON.stringify({ model: MODELO, max_tokens: 1500, system, tools: [...HERRAMIENTAS, HERR_NOVEDAD_ENVIO], messages }),
   });
   const j = await r.json();
   if (!r.ok) throw new Error('Claude API: ' + JSON.stringify(j).slice(0, 300));
@@ -297,6 +299,20 @@ export function salidaCadeteria(cfg: any = {}, ahora: Date = new Date()) {
     'DÍAS SIN SALIDA: el domingo no sale ningún envío. El sábado salen cadetería, DAC y Núñez (DAC y Núñez antes de las 12), con cierre a las 20:00 del viernes; Correo Uruguayo no sale los sábados. Lo que se paga el sábado o el domingo sale el lunes.',
     pausaTexto(cfg),
   ].filter(Boolean).join('\n');
+}
+
+// 9/12: condiciones de GrisalExpress del 9/12/2026 al 6/1/2027 (grisal.ts GRISAL_DIC). Van en la parte que cambia (no en prompt.ts)
+// para que venzan solas: desde el 7/1 vuelve la regla vieja de prompt.ts ("la cadetería te manda un WhatsApp", sin hora).
+export function cadeteriaDicTexto(hoy = hoyUY()) {
+  if (!enDiciembre(hoy)) return '';
+  return 'CADETERÍA DEL 9/12 AL 6/1 (condiciones nuevas de GrisalExpress; mientras duren reemplazan "la cadetería te manda un WhatsApp para confirmar" y "nunca digas a qué hora"):\n'
+    + '- Franjas: zona céntrica (Ciudad Vieja, Centro, Barrio Sur, Palermo, Cordón): en el día, de 15 a 21 hs. Resto de Montevideo: de 17 a 22 hs, ese día o el siguiente según zona y volumen. No hay horario puntual: pedile una dirección donde pueda recibir dentro de la franja de su zona. Si no sabés el barrio, decí las dos franjas. Fuera de la zona céntrica no prometas "hoy".\n'
+    + '- Horario de preferencia: se sigue anotando (horario_envio), pero aclarale que la cadetería no puede comprometer un horario puntual.\n'
+    + '- 24/12 y 31/12: la cadetería entrega hasta las 18. 25/12 y 1/1 no hay cadetería: lo pagado el 24 después del corte sale el 26; lo del 31, el 2/1 (SALIDAS SI PAGA AHORA y salida_prevista ya lo tienen en cuenta).\n'
+    + '- Canelones: no hay cadetería. Ofrecé agencia (DAC, Núñez o Correo Uruguayo) o retiro.\n'
+    + '- Dirección: número de puerta, apartamento si corresponde, referencias y un celular válido. Una esquina sola ("18 de Julio y Ejido") no sirve: pedí el número de puerta. Si no hay número, pedí cómo llegar (frente a qué, color de la casa…) y mandalo en nota_cadete con sin_numero_de_puerta=true. guardar_entrega no carga la cadetería hasta que la dirección cumpla.\n'
+    + '- Pago al cadete (solo si pregunta o si el cadete le cobra algo): efectivo con el monto justo (no siempre tiene cambio) o transferencia mostrándole el comprobante antes de recibir. No tiene POS: no acepta débito ni crédito.\n'
+    + '- "No me llegó el pedido": mirá enviados_recientes (que_decir_si_no_le_llego) y, si figura, ENVÍO DE CADETERÍA NO ENTREGADO / REPROGRAMADO. Si salió ese día, decile la franja y que el cadete la llama o le escribe si no la encuentra; derivá solo si ya pasó la franja o pasó más de un día.';
 }
 
 async function atender(telKey: string, wa: string, lote: any[], repaso = false, tr: Traza = nuevaTraza(), opt: { sinPase?: boolean; paseSinAviso?: { hora: string; motivo: string; frase: string } | null } = {}) {
@@ -368,6 +384,8 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
     proximosVivosTexto(cfg, hoyF), // 25/11: calendario de próximos vivos (Mabel → Ajustes)
     nov ? `NOVEDADES DE HOY (vigentes hasta ${nov.vence || 'sin fecha'}): ${nov.texto}` : 'NOVEDADES DE HOY: no hay novedades vigentes.',
     `CADETERÍA: $${tarifaDe(cfg)} · RECARGO MERCADO PAGO: ${mpDe(cfg)}%`,
+    cadeteriaDicTexto(hoyF),
+    await casosTexto(telKey), // 9/12: envío de cadetería no entregado o reprogramado (correo de Grisal)
     salidaCadeteria(cfg),
     // 20/11: link a la página de cambios (Config linkCambios). Sin la clave, Mabel no pasa link.
     // 23/11: link del catálogo web (Config linkCatalogo). Con él, "sumar algo sin vivo" se resuelve por el catálogo.
@@ -436,7 +454,7 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
     }
     const res: any[] = [];
     for (const u of usos) {
-      let out: any; try { out = await ejecutar(u.name, u.input, ctx); } catch (e) { out = { error: String((e as Error).message || e) }; }
+      let out: any; try { out = u.name === 'novedad_envio' ? (ctx.llamadas.push(u.name), await novedadEnvio(telKey, ctx.clienta, u.input || {})) : await ejecutar(u.name, u.input, ctx); } catch (e) { out = { error: String((e as Error).message || e) }; }
       tr.herr.push({ nombre: u.name, datos: u.input, resultado: corto(out) });
       res.push({ type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(out) });
     }
@@ -497,6 +515,8 @@ async function procesarUna(telKey: string, wa: string, opts: { dry?: boolean; re
   lote.sort((a, b) => String(a.creado).localeCompare(String(b.creado)));
   tr.ids = lote.map((m: any) => String(m.id));
   const cfg = await leerCfg();
+  // 9/12: lo que escribe GrisalExpress no lo contesta Mabel: aviso en la pestaña Mabel ("Grisal respondió: …") y al número de Yoan.
+  { const gk = await grisalTk(); if (gk && telKey === gk) { if (!opts.dry) await mensajeDeGrisal(lote).catch((e) => console.error('grisal:', (e as Error).message)); return { respuesta: null, motivo: 'mensaje de Grisal: aviso al equipo' }; } }
   if (cfg.mabelActiva === false) return { respuesta: null, motivo: 'Mabel pausada (config.mabelActiva=false)' };
   const solo: string[] = Array.isArray(cfg.mabelSolo) ? cfg.mabelSolo.map((x: string) => telKeyDe(x)).filter(Boolean) : [];
   if (solo.length && !solo.includes(telKey)) return { respuesta: null, motivo: 'número fuera de mabelSolo' };
@@ -680,7 +700,7 @@ async function repasarPendientes(soloTel = '', dry = false) {
   const va = cfg?.mabelAusente?.atiende === true ? null : ventanaAusente(cfg); // 15/11: si Mabel atendió durante la ausencia, el repaso sigue normal // lo que llegó durante la ausencia no lo contesta el repaso al volver
   const solo: string[] = Array.isArray(cfg.mabelSolo) ? cfg.mabelSolo.map((x: string) => telKeyDe(x)).filter(Boolean) : [];
   const ignorar: string[] = Array.isArray(cfg.mabelIgnorar) ? cfg.mabelIgnorar.map((x: any) => telKeyDe(String(x && typeof x === 'object' ? x.tel : x))).filter(Boolean) : []; // 7/11: proveedores, mayoristas, contactos personales: Mabel nunca les contesta ni los repasa
-  const equipo = [...ENV('MABEL_EQUIPO').split(',').map((x) => telKeyDe(x.trim())).filter(Boolean), ...ignorar];
+  const equipo = [...ENV('MABEL_EQUIPO').split(',').map((x) => telKeyDe(x.trim())).filter(Boolean), ...ignorar, ...[await grisalTk()].filter(Boolean)]; // 9/12: Grisal tampoco se repasa
   // 23/11 (Paso 2): pedidos del catálogo web sin pagar con el plazo vencido: quedan marcados "para liberar" (aviso + bandeja)
   if (!soloTel && !dry) { try { const n = await vencerPedidosWeb(); if (n) hechos.push({ pedidos_web_vencidos: n }); } catch (e) { hechos.push({ pedidos_web_vencidos: 'error ' + String((e as Error).message || e).slice(0, 120) }); } }
   // 25/11: antes traía las primeras 500 de todas (ya había 486): ahora solo las que el repaso puede necesitar

@@ -203,6 +203,13 @@ function montarCfgMabel() {
       <div><label class="lb">R2 (día siguiente): aviso · sale solo</label><div class="row" style="gap:6px"><input id="mb-r2a" type="time" data-chg="mbRec" style="width:auto"><input id="mb-r2u" type="time" data-chg="mbRec" style="width:auto"></div></div>
     </div>
     <label class="row mt"><input id="mb-rac" type="checkbox" data-chg="mbRec"> <span>Mandar solos a la hora automática <span class="small muted">(apagado: solo el cartel)</span></span></label>
+    <div class="card-t mt">🚚 Envíos no entregados (GrisalExpress)</div>
+    <div class="small muted">Con el correo de cada noche, Mabel le escribe a la clienta (reprogramado / no entregado) y le avisa a Grisal por WhatsApp lo que contestó. Si un aviso no sale, queda en Mabel → Derivados para copiarlo, y te llega una alerta al número de avisos.</div>
+    <div class="grid2 mt">
+      <div><label class="lb">WhatsApp de Grisal (para los avisos)</label><input id="mb-gr-tel" type="tel" inputmode="tel" data-chg="mbGrisal" placeholder="09X XXX XXX"></div>
+      <div><label class="lb">Tu número para las alertas</label><input id="mb-gr-av" type="tel" inputmode="tel" data-chg="mbGrisal" placeholder="09X XXX XXX"></div>
+    </div>
+    <label class="row mt"><input id="mb-gr-act" type="checkbox" data-chg="mbGrisal"> <span>Activo: escribirles a las clientas y a Grisal <span class="small muted">(apagado: solo se lee el correo)</span></span></label>
     <div class="grid2 mt">
       <div><label class="lb">Día de otras agencias (no DAC, Núñez ni Correo)</label><select id="mb-dia" data-chg="mbCfg" data-k="diaOtrasAgencias">${DIAS_SEM.slice(1).map(x => `<option>${x}</option>`).join('')}</select></div>
       <div><label class="lb">Recargo Mercado Pago (%)</label><input id="mb-mp" type="number" inputmode="numeric" data-chg="mbCfg" data-k="mpRecargo"></div>
@@ -249,6 +256,7 @@ function pintarCfgMabel() {
   if (a !== $('#mb-mp')) $('#mb-mp').value = cfgN('mpRecargo', NEGOCIO_DEF.mpRecargo);
   if (a !== $('#mb-gsp')) $('#mb-gsp').value = cfgN('guardarSinPagarDias', 30);
   if (typeof recCfgApp === 'function' && $('#mb-r1a')) { const rc = recCfgApp(); $('#mb-r1a').value = rc.r1.aviso; $('#mb-r1u').value = rc.r1.auto; $('#mb-r2a').value = rc.r2.aviso; $('#mb-r2u').value = rc.r2.auto; $('#mb-rac').checked = rc.activo; }
+  if ($('#mb-gr-tel')) { const g = cfgN('grisalEnvios', {}) || {}; if (a !== $('#mb-gr-tel')) $('#mb-gr-tel').value = g.whatsapp || ''; if (a !== $('#mb-gr-av')) $('#mb-gr-av').value = g.avisosTel || ''; $('#mb-gr-act').checked = !!g.activo; }
 }
 const _renderConfig = renderConfig;
 renderConfig = function () { _renderConfig(); pintarCfgMabel(); };
@@ -322,6 +330,11 @@ Object.assign(CHG, {
     if ([r.r1, r.r2].some(x => !x.aviso || !x.auto || x.auto < x.aviso)) { toast('La hora automática tiene que ser igual o después del aviso'); return pintarCfgMabel(); }
     if (r.r2.auto >= String(CORTES.horaLiberar).padStart(2, '0') + ':00') { toast(`El R2 tiene que salir antes de las ${CORTES.horaLiberar}:00`); return pintarCfgMabel(); }
     saveConfig({ recordatorios: r }); toast(r.activo ? '✓ Guardado · salen solos' : '✓ Guardado · solo el cartel'); pintarCfgMabel();
+  },
+  mbGrisal: () => { // 09/12: envíos no entregados (función grisal-envios y Mabel leen config.grisalEnvios)
+    const t = id => (($(id) || {}).value || '').replace(/[^\d+]/g, ''), g = { whatsapp: t('#mb-gr-tel'), avisosTel: t('#mb-gr-av'), activo: !!($('#mb-gr-act') || {}).checked };
+    if ([g.whatsapp, g.avisosTel].some(x => x && x.replace(/\D/g, '').length < 8)) { toast('Revisá el número: le faltan cifras'); return pintarCfgMabel(); }
+    saveConfig({ grisalEnvios: g }); toast(g.activo ? (g.whatsapp ? '✓ Guardado · activo' : '✓ Activo · falta el número de Grisal (los avisos quedan para copiar)') : '✓ Guardado · apagado'); pintarCfgMabel();
   },
   mbCfg: (d, el) => { const v = d.k === 'diaOtrasAgencias' ? el.value : Math.max(0, num(el.value)); saveConfig({ [d.k]: v }); toast('✓ Guardado'); pintarCfgMabel(); }
 });

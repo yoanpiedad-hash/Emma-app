@@ -4,6 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { BARRIOS_GRISAL } from './barrios.ts';
 import { fechaVivo } from './vivo.ts';
+import { enDiciembre, zonaDe, franjaTxt, finFranja, revisarDireccion, telValido, SIN_CADETERIA } from './grisal.ts';
 
 export const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 
@@ -240,6 +241,23 @@ export async function buscarPedido(ctx: Ctx) {
       fotosEquipo = [...(e1 || []).map((x: any) => x.creado), ...(e2 || []).map((x: any) => x.fecha)].map((x) => new Date(x).toISOString());
     }
     // 7/11: domingo no sale nada; sábado sale todo menos Correo.
+    // 9/12 (Grisal, caso Mel 2/12): paquete de cadetería pasado a Grisal → salió ese día. Del 9/12 al 6/1 Mabel dice la franja de su zona.
+    const paqDe = new Map<string, any>();
+    if ((en || []).length) {
+      const { data: ks } = await sb.from('paquetes').select('id,fecha,pedidos,datos').eq('borrado', false).eq('tipo', 'cadeteria').overlaps('pedidos', (en || []).map((r: any) => r.id)).limit(50);
+      for (const k of ks || []) for (const id of k.pedidos || []) paqDe.set(id, { ...(k.datos || {}), fecha: k.fecha });
+    }
+    const horaMin = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+    const cadeteInfo = (r: any) => {
+      const k = paqDe.get(r.id), ts = k?.grisalEnviado || k?.grisalCopiado; if (!k || !ts) return null;
+      const dia = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(ts)), z = zonaDe(k.envio?.barrio || c?.datos?.barrio);
+      if (!enDiciembre(hoyF)) return { salio_con_la_cadeteria_el: dia, salida_confirmada: true };
+      const fin = finFranja(z as any, dia), hoySale = dia === hoyF, ayer = dia === new Date(Date.parse(hoyF + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
+      const enFranja = hoySale && horaMin < fin, puedeManana = ayer && z !== 'centrica' && horaMin < '22:00';
+      return { salio_con_la_cadeteria_el: dia, salida_confirmada: true, franja_de_su_zona: franjaTxt(z as any, dia), que_decir_si_no_le_llego: enFranja || puedeManana
+        ? `Tu paquete salió ${hoySale ? 'hoy' : 'ayer'} con la cadetería. Entregan de ${franjaTxt(z as any)}${z === 'resto' ? ' (en tu zona puede ser ese día o el siguiente)' : ''} y si no te encuentran, el cadete te llama o te escribe. NO la pases a Yanaina.`
+        : 'Ya pasó la franja de entrega (o pasó más de un día): decile "Lo reviso con la cadetería y te confirmo 🫶" y pasá a Yanaina (entrega, con_frase_propia) con "No le llegó el paquete de cadetería del ' + dia + '". Si figura ENVÍO DE CADETERÍA NO ENTREGADO o REPROGRAMADO, usá ese dato en vez de esto.' };
+    };
     const sumarDia = (f: string, ent?: string) => { let d = new Date(new Date(f + 'T12:00:00Z').getTime() + 864e5); while (d.getUTCDay() === 0) d = new Date(d.getTime() + 864e5); return d.toISOString().slice(0, 10); };
     enviados_recientes = (en || []).map((r) => {
       const p = r.datos, f = p.fechas?.enviado || p.fechas?.listo || null;
@@ -249,6 +267,8 @@ export async function buscarPedido(ctx: Ctx) {
       const confirmada = hayFoto || (dias !== null && dias > 5);
       const ent = entregaEf(p, c), esperada = p.fechas?.listo ? sumarDia(p.fechas.listo, ent) : (f ? sumarDia(f, ent) : null);
       const vencida = !!esperada && (hoyF > esperada || (hoyF === esperada && horaUY >= 12));
+      const ci = cadeteInfo(r);
+      if (ci) return { numero: p.num, etiqueta_impresa_el: f, dias_desde_la_etiqueta: dias, entrega: entregaEf(p, c), prendas: (p.prendas || []).map((x: any) => x.nombre).filter(Boolean), ...ci };
       return { numero: p.num, etiqueta_impresa_el: f, dias_desde_la_etiqueta: dias, entrega: entregaEf(p, c), prendas: (p.prendas || []).map((x: any) => x.nombre).filter(Boolean), salida_confirmada: confirmada, ...(confirmada ? {} : { fecha_esperada_de_salida: esperada, fecha_esperada_vencida: vencida, que_decir: vencida ? 'SOLO si pregunta dónde está o cuándo sale este pedido (no si habla de un cambio: si ya tiene la prenda, le llegó): decile "Tu pedido ya está pronto para despachar, te paso con Yanaina para que te diga con exactitud" y pasá a Yanaina (entrega, con_frase_propia). NO digas que ya salió.' : 'SOLO si pregunta dónde está o cuándo sale: NO digas que ya salió; decile que sale en la fecha esperada.' }) };
     }).filter((x) => x.dias_desde_la_etiqueta !== null && (x.dias_desde_la_etiqueta as number) <= 21).sort((a, b) => (a.dias_desde_la_etiqueta as number) - (b.dias_desde_la_etiqueta as number));
   }
@@ -535,6 +555,7 @@ async function conReintento<T>(fn: () => Promise<T>): Promise<T> {
 // 15/11: días sin salida (viaje, feriados). config.diasSinSalida = [{ fecha: 'AAAA-MM-DD', solo?: ['dac'|'nunez'|'correo'|'cadeteria'|'retiro'], motivo? }].
 // Sin "solo", ese día no sale nada ni hay retiro. Las fechas de salida los saltean igual que al domingo.
 export function sinSalida(cfg: any, fecha: string, kind: string) {
+  if (kind === 'cadeteria' && SIN_CADETERIA.includes(fecha)) return true; // 9/12 (Grisal): 25/12 y 1/1 no hay cadetería
   const l = Array.isArray(cfg?.diasSinSalida) ? cfg.diasSinSalida : [];
   return l.some((x: any) => x?.fecha === fecha && (!Array.isArray(x.solo) || !x.solo.length || x.solo.includes(kind)));
 }
@@ -1000,8 +1021,15 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
   // queda el aviso "Falta el barrio" en Despacho y Mabel lo pregunta una sola vez; si la clienta contesta, se vuelve a llamar con el barrio.
   let faltaBarrio = false, faltaNombre = false, opBarrio: string[] = [];
   let horarioSet: string | null = null, preguntarHorario = false; // 24/11: horario de ESTE envío ('' = sin horario)
+  const dic = enDiciembre(hoyUY());
   if (tipo === 'cadeteria') {
     if (!s(a.direccion)) return { error: 'Falta la dirección.' };
+    // 9/12 (condiciones de GrisalExpress del 9/12 al 6/1): sin Canelones, con número de puerta (o cómo llegar). Si no cumple, NO se carga.
+    if (dic) {
+      if (zonaDe(s(a.barrio), s(a.direccion)) === 'canelones') return { error: 'Es en Canelones: la cadetería no llega. No se guardó nada.', no_canelones: true, que_hacer: 'Decile que a Canelones no llegamos con cadetería y ofrecé agencia (DAC, Núñez o Correo Uruguayo) o retiro.' };
+      const rv = revisarDireccion(s(a.direccion));
+      if (!rv.ok && !(a.sin_numero_de_puerta === true && s(a.nota_cadete).length >= 8)) return { error: (rv.dosCalles ? 'Es solo una esquina (dos calles)' : 'Falta el número de puerta') + '. No se guardó nada: la cadetería no acepta direcciones sin número.', falta_numero: true, que_hacer: (rv.dosCalles ? 'Pedile el número de puerta ("¿Me pasás el número de puerta? La cadetería no acepta solo la esquina"). ' : 'Pedile el número de puerta (y el apartamento si tiene). ') + 'Si no tiene número, pedile cómo llegar (frente a qué, color de la casa…) y volvé a llamar con sin_numero_de_puerta=true y eso en nota_cadete.' };
+    }
     const barrio = barrioCanon(s(a.barrio));
     if (!barrio) { faltaBarrio = true; opBarrio = s(a.barrio) ? barrioOpciones(s(a.barrio)) : []; }
     cambiosCli.direccion = s(a.direccion); if (barrio) cambiosCli.barrio = barrio;
@@ -1108,6 +1136,10 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
     }
   });
   const cadete = tipo === 'cadeteria' ? (x >= tarE ? 0 : tarE - x) : null;
+  // 9/12: del 9/12 al 6/1 no se dice "te manda un WhatsApp para confirmar": se dice la franja de la zona (sin horario puntual).
+  const zonaC = tipo === 'cadeteria' ? zonaDe(s(a.barrio) || s(ctx.clienta?.datos?.barrio), s(a.direccion)) : '';
+  const frC = dic && tipo === 'cadeteria' ? 'La cadetería entrega de ' + franjaTxt(zonaC as any) + (zonaC === 'resto' ? ' (puede ser ese día o el siguiente)' : '') + ', sin horario puntual: tiene que haber alguien para recibir 🚚' : 'La cadetería te manda un WhatsApp para confirmar la entrega 🚚';
+  const telMal = dic && tipo === 'cadeteria' && !telValido(ctx.clienta?.datos?.tel);
   if (envioASaldo) {
     await conReintento(async () => { const { data } = await sb.from('clientas').select('*').eq('id', ctx.clienta.id).single(); await guardarClienta(data, { ...data.datos, saldoFavor: num(data.datos.saldoFavor) + envioASaldo }); });
     await registrarDerivado(ctx.telKey, ctx.clienta, `Pasó de cadetería (envío transferido) a ${tipo}: los $${envioASaldo} del envío quedaron como saldo a favor`, 'entrega', true, 'mabel', ctx.inicio);
@@ -1122,11 +1154,13 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
     ...(cadete !== null ? { el_cadete_cobra: cadete } : {}),
     ...(envioNoFigura ? { envio_no_figura_en_el_pago: true, que_hacer_envio: x > 0 ? `En el pago registrado sobran solo $${x} para el envío: el cadete cobra $${cadete}. Decile cuánto le cobra el cadete, sin discutir.` : `El envío no figura en ningún pago registrado (el pago vino justo o todavía no pagó): el cadete cobra $${cadete}. Decíselo una vez ("El cadete te cobra los $${cadete} del envío al recibir"). Si dice que lo transfirió aparte, pedile la captura de esa transferencia y pasá a Yanaina (pago) con "Dice que transfirió el envío aparte".` } : {}),
     ...(tipo === 'retiro' ? { paga_al_retirar: objetivo.some((r) => !pagado(r.datos)) } : {}),
+    ...(telMal ? { telefono_dudoso: true, que_hacer_telefono: 'El teléfono de la ficha no parece un celular válido y la cadetería lo necesita: preguntale a qué celular la llama el cadete y pasá a Yanaina (entrega) con el número.' } : {}),
+    ...(dic && tipo === 'cadeteria' ? { franja_de_la_zona: franjaTxt(zonaC as any) } : {}),
     ...(tipo === 'cadeteria' && faltaBarrio ? { falta_barrio: true, ...(opBarrio.length ? { opciones: opBarrio } : {}), que_hacer: 'La cadetería YA quedó cargada con la dirección y sale igual. ' + (opBarrio.length ? 'El barrio no es exacto: preguntale cuál de estas opciones es (sin decir que es una lista).' : s(a.barrio) ? 'Ese barrio no está en la lista de GrisalExpress: preguntáselo una vez más (puede estar mal escrito).' : 'Preguntale el barrio.') + ' Una sola vez y en el mismo mensaje del cierre. Si lo contesta, volvé a llamar guardar_entrega con la misma dirección y el barrio. Si no contesta, no insistas ni lo repitas en otro mensaje: el equipo lo completa.' } : {}),
     ...(tipo === 'cadeteria' && !faltaBarrio && preguntarHorario ? { horario_guardado: s(ctx.clienta?.datos?.horarioPref), que_hacer_horario: 'Tiene un horario guardado de otra vez, pero NO va en este envío hasta que lo confirme. Preguntáselo una vez con mensaje_de_cierre. Si lo confirma o da otro, volvé a llamar guardar_entrega con horario_envio; si dice que no hay restricción, con sin_horario=true. Si no contesta eso, no insistas: sale sin horario.' } : {}),
     ...(tipo === 'agencia' && faltaNombre ? { falta_nombre: true, que_hacer: 'La agencia YA quedó cargada. Falta el nombre y apellido de quien retira en la agencia (va en la etiqueta): preguntáselo una vez, en este mismo mensaje. Cuando lo diga, volvé a llamar guardar_entrega con nombre_retira.' } : {}),
     ...(tipo === 'agencia' && !faltaNombre && !s(a.nombre_retira) ? { nombre_guardado: s(ctx.clienta?.datos?.nombreEnvio), que_hacer: 'Se usó el nombre guardado: preguntale solo si lo mandamos a ese nombre (mensaje_de_cierre), sin cerrar todavía. Cuando lo confirme o dé otro, volvé a llamar guardar_entrega con nombre_retira y usá el mensaje_de_cierre que devuelva.' } : {}),
-    mensaje_de_cierre: tipo === 'agencia' && !faltaNombre && !s(a.nombre_retira) ? `Listo, anotado. ¿Lo mandamos a nombre de ${s(ctx.clienta?.datos?.nombreEnvio)} como la otra vez?` : tipo === 'agencia' && faltaNombre ? 'Listo, anotado. ¿A nombre de quién lo mandamos? Pasame nombre y apellido de quien lo retira en la agencia.' : tipo === 'cadeteria' && faltaBarrio ? 'Listo, ya lo tenemos anotado. ¿Me pasás el barrio así queda completo? La cadetería te manda un WhatsApp para confirmar la entrega 🚚' : tipo === 'cadeteria' && preguntarHorario ? `Listo, ya lo tenemos anotado. La otra vez nos dijiste "${s(ctx.clienta?.datos?.horarioPref)}", ¿sigue igual para este envío?` : tipo === 'cadeteria' && horarioSet ? 'Listo, le dejamos el horario al cadete. La cadetería te manda un WhatsApp para confirmar la entrega 🚚' : tipo === 'cadeteria' ? 'Listo, ya lo tenemos anotado. La cadetería te manda un WhatsApp para confirmar la entrega 🚚' : tipo === 'agencia' ? 'Listo, anotado. Cuando salga te mandamos la foto del comprobante de envío.' : 'Listo, anotado. ¡Te esperamos!',
+    mensaje_de_cierre: tipo === 'agencia' && !faltaNombre && !s(a.nombre_retira) ? `Listo, anotado. ¿Lo mandamos a nombre de ${s(ctx.clienta?.datos?.nombreEnvio)} como la otra vez?` : tipo === 'agencia' && faltaNombre ? 'Listo, anotado. ¿A nombre de quién lo mandamos? Pasame nombre y apellido de quien lo retira en la agencia.' : tipo === 'cadeteria' && faltaBarrio ? 'Listo, ya lo tenemos anotado. ¿Me pasás el barrio así queda completo? ' + frC : tipo === 'cadeteria' && preguntarHorario ? `Listo, ya lo tenemos anotado. La otra vez nos dijiste "${s(ctx.clienta?.datos?.horarioPref)}", ¿sigue igual para este envío?` : tipo === 'cadeteria' && horarioSet ? (dic ? 'Listo, le dejamos tu preferencia al cadete, pero la cadetería no puede comprometer un horario puntual. ' : 'Listo, le dejamos el horario al cadete. ') + frC : tipo === 'cadeteria' ? 'Listo, ya lo tenemos anotado. ' + frC : tipo === 'agencia' ? 'Listo, anotado. Cuando salga te mandamos la foto del comprobante de envío.' : 'Listo, anotado. ¡Te esperamos!',
   };
 }
 
@@ -1712,7 +1746,7 @@ export const HERRAMIENTAS = [
   { name: 'guardar_entrega', description: 'Carga cómo recibe el pedido (retiro, cadeteria en Montevideo o agencia) en todos sus pedidos abiertos. Se puede llamar sin barrio o sin nombre: queda cargada y dice qué preguntar.', input_schema: { type: 'object', properties: {
     tipo: { type: 'string', enum: ['retiro', 'cadeteria', 'agencia'] },
     direccion: { type: 'string', description: 'Calle y número o esquina, siempre que la diga (cadetería: obligatoria; agencia: si la dio). No la pongas solo en nota_interna' }, barrio: { type: 'string', description: 'Barrio tal como lo dijo' },
-    nota_cadete: { type: 'string', description: 'Cadetería: solo datos fijos para llegar (timbre, portón, apto) que dijo en esta charla. Nunca el horario ni lo que ya figura en datos_guardados' }, horario_envio: { type: 'string', description: 'Cadetería: horario para ESTE envío, solo si lo dijo o confirmó en esta charla (ej. "No hay quien reciba de 17 a 20"). Queda guardado como horario de preferencia' }, sin_horario: { type: 'boolean', description: 'Cadetería: true si dijo que ya no tiene restricción de horario (se borra el guardado)' }, nota_interna: { type: 'string', description: 'Nota para el equipo sobre este pedido (no la ve el cadete)' }, etiqueta: { type: 'string', description: 'Cadetería: casa, trabajo, mamá… si lo dijo' }, con_cambio: { type: 'boolean', description: 'Cadetería: true si el cadete además lleva o retira un cambio' },
+    nota_cadete: { type: 'string', description: 'Cadetería: solo datos fijos para llegar (timbre, portón, apto) que dijo en esta charla. Nunca el horario ni lo que ya figura en datos_guardados' }, horario_envio: { type: 'string', description: 'Cadetería: horario para ESTE envío, solo si lo dijo o confirmó en esta charla (ej. "No hay quien reciba de 17 a 20"). Queda guardado como horario de preferencia' }, sin_horario: { type: 'boolean', description: 'Cadetería: true si dijo que ya no tiene restricción de horario (se borra el guardado)' }, sin_numero_de_puerta: { type: 'boolean', description: 'Cadetería: true solo si la casa no tiene número de puerta; entonces nota_cadete lleva cómo llegar (frente a qué, color de la casa…)' }, nota_interna: { type: 'string', description: 'Nota para el equipo sobre este pedido (no la ve el cadete)' }, etiqueta: { type: 'string', description: 'Cadetería: casa, trabajo, mamá… si lo dijo' }, con_cambio: { type: 'boolean', description: 'Cadetería: true si el cadete además lleva o retira un cambio' },
     envio_transferido: { type: 'number', description: 'Cadetería: cuánto del envío ya transfirió (0 si lo paga al cadete). Solo cuenta si sobra en un pago ya registrado' },
     agencia: { type: 'string' }, ciudad: { type: 'string', description: 'Agencia: ciudad o localidad tal como la dijo' }, departamento: { type: 'string', description: 'Agencia: obligatorio. El que dijo la clienta; nunca deducido del nombre de la ciudad (Villa San José es de Canelones, no de San José). Si la cambia, se reemplaza toda la dirección anterior' }, ci: { type: 'string', description: 'C.I. de quien retira en la agencia' },
     confirma_agencia: { type: 'boolean', description: 'Solo true si guardar_entrega devolvió no_cierra y la clienta confirmó que lo quiere por agencia' },
