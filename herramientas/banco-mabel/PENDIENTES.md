@@ -1,5 +1,21 @@
 # Pendientes del banco de Mabel
 
+## Tanda "comprobantes" (caso #15, 9/12) · ESPERA: arrancar recién después de publicar v128 y ver que Mabel contesta bien
+(El teléfono de la clienta no va acá: el repo es público. Está en el chat con Yoan.)
+- Qué pasó: 13:58, durante el vivo, mandó el comprobante del vestido ($1.190) y los datos de DAC Toledo; Mabel dijo "quedó por acá" sin leer la
+  imagen ni guardar nada (el pedido se creó a las 16:55). 17:02 le pidió el comprobante de nuevo. 17:07 mandó dos seguidos ("eso la blusa" $690 /
+  "eso el vestido"): marcar_pagado leyó solo el de $690, dijo "faltan $1.190" y derivó; el segundo quedó filtrado sin leer.
+- Arreglos:
+  1. Toda imagen o PDF que sea comprobante se lee apenas llega (también en el vivo) y la lectura queda como texto en mabel_mensajes
+     ("[comprobante: $1.190, Mi Dinero, 09/12 13:57, op. X]") para que Mabel la vea en los mensajes siguientes.
+  2. Comprobante sin pedido: pago en espera en la ficha de la clienta. Al crearse el pedido (totales del vivo) se aplica solo y se le avisa con el
+     saldo. Los datos de envío (agencia, ciudad, nombre, CI) se guardan en la ficha en el momento.
+  3. Pagos parciales: registrar como parcial y sumar los siguientes. "Recibido $X, faltan $Y" y esperar. Derivar solo si pasan 2 h sin completar
+     o si dice que pagó todo y la suma no da.
+  4. Varias imágenes seguidas: esperar unos segundos y procesarlas todas juntas antes de responder o derivar.
+- Forma: primero el plan y los archivos a Yoan (sin tocar código), probar con mabel-prueba (0990000xx) repitiendo el caso, NO publicar sin su ok,
+  publicar sin vivo y con el pin anterior anotado.
+
 ## R05 · pendiente abierto sin motivo claro (26/11, a investigar, no frena publicaciones)
 - Banco completo, vuelta 1 de 3 (Mabel v119, commit ef3db4b): R05 dio "dejó pendiente para Yanaina y no tenía".
 - Mabel contestó bien ("La cadetería a domicilio en Montevideo sale $250") y el registro del turno dice herramientas = [] (no llamó pasar_a_yanaina).
