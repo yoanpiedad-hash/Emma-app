@@ -1,5 +1,23 @@
 # Pendientes del banco de Mabel
 
+## Cola de tandas (orden de Yoan, 9/12). Cada una: plan y archivos primero → ok de Yoan → mabel-prueba (0990000xx) → publicar sin vivo con pin anterior
+(Los teléfonos de las clientas no van acá: el repo es público. Están en el chat con Yoan.)
+1. Publicación v128 (esta noche).
+2. Comprobantes (caso #15, ver abajo).
+3. Departamento. Casos que ya pasó Yoan (FALTAN en este chat: pedírselos) + "DAC Las Piedras" (7/12) y "Libertad San José" (bien).
+   Localidad en la lista y única → se completa sola. Duda chica → confirmar ("¿Las Piedras, Canelones?"), no preguntar abierto. Abierto solo si no aparece.
+4. Pedidos del vivo que no reconoce (casos #46, #28, #47 del 9/12):
+   a. Pedido del vivo en curso o del último vivo con su teléfono, sin confirmar: cualquier mensaje de identificación ("soy X", "sí", "confirmo", una
+      prenda, "te hablo por el pedido") → confirmar y "¡Gracias por confirmar tu pedido bella! 🫶". Un "sí"/"si"/"dale"/👍 después de la plantilla
+      de confirmación es SIEMPRE confirmación. (Hoy contestó "Contame 🫶" sin confirmar.)
+   b. Pedido que no aparece: a los 2 min sin aparecer, preguntar UNA vez "¿Cómo figurás en el vivo, bella? Pasame tu usuario de TikTok o el nombre
+      que pusiste". Búsqueda flexible (parcial, sin tildes/mayúsculas, errores de tipeo: "Natalia González" vs "NATALIA GONALEZ SIL") y por prenda y
+      precio del vivo. Más de una candidata → no adivinar: a Yanaina con las opciones.
+   c. Retiro para mañana sin horario cargado ("mañana a la tarde paso" → contestó "para el jueves 10/12 escribinos un día antes", y mañana ERA el
+      jueves): "Dale bella, mañana a la mañana te confirmamos el horario 🫶" + Derivados. "Escribinos un día antes" solo para 2 o más días adelante.
+   d. Una clienta, varios números (punto 5 de esta tanda; FALTA el detalle del caso: pedírselo a Yoan). Puede cambiar el teléfono de la ficha de un
+      campo a una lista: plantearlo en el plan ANTES de tocar la base.
+
 ## Tanda "comprobantes" (caso #15, 9/12) · ESPERA: arrancar recién después de publicar v128 y ver que Mabel contesta bien
 (El teléfono de la clienta no va acá: el repo es público. Está en el chat con Yoan.)
 - Qué pasó: 13:58, durante el vivo, mandó el comprobante del vestido ($1.190) y los datos de DAC Toledo; Mabel dijo "quedó por acá" sin leer la
