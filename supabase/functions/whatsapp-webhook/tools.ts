@@ -1078,7 +1078,7 @@ function limpiarEntregaAnterior(p: any, antes: string) {
   // las de antes de esta marca: 📦 (nota interna, solo la escribe Mabel), 🕒 "(le dijo a Mabel)" y 🔄 con cambio
   const vieja = (t: string) => t.startsWith('📦 ') || (/^🕒 Pasa a retirar:/.test(t) && /\(le dijo a Mabel\)$/.test(t)) || t.startsWith('🔄 Con cambio: el cadete cobra');
   const notas = String(p.notas || '').split('\n').filter((t: string) => !(deMabel.has(t) || vieja(t.trim())));
-  if (notas.join('').trim()) p.notas = notas.join('\n'); else p.notas = '';
+  p.notas = notas.join('\n').replace(/\n{2,}/g, '\n').trim();
   delete p.notasMabel;
   const avM = new Set<string>(Array.isArray(p.avisosMabel) ? p.avisosMabel : []);
   const re = RE_ENTREGA_AVISO[antes];
