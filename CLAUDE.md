@@ -89,6 +89,12 @@ En cada publicación:
 - Prueba: `MABEL_SIMULAR_ERROR` (secreto o `mabel_ajustes`) o el campo `simular` del modo prueba = `credito` | `sobrecarga` (falla el primer intento) | `caida`; solo números 099000xxx, que usan `config.mabelApiPrueba` y no avisan. `ver_api: true` devuelve ese estado y la conversación.
 - Barrido único (08/12): `x-mabel-repaso` con `{"barrido":"correr","cerrar":[…],"retomar":[…]}`.
 
+## Envío pagado aparte, "lo transfiero" y barrio (09/12, Parte B, `tools.ts`)
+- **Envío aparte** (`marcar_pagado` → `registrarEnvioAparte`): pedido ya pago + comprobante de la tarifa ($250, o $375 con cambio, o lo que falte si `cobroEnvio: 'monto'`; por Mercado Pago también con recargo) a una cuenta de Emma → otro pago del pedido (`soloEnvio: true`, `envio`) y `cobroEnvio: 'pago'` en todos los pedidos que salen juntos, más `p.pagoEnvio = {id, cuenta, fecha, monto, envio}`. Retiro o sin entrega → pasa a cadetería y Mabel pide dirección y barrio. Agencia, monto que no da o cuenta ajena → Yanaina. Si ya salió (enviado en los últimos 3 días) → registra y deja un pendiente en silencio "avisarle al cadete que no cobre".
+- `guardar_entrega` cuenta `p.pagoEnvio.envio` como transferido (no lo vuelve a 'cobrar').
+- **"Lo transfiero"** sin comprobante: el pedido sigue con 'cobrar' y queda el aviso de Despacho "Dijo que transfiere el envío (falta el comprobante)"; Mabel dice "Dale bella, cuando transfieras los $250 mandame el comprobante". El aviso se borra al registrar el envío o si elige pagarle al cadete.
+- **Barrio:** `barrioCanon` acepta el nombre completo de la lista ("Zona / Barrio") o una sola parte si es de un único barrio (sin mayúsculas, tildes, `/` o `-`), y guarda el nombre completo. Si la parte es de varios, `opciones` trae los nombres completos.
+
 ## Datos del negocio (COD-10)
 - `negocio.js` tiene todo lo que cambia de una tienda a otra: nombre, nombre en etiquetas, teléfono, RUT, ciudad, tarifa, recargo de Mercado Pago, extra del cadete, cuentas de cobro, horarios de corte y barrios de la cadetería. Se usan con `negocio('tel')`, `NEGOCIO_DEF.x`, `CORTES.x`, `BARRIOS_GRISAL`.
 - Lo que se guarda en ⚙️ Config gana: `config.negocio` = { nombre, marca, tel, rut, ciudad }, `config.tarifaEnvio`, `config.mpRecargo`, `config.cuentasPago`, `config.extraCobroCadete`. Config solo escribe lo que cambió.

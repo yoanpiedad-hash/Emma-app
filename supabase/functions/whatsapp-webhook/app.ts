@@ -512,6 +512,7 @@ async function salirEspera(telKey: string) {
   if (!d || d.estado !== 'espera_tecnica') return;
   const nd: any = { ...d, estado: 'agente', esperaFin: new Date().toISOString() };
   for (const k of ['esperaAvisada', 'esperaError', 'esperaIntentos', 'estadoAntes', 'esperaDesde', 'repasoErrores', 'repasoErrorEn']) delete nd[k];
+  if (/^REPASO: error/.test(String(nd.repasoNota || ''))) delete nd.repasoNota; // el error del repaso ya se resolvió
   await sb.from('conversaciones').update({ datos: nd }).eq('id', telKey);
   await actualizarEspera(esTelPrueba(telKey)).catch(() => 0);
 }
