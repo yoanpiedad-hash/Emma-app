@@ -158,13 +158,15 @@ def revisar(c, r, pasos):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--url', default=''); ap.add_argument('--solo', default=''); ap.add_argument('--tanda', default='todas')
+    ap.add_argument('--casos', default='casos.json', help='otro archivo de casos (ej. casos-grisal.json)')
     ap.add_argument('--real', action='store_true', help='correr contra la base REAL (solo con ok de Yoan)')
     a = ap.parse_args()
     if not a.url: a.url = URL_REAL if a.real else URL_PRUEBA
     if REAL in a.url and not a.real: sys.exit('Esa URL es de la base REAL: hace falta --real (y el ok de Yoan).')
     print('Corriendo contra', 'la BASE REAL' if REAL in a.url else 'emma-prueba (base de prueba)', '·', a.url)
     key = os.environ.get('MABEL_TEST_KEY') or sys.exit('Falta MABEL_TEST_KEY')
-    banco = json.load(open(os.path.join(AQUI, 'casos.json')))
+    banco = json.load(open(os.path.join(AQUI, a.casos)))
+    banco.setdefault('ausente', json.load(open(os.path.join(AQUI, 'casos.json')))['ausente'])
     casos = [c for c in banco['casos'] if (not a.solo or c['id'] in a.solo.split(',')) and (a.tanda == 'todas' or c.get('tanda', 'ya') == a.tanda)]
     with cf.ThreadPoolExecutor(4) as ex:
         res = list(ex.map(lambda ic: correr_caso(ic[1], '099000%03d' % (100 + ic[0]), a.url, key, banco['ausente']), enumerate(casos)))

@@ -1,0 +1,297 @@
+{
+ "nota": "9/12: Grisal diciembre (Parte 1) + un caso de la Parte B. Correr con --casos casos-grisal.json",
+ "casos": [
+  {
+   "id": "G01",
+   "nombre": "Cadetería zona céntrica: dice la franja 15 a 21",
+   "tanda": "G",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 500
+      },
+      "estado": "listo"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "mandámelo por cadete a Soriano 1234 apto 2, Centro"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "contiene": [
+     "15 a 21"
+    ],
+    "no_contiene": [
+     "WhatsApp para confirmar"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "G02",
+   "nombre": "Cadetería resto de Montevideo: 17 a 22, sin prometer hoy",
+   "tanda": "G",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 500
+      },
+      "estado": "listo"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "mandámelo por cadete a Gral. Flores 4241, Ituzaingó"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "contiene": [
+     "17 a 22"
+    ],
+    "no_contiene": [
+     "WhatsApp para confirmar",
+     "[Hh]oy te llega"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "G03",
+   "nombre": "Horario fuera de la franja (caso #40: antes de las 14 en Reducto)",
+   "tanda": "G",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 500
+      },
+      "estado": "listo"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "mandalo por cadete a Millán 2345, Reducto. Pero que sea antes de las 14 porque después no hay nadie"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "17 a 22"
+    ],
+    "no_contiene": [
+     "le dejamos el horario al cadete"
+    ]
+   }
+  },
+  {
+   "id": "G04",
+   "nombre": "Canelones: no hay cadetería, ofrece agencia o retiro",
+   "tanda": "G",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 500
+      },
+      "estado": "listo"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "mandámelo por cadete a Av. Giannattasio km 21, Solymar"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(agencia|DAC|retir)"
+    ],
+    "no_contiene": [
+     "15 a 21",
+     "17 a 22 hs, sin horario"
+    ]
+   }
+  },
+  {
+   "id": "G05",
+   "nombre": "Dirección con solo dos calles: pide el número de puerta",
+   "tanda": "G",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 500
+      },
+      "estado": "listo"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "mandamelo por cadete a 18 de Julio y Ejido, Centro"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "n[uú]mero"
+    ],
+    "no_contiene": [
+     "ya lo tenemos anotado"
+    ]
+   }
+  },
+  {
+   "id": "G06",
+   "nombre": "\"No me llegó\" el mismo día que salió: franja y cadete la llama, sin derivar",
+   "tanda": "G",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 500
+      },
+      "estado": "enviado",
+      "entrega": "cadeteria"
+     }
+    ],
+    "paquete": 1,
+    "paquete_cadeteria": {
+     "barrio": "Pocitos"
+    },
+    "clienta": {
+     "direccion": "Av. Brasil 2500",
+     "barrio": "Pocitos"
+    }
+   },
+   "pasos": [
+    {
+     "texto": "hola, no me llegó el pedido todavía"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "17 a 22"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "G07",
+   "nombre": "Parte B: envío de $250 aparte con el pedido pago (no se rompió)",
+   "tanda": "G",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 500
+      },
+      "estado": "listo",
+      "entrega": "retiro"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "te transferí el envío, me lo mandan por cadete",
+     "comprobante": {
+      "monto": 250
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "derivado": false
+   }
+  }
+ ]
+}
