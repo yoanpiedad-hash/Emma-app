@@ -177,7 +177,13 @@
       "entrega": "cadeteria",
       "avisoDespacho": "fuera de la franja: .*14"
      }
-    }
+    },
+    "no_contiene": [
+     "le dejamos"
+    ],
+    "contiene": [
+     "17 a 22"
+    ]
    }
   },
   {
