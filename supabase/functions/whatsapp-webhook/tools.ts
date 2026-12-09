@@ -1006,7 +1006,7 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
 // 09/12 (Parte B): registra el envío de cadetería que pagó aparte (pedido ya pago). Queda como otro pago del pedido (envio = lo del envío)
 // y el envío pasa a transferido en todos los pedidos que salen juntos (el cadete cobra el mayor de ellos). Retiro → pasa a cadetería.
 async function registrarEnvioAparte(ctx: Ctx, ea: { filas: any[]; deuda: number; salio: boolean }, o: { cuenta: string; monto: number; mp: number; nota?: string; lectura: any }) {
-  const ahora = new Date().toISOString(), rec = esperadoDe(0, ea.deuda, o.cuenta, o.mp).rec;
+  const ahora = new Date().toISOString(), rec = Math.abs(o.monto - ea.deuda) <= 2 ? 0 : esperadoDe(0, ea.deuda, o.cuenta, o.mp).rec; // pagó la tarifa justa (sin recargo): no hay recargo
   let sinEntrega = false, eraRetiro = false;
   const nums = await conReintento(async () => {
     const orden = [...ea.filas].sort(porCreado), g: any = { id: uid('g'), cuenta: o.cuenta, medio: medioDe(o.cuenta), monto: o.monto, fecha: ahora, origen: 'mabel', soloEnvio: true, envio: ea.deuda, recargo: rec, esperado: ea.deuda + rec, ajuste: o.monto - ea.deuda - rec, lectura: o.lectura };
