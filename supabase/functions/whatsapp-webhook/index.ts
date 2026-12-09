@@ -17,5 +17,5 @@
 // v124 (3/12): sin vivo y con días de retiro cargados, ofrece venir al local a comprar con día y hora (aviso en silencio a Yanaina). Volver atrás: fijar en c04c278 (v121).
 // v125 (8/12): pedidos con plazo libre (cierre del vivo) sin fecha: si pregunta el plazo, 'lo tenés guardado' (c5fa16d, va incluido en v126).
 // v126 (8/12): errores de la API de Claude: reintento de los pasajeros, espera técnica en vez de pasar a Yanaina, repaso que se retoma, aviso de Mabel caída (caida.ts), barrido. Volver atrás: fijar en c0da2f3ac0221b9999515a5d912b4dc7fbf363d5 (v124).
-// v127 (9/12): v125 + v126 + Parte B: envío de cadetería pagado aparte (retiro pasa a cadetería), 'lo transfiero' queda pendiente de transferencia, barrio con o sin la zona. Se publica en una sola vez. Volver atrás: fijar en c0da2f3ac0221b9999515a5d912b4dc7fbf363d5 (v124).
-import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/4e6bc117edf6fbfb36eb66610771499928b00e34/supabase/functions/whatsapp-webhook/app.ts';
+// v127 (9/12): v125 + v126 + Parte B: envío de cadetería pagado aparte (retiro pasa a cadetería), 'lo transfiero' queda pendiente de transferencia, barrio con o sin la zona, barrio preguntado una sola vez, al cambiar la entrega se borra lo de la anterior, comprobante del envío repetido. Se publica en una sola vez. Volver atrás: fijar en c0da2f3ac0221b9999515a5d912b4dc7fbf363d5 (v124).
+import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/5b05ad91ad195bc5d32422867f4736120881ecef/supabase/functions/whatsapp-webhook/app.ts';
