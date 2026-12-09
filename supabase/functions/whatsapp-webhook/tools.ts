@@ -14,18 +14,32 @@ let _n = 0;
 export const uid = (p: string) => p + Date.now().toString(36) + (_n++).toString(36) + Math.random().toString(36).slice(2, 5);
 export const telKeyDe = (s: string) => String(s || '').replace(/\D/g, '').slice(-8);
 const normB = (t: string) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-const BARRIOS = (() => { const m = new Map<string, string>(); BARRIOS_GRISAL.forEach((b) => { if (!m.has(normB(b))) m.set(normB(b), b); }); return m; })();
-const barrioCanon = (v: string) => BARRIOS.get(normB(v)) || '';
+// 09/12 (Parte B, caso #17): la lista guarda "Zona / Barrio". Se acepta el nombre completo o solo una de sus partes
+// (sin importar mayúsculas, tildes ni si separa con / o -), y se guarda el nombre completo de la lista.
+const normBK = (t: string) => normB(t).replace(/\s*[\/–-]\s*/g, ' / ');
+const BARRIOS = (() => { const m = new Map<string, string>(); BARRIOS_GRISAL.forEach((b) => { if (!m.has(normBK(b))) m.set(normBK(b), b); }); return m; })();
+const partesB = (b: string) => b.split('/').map((x) => x.trim()).filter(Boolean);
+/** Entradas de la lista (distintas) que tienen esa parte, ej. "Asentamiento Los Reyes" → ["Piedras Blancas / Asentamiento Los Reyes"]. */
+const conParte = (n: string) => { const out: string[] = [], vis = new Set<string>(); for (const [k, b] of BARRIOS) { if (k.includes(' / ') && partesB(b).some((x) => normB(x) === n) && !vis.has(k)) { vis.add(k); out.push(b); } } return out; };
+const barrioCanon = (v: string) => {
+  const k = normBK(v); if (!k) return '';
+  const ex = BARRIOS.get(k); if (ex) return ex;
+  const m = conParte(normB(v)); return m.length === 1 ? m[0] : '';
+};
 /** Barrios de la lista que contienen lo que escribió la clienta (ej. "Jardines" → Jardines del Hipódromo, Jardines de Carrasco). */
 const barrioOpciones = (v: string) => {
   const n = normB(v); if (n.length < 3) return [] as string[];
   const vistos = new Set<string>(), out: string[] = [];
   const todos = [...BARRIOS.values()].sort((a, b) => a.length - b.length);
   for (const b of todos) {
-    const parte = b.split('/').map((x) => x.trim()).find((x) => normB(x).includes(n));
+    const parte = partesB(b).find((x) => normB(x).includes(n));
     if (!parte) continue;
     const clave = normB(parte).replace(/s$/, '');
-    if (!vistos.has(clave)) { vistos.add(clave); out.push(parte); }
+    if (vistos.has(clave)) continue;
+    vistos.add(clave);
+    // 09/12: si esa parte está en varios barrios de la lista (ej. "Boix Y Merino"), se ofrecen los nombres completos para que elija
+    const varios = BARRIOS.has(normBK(parte)) ? [] : conParte(normB(parte));
+    if (varios.length > 1) varios.forEach((x) => { if (!out.includes(x)) out.push(x); }); else out.push(parte);
   }
   return out.slice(0, 6);
 };
@@ -844,7 +858,27 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
       else return enRevision(`Tiene ${sp.length} pedidos sin pagar (${sp.map((r) => '#' + r.datos.num).join(', ')}) y el comprobante de $${monto} no coincide ni con el último ni con todos juntos`);
     }
   }
-  if (!objetivo.length) return { error: 'No hay ningún pedido sin pagar para marcar. Si dice que ya pagó, pasalo a Yanaina.' };
+  // 09/12 (Parte B, decisión del 12/11, caso #17): el pedido ya está pago y manda aparte el envío de cadetería ($250, o $375 con cambio).
+  let envioAparte: { filas: any[]; deuda: number; salio: boolean } | null = null;
+  if (!objetivo.length) {
+    const pagos = filas.filter((r) => pagado(r.datos) && !(r.datos.entrega === 'cadeteria' && r.datos.cobroEnvio === 'pago'));
+    let cand = pagos.filter((r) => r.datos.entrega !== 'agencia'), salio = false;
+    if (!pagos.length) {
+      // ya salió hace poco con "cobrar envío": se registra igual y Yanaina le avisa al cadete
+      const ids = ctx.clientas.map((c) => c.id), desde = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);
+      const { data: env } = ids.length ? await sb.from('pedidos').select('*').in('clienta_id', ids).eq('borrado', false).eq('estado', 'enviado') : { data: [] as any[] };
+      cand = (env || []).filter((r: any) => !r.datos?.cambio && pagado(r.datos) && r.datos.entrega === 'cadeteria' && r.datos.cobroEnvio !== 'pago' && String(r.datos.fechas?.enviado || '') >= desde);
+      salio = cand.length > 0;
+    }
+    if (!cand.length && pagos.length) return enRevision(`Mandó un comprobante de $${monto} por el envío y su pedido va por agencia (se paga en destino): revisar`);
+    if (!cand.length) return enRevision(`Mandó un comprobante de $${monto} y no tiene ningún pedido sin pagar ni envío por pagar`);
+    const conCambio = cand.some((r) => /Con cambio/.test(String(r.datos.notas || '')));
+    const parcial = cand.map((r) => r.datos).find((p) => p.entrega === 'cadeteria' && p.cobroEnvio === 'monto' && num(p.cobroMonto) > 0);
+    const deuda = parcial ? Math.round(num(parcial.cobroMonto)) : conCambio ? Math.round(tar * 1.5) : tar;
+    const espE = esperadoDe(0, deuda, cuenta, mp).total;
+    if (Math.abs(monto - deuda) > 2 && Math.abs(monto - espE) > 2) return enRevision(`Mandó $${monto} aparte (el pedido ya figuraba pago) y el envío es $${deuda}: revisar a qué corresponde`);
+    envioAparte = { filas: cand, deuda, salio };
+  }
 
   // Fecha del comprobante vs fecha del live
   const f = String(a.fecha_comprobante || '').slice(0, 10);
@@ -866,6 +900,7 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     const rep = (igu || []).find((g: any) => normB(g.datos?.cuenta) === normB(cuenta) && ((hora && g.datos?.lectura?.hora === hora) || (oper.length >= 4 && g.datos?.lectura?.operacion === oper)));
     if (rep) return enRevision(`Ese comprobante ya figura en otro pago (mismo monto, fecha${hora ? ', hora' : ''}${oper.length >= 4 ? ', n° de operación' : ''} y cuenta)`);
   }
+  if (envioAparte) return registrarEnvioAparte(ctx, envioAparte, { cuenta, monto, mp, nota: a.nota, lectura: { monto, ...(f ? { fecha: f } : {}), ...(hora ? { hora } : {}), ...(oper.length >= 4 ? { operacion: oper.slice(0, 30) } : {}), ...(a.destino ? { destino: String(a.destino).slice(0, 80) } : {}), ...(a.banco ? { banco: String(a.banco).slice(0, 40) } : {}), cuenta_dicha: String(a.cuenta || '').slice(0, 40) } });
   // Esperado (sin cadetería, salvo cobro agrupado que ya la trae) y faltante
   let base = objetivo.reduce((s, r) => s + calcTotal(r.datos, lives.get(r.live_id)), 0);
   let esp = esperadoDe(base, envCobro, cuenta, mp);
@@ -963,9 +998,49 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     ok: true, pedidos_marcados: res, cuenta, esperado: esp.total, transferido: monto, diferencia: ajuste,
     ...(webJunto ? { sale_junto: webJunto } : {}),
     que_hacer: juntosTxt + (webJunto ? webJunto.que_decir + ' ' : '') + (ajuste <= 30 ? 'Es redondeo o exacto: no digas nada de la diferencia.' + (webJunto?.entrega_cargada ? '' : ' Seguí con cómo recibe el pedido.')
+      : ajuste === tar && objetivo.some((r) => String(r.datos.avisoDespacho || '').includes(AVISO_TRANSFIERE)) ? `Sobran justo $${tar} y ya había dicho que transfería el envío: guardá la entrega con tipo cadetería y envio_transferido=${tar} sin preguntar, y confirmale que el envío quedó pago.`
       : ajuste === tar ? `Sobran justo $${tar}: preguntale "¿los $${tar} de más son para la cadetería?". Si dice que sí, guardá la entrega con tipo cadetería y envio_transferido=${tar}.`
       : `Sobran $${ajuste}: preguntale por qué ("Vi que transferiste $${monto} y era $${esp.total}, ¿es por algo en especial?"). Si dice que es por la cadetería (vale $${tar}), guardá la entrega con envio_transferido=${ajuste} y avisale cuánto falta ($${tar - ajuste}) que se lo paga al cadete. Si es por otra cosa o no queda claro, pasalo a Yanaina con la diferencia.`),
   };
+}
+// 09/12 (Parte B): registra el envío de cadetería que pagó aparte (pedido ya pago). Queda como otro pago del pedido (envio = lo del envío)
+// y el envío pasa a transferido en todos los pedidos que salen juntos (el cadete cobra el mayor de ellos). Retiro → pasa a cadetería.
+async function registrarEnvioAparte(ctx: Ctx, ea: { filas: any[]; deuda: number; salio: boolean }, o: { cuenta: string; monto: number; mp: number; nota?: string; lectura: any }) {
+  const ahora = new Date().toISOString(), rec = esperadoDe(0, ea.deuda, o.cuenta, o.mp).rec;
+  let sinEntrega = false, eraRetiro = false;
+  const nums = await conReintento(async () => {
+    const orden = [...ea.filas].sort(porCreado), g: any = { id: uid('g'), cuenta: o.cuenta, medio: medioDe(o.cuenta), monto: o.monto, fecha: ahora, origen: 'mabel', soloEnvio: true, envio: ea.deuda, recargo: rec, esperado: ea.deuda + rec, ajuste: o.monto - ea.deuda - rec, lectura: o.lectura };
+    if (o.nota) g.nota = String(o.nota).slice(0, 200);
+    if (ctx.media) { g.comprobante = ctx.media.path; g.sha256 = ctx.media.sha256; }
+    const out: number[] = [];
+    for (const r0 of orden) {
+      const { data: r } = await sb.from('pedidos').select('*').eq('id', r0.id).single();
+      const p = JSON.parse(JSON.stringify(r.datos));
+      if (!pagado(p)) throw new Error('El pedido #' + p.num + ' ya no figura pago');
+      if (!out.length) { g.pedidoId = p.id; g.clienteId = p.clienteId; g.antes = p.estado; }
+      if (!p.entrega || p.entrega === 'sin_definir') sinEntrega = true;
+      if (p.entrega === 'retiro') eraRetiro = true;
+      p.entrega = 'cadeteria'; p.cobroEnvio = 'pago'; p.cobroMonto = 0; p.tipoEnvio = p.tipoEnvio || 'comun';
+      p.pagoEnvio = { id: g.id, cuenta: o.cuenta, fecha: ahora, monto: o.monto, envio: ea.deuda };
+      delete p.pagaAlRetirar; delete p.retiroCuando;
+      const av = String(p.avisoDespacho || '').split(' · ').map((t: string) => t.trim()).filter((t: string) => t && t !== AVISO_TRANSFIERE).join(' · ');
+      if (av) p.avisoDespacho = av; else delete p.avisoDespacho;
+      await guardarPedido(r, p); out.push(p.num);
+    }
+    const { error } = await sb.from('pagos').insert([{ id: g.id, pedido_id: g.pedidoId, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g, borrado: false }]);
+    if (error) throw new Error('No se pudo guardar el pago: ' + error.message);
+    return out;
+  });
+  const lista = nums.map((n: number) => '#' + n).join(', ');
+  if (ea.salio) {
+    await registrarDerivado(ctx.telKey, ctx.clienta, `Pagó aparte el envío de ${lista} ($${o.monto} por ${o.cuenta}) y el paquete ya salió con COBRAR ENVÍO: avisarle al cadete que no cobre`, 'entrega', true, 'mabel', ctx.inicio);
+    return { ok: true, envio_pagado_aparte: true, pedidos: nums, transferido: o.monto, que_hacer: 'Quedó registrado el envío pago. El paquete ya salió: Yanaina le avisa al cadete (no lo expliques). Decile solo "Recibido bella, el envío ya quedó pago 🫶". No la pases a Yanaina.' };
+  }
+  const fc = ctx.clienta?.datos || {};
+  const pedirDir = sinEntrega || eraRetiro || !String(fc.direccion || '').trim();
+  return { ok: true, envio_pagado_aparte: true, pedidos: nums, transferido: o.monto, cadete_no_cobra: true, ...(eraRetiro ? { paso_de_retiro_a_cadeteria: true } : {}),
+    que_hacer: (pedirDir ? 'Quedó registrado el envío pago y el pedido pasó a cadetería. En el mismo mensaje pedile la dirección y el barrio: "Recibido bella, el envío ya quedó pago 🫶 Pasame la dirección y el barrio así sale". Cuando los dé, llamá guardar_entrega con tipo cadeteria (el envío ya figura pago).'
+      : 'Quedó registrado el envío pago: el cadete no le cobra nada. Decile "Recibido bella, el envío ya quedó pago, el cadete no te cobra nada 🫶".') + ' No la pases a Yanaina.' };
 }
 async function derivar(ctx: Ctx, motivo: string, categoria?: string, frase = '') { const r = await pasarAYanaina(ctx, motivo, false, categoria || categoriaDe(motivo), false, frase); return { ...r, ok: false, motivo }; }
 // 26/11: lo que mandó la clienta y quedó para que Yanaina lo revise (conversaciones.datos.pagoRevision). Lo lee atender (PAGO EN REVISIÓN).
@@ -981,6 +1056,8 @@ async function anotarRevision(ctx: Ctx, r: { monto: number; destino: string }) {
 
 // ─── guardar_entrega ───────────────────────────────────────────
 const AVISO_BARRIO = 'Falta el barrio de la cadetería';
+// 09/12 (Parte B): dijo que transfiere el envío y todavía no mandó el comprobante (el cadete cobra hasta que llegue).
+const AVISO_TRANSFIERE = 'Dijo que transfiere el envío (falta el comprobante)';
 // 15/11 (Yoan, caso La Morocha): para agencia el nombre de quien retira es obligatorio (va en la etiqueta). Si falta, se carga igual, queda el aviso en Despacho y Mabel lo pregunta.
 const AVISO_NOMBRE = 'Falta el nombre de quien retira';
 export async function guardarEntrega(ctx: Ctx, a: any) {
@@ -1067,7 +1144,10 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
       if (pagoEnvio) x = Math.min(pedido_x, disp(pagoEnvio));
     }
   }
-  const envioNoFigura = tipo === 'cadeteria' && pedido_x > x;
+  // 09/12 (Parte B): lo que ya pagó aparte por el envío (registrado por marcar_pagado) cuenta como transferido
+  const xa = tipo === 'cadeteria' ? Math.max(0, ...objetivo.map((r) => Math.round(num(r.datos.pagoEnvio?.envio)))) : 0;
+  const envioNoFigura = tipo === 'cadeteria' && pedido_x > Math.max(x, xa);
+  const vaATransferir = envioNoFigura && x === 0 && xa === 0;
   await conReintento(async () => {
     {
       const { data } = await sb.from('clientas').select('*').eq('id', ctx.clienta.id).single();
@@ -1088,7 +1168,8 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
       else { delete p.pagaAlRetirar; delete p.retiroCuando; }
       if (tipo !== 'cadeteria' && envioASaldo) { delete p.cobroEnvio; delete p.cobroMonto; if (p.pago) p.pago.conEnvio = false; }
       { // aviso de Despacho por el barrio: se pone si falta y se saca cuando se completa o cambia la entrega
-        const partes = String(p.avisoDespacho || '').split(' · ').map((t: string) => t.trim()).filter((t: string) => t && t !== AVISO_BARRIO && t !== AVISO_NOMBRE);
+        const partes = String(p.avisoDespacho || '').split(' · ').map((t: string) => t.trim()).filter((t: string) => t && t !== AVISO_BARRIO && t !== AVISO_NOMBRE && !(t === AVISO_TRANSFIERE && (tipo !== 'cadeteria' || xa > 0 || x > 0 || (s(a.envio_transferido) !== '' && pedido_x === 0))));
+        if (tipo === 'cadeteria' && vaATransferir && !partes.includes(AVISO_TRANSFIERE)) partes.push(AVISO_TRANSFIERE);
         if (tipo === 'cadeteria' && faltaBarrio) partes.unshift(AVISO_BARRIO);
         if (tipo === 'agencia' && faltaNombre) partes.unshift(AVISO_NOMBRE);
         const av = partes.join(' · ').slice(0, 200); if (av) p.avisoDespacho = av; else delete p.avisoDespacho;
@@ -1097,7 +1178,8 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
       if (preguntarHorario && !faltaBarrio) p.horarioPreguntado = true; else if (tipo !== 'cadeteria') delete p.horarioPreguntado;
       if (tipo === 'cadeteria') {
         p.tipoEnvio = p.tipoEnvio || 'comun';
-        if (x >= tarE) { p.cobroEnvio = 'pago'; p.cobroMonto = 0; } else if (x > 0 || cambio) { p.cobroEnvio = 'monto'; p.cobroMonto = tarE - x; } else { p.cobroEnvio = 'cobrar'; p.cobroMonto = 0; }
+        const xp = Math.max(x, xa);
+        if (xp >= tarE) { p.cobroEnvio = 'pago'; p.cobroMonto = 0; } else if (xp > 0 || cambio) { p.cobroEnvio = 'monto'; p.cobroMonto = tarE - xp; } else { p.cobroEnvio = 'cobrar'; p.cobroMonto = 0; }
         if (cambio) { const n = '🔄 Con cambio: el cadete cobra un envío y medio ($' + tarE + ')'; if (!String(p.notas || '').includes('Con cambio')) p.notas = p.notas ? String(p.notas) + '\n' + n : n; }
         if (p.pago && x > 0) p.pago.conEnvio = x >= tarE;
       }
@@ -1110,7 +1192,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
       }
     }
   });
-  const cadete = tipo === 'cadeteria' ? (x >= tarE ? 0 : tarE - x) : null;
+  const cadete = tipo === 'cadeteria' ? (Math.max(x, xa) >= tarE ? 0 : tarE - Math.max(x, xa)) : null;
   if (envioASaldo) {
     await conReintento(async () => { const { data } = await sb.from('clientas').select('*').eq('id', ctx.clienta.id).single(); await guardarClienta(data, { ...data.datos, saldoFavor: num(data.datos.saldoFavor) + envioASaldo }); });
     await registrarDerivado(ctx.telKey, ctx.clienta, `Pasó de cadetería (envío transferido) a ${tipo}: los $${envioASaldo} del envío quedaron como saldo a favor`, 'entrega', true, 'mabel', ctx.inicio);
@@ -1123,7 +1205,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
     ...(envioASaldo ? { envio_a_saldo: envioASaldo, que_hacer_saldo: `Decile que los $${envioASaldo} del envío que transfirió le quedan como saldo a favor para la próxima compra.` } : {}),
     ok: true, tipo, pedidos: objetivo.map((r) => r.datos.num), ...hint,
     ...(cadete !== null ? { el_cadete_cobra: cadete } : {}),
-    ...(envioNoFigura ? { envio_no_figura_en_el_pago: true, que_hacer_envio: x > 0 ? `En el pago registrado sobran solo $${x} para el envío: el cadete cobra $${cadete}. Decile cuánto le cobra el cadete, sin discutir.` : `El envío no figura en ningún pago registrado (el pago vino justo o todavía no pagó): el cadete cobra $${cadete}. Decíselo una vez ("El cadete te cobra los $${cadete} del envío al recibir"). Si dice que lo transfirió aparte, pedile la captura de esa transferencia y pasá a Yanaina (pago) con "Dice que transfirió el envío aparte".` } : {}),
+    ...(envioNoFigura ? { envio_no_figura_en_el_pago: true, que_hacer_envio: !vaATransferir ? `En lo que ya pagó hay solo $${Math.max(x, xa)} para el envío: el cadete cobra $${cadete}. Decile cuánto le cobra el cadete, sin discutir.` : `Dijo que el envío lo transfiere y todavía no llegó ese comprobante: queda pendiente de transferencia. NO le digas que el cadete cobra. Decile "Dale bella, cuando transfieras los $${cadete} mandame el comprobante" (si dice que ya lo transfirió, pedile la captura). Cuando llegue el comprobante, registralo con marcar_pagado: queda pago el envío. No la pases a Yanaina.` } : {}),
     ...(tipo === 'retiro' ? { paga_al_retirar: objetivo.some((r) => !pagado(r.datos)) } : {}),
     ...(tipo === 'cadeteria' && faltaBarrio ? { falta_barrio: true, ...(opBarrio.length ? { opciones: opBarrio } : {}), que_hacer: 'La cadetería YA quedó cargada con la dirección y sale igual. ' + (opBarrio.length ? 'El barrio no es exacto: preguntale cuál de estas opciones es (sin decir que es una lista).' : s(a.barrio) ? 'Ese barrio no está en la lista de GrisalExpress: preguntáselo una vez más (puede estar mal escrito).' : 'Preguntale el barrio.') + ' Una sola vez y en el mismo mensaje del cierre. Si lo contesta, volvé a llamar guardar_entrega con la misma dirección y el barrio. Si no contesta, no insistas ni lo repitas en otro mensaje: el equipo lo completa.' } : {}),
     ...(tipo === 'cadeteria' && !faltaBarrio && preguntarHorario ? { horario_guardado: s(ctx.clienta?.datos?.horarioPref), que_hacer_horario: 'Tiene un horario guardado de otra vez, pero NO va en este envío hasta que lo confirme. Preguntáselo una vez con mensaje_de_cierre. Si lo confirma o da otro, volvé a llamar guardar_entrega con horario_envio; si dice que no hay restricción, con sin_horario=true. Si no contesta eso, no insistas: sale sin horario.' } : {}),
@@ -1703,7 +1785,7 @@ export async function vencerPedidosWeb(cids?: string[]) {
 // ─── Definición de herramientas para la API de Claude ─────────────
 export const HERRAMIENTAS = [
   { name: 'buscar_pedido', description: 'Refresca el ESTADO ACTUAL de la clienta (pedidos abiertos, totales, entrega guardada, nota). Sin parámetros.', input_schema: { type: 'object', properties: {} } },
-  { name: 'marcar_pagado', description: 'Registra el pago del comprobante que mandó la clienta (sin comprobante no marca nada). Calcula lo esperado y la diferencia y dice qué hacer; si no cierra, deriva sola a Yanaina.', input_schema: { type: 'object', properties: {
+  { name: 'marcar_pagado', description: 'Registra el pago del comprobante que mandó la clienta (sin comprobante no marca nada). Calcula lo esperado y la diferencia y dice qué hacer; si no cierra, deriva sola a Yanaina. También registra el envío de cadetería pagado aparte cuando el pedido ya está pago.', input_schema: { type: 'object', properties: {
     cuenta: { type: 'string', description: 'Cuenta de Emma de destino: BROU, Prex, Mi Dinero, OCA, Mercado Pago, o PREX YOAN si es una Prex a nombre de Yoan Piedad' },
     monto: { type: 'number', description: 'Monto del comprobante, en pesos' },
     fecha_comprobante: { type: 'string', description: 'Fecha del comprobante AAAA-MM-DD, si se lee' },
@@ -1716,7 +1798,7 @@ export const HERRAMIENTAS = [
     tipo: { type: 'string', enum: ['retiro', 'cadeteria', 'agencia'] },
     direccion: { type: 'string', description: 'Calle y número o esquina, siempre que la diga (cadetería: obligatoria; agencia: si la dio). No la pongas solo en nota_interna' }, barrio: { type: 'string', description: 'Barrio tal como lo dijo' },
     nota_cadete: { type: 'string', description: 'Cadetería: solo datos fijos para llegar (timbre, portón, apto) que dijo en esta charla. Nunca el horario ni lo que ya figura en datos_guardados' }, horario_envio: { type: 'string', description: 'Cadetería: horario para ESTE envío, solo si lo dijo o confirmó en esta charla (ej. "No hay quien reciba de 17 a 20"). Queda guardado como horario de preferencia' }, sin_horario: { type: 'boolean', description: 'Cadetería: true si dijo que ya no tiene restricción de horario (se borra el guardado)' }, nota_interna: { type: 'string', description: 'Nota para el equipo sobre este pedido (no la ve el cadete)' }, etiqueta: { type: 'string', description: 'Cadetería: casa, trabajo, mamá… si lo dijo' }, con_cambio: { type: 'boolean', description: 'Cadetería: true si el cadete además lleva o retira un cambio' },
-    envio_transferido: { type: 'number', description: 'Cadetería: cuánto del envío ya transfirió (0 si lo paga al cadete). Solo cuenta si sobra en un pago ya registrado' },
+    envio_transferido: { type: 'number', description: 'Cadetería: el envío que transfirió o dice que va a transferir (la tarifa); 0 si elige pagárselo al cadete. Cuenta como pago si sobra en un pago registrado o si ya pagó el envío aparte; si no, queda pendiente de transferencia' },
     agencia: { type: 'string' }, ciudad: { type: 'string', description: 'Agencia: ciudad o localidad tal como la dijo' }, departamento: { type: 'string', description: 'Agencia: obligatorio. El que dijo la clienta; nunca deducido del nombre de la ciudad (Villa San José es de Canelones, no de San José). Si la cambia, se reemplaza toda la dirección anterior' }, ci: { type: 'string', description: 'C.I. de quien retira en la agencia' },
     confirma_agencia: { type: 'boolean', description: 'Solo true si guardar_entrega devolvió no_cierra y la clienta confirmó que lo quiere por agencia' },
     nombre_retira: { type: 'string', description: 'Nombre y apellido de quien recibe o retira (agencia: obligatorio, salvo que ya esté en datos_guardados.nombre_envio)' }, horario_retiro: { type: 'string', description: 'Retiro: cuándo dice que pasa, con día y fecha (ej. "sábado 21/11 a las 18")' }, retiro_fecha: { type: 'string', description: 'Retiro: fecha del día que pasa, AAAA-MM-DD, sacada de HOY. Pasala siempre que diga un día' }, retiro_hora: { type: 'string', description: 'Retiro: hora aproximada, HH:MM en 24 hs' } }, required: ['tipo'] } },
