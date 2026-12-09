@@ -177,3 +177,53 @@ export function parecido(a: unknown, b: unknown): number {
   const x = new Set(pal(a)), y = pal(b); if (!x.size || !y.length) return 0;
   return y.filter((w) => x.has(w)).length / Math.max(x.size, y.length);
 }
+
+// ─── 9/12 (caso #40): horario que pide la clienta vs. la franja de su zona ───
+/** Franja de la zona en horas [inicio, fin]. Sin zona: de 15 a 22 (la de las dos zonas juntas). */
+export function franjaHoras(zona: Zona, fecha = ''): [number, number] {
+  const ini = zona === 'resto' ? 17 : 15, fin = DIAS_CORTOS.includes(fecha) ? 18 : zona === 'centrica' ? 21 : 22;
+  return [ini, fin];
+}
+const horaNum = (h: string, m = '', sufijo = '') => {
+  let n = +h + (+m || 0) / 60; const s = norm(sufijo);
+  if (/manana|am\b/.test(s)) return n === 12 ? 0 : n;
+  if (n >= 1 && n <= 8 && !/manana|am\b/.test(s)) n += 12; // "antes de las 2" = 14 hs (nadie pide que lleguen a las 2 de la mañana)
+  return n;
+};
+/** Horas en que dice que puede recibir (o null si no se entiende). "No hay nadie de 17 a 20" → lo que queda libre. */
+export function horasDisponibles(txt: string): Array<[number, number]> | null {
+  const t = norm(txt).replace(/\bhs?\b|\bhoras?\b/g, '').replace(/\s+/g, ' ');
+  if (!t) return null;
+  const H = String.raw`(\d{1,2})(?:[:.](\d{2}))?\s*(de la manana|de la tarde|de la noche|am|pm)?`;
+  const rs: Array<[number, number]> = [];
+  let m: RegExpExecArray | null;
+  const reEntre = new RegExp(String.raw`(?:de|entre|desde)\s+(?:las\s+)?${H}\s*(?:a|y|hasta)\s+(?:las\s+)?${H}`, 'g');
+  let resto = t;
+  while ((m = reEntre.exec(t))) { rs.push([horaNum(m[1], m[2], m[3]), horaNum(m[4], m[5], m[6])]); resto = resto.replace(m[0], ' '); }
+  const reAntes = new RegExp(String.raw`(?:antes de|hasta)\s+(?:las\s+|la\s+)?${H}`, 'g');
+  while ((m = reAntes.exec(resto))) rs.push([7, horaNum(m[1], m[2], m[3])]);
+  const reDesp = new RegExp(String.raw`(?:despues de|desde|a partir de|pasadas)\s+(?:las\s+|la\s+)?${H}`, 'g');
+  while ((m = reDesp.exec(resto))) rs.push([horaNum(m[1], m[2], m[3]), 24]);
+  if (!rs.length) { const reA = new RegExp(String.raw`\ba (?:las|la)\s+${H}`, 'g'); while ((m = reA.exec(resto))) { const h = horaNum(m[1], m[2], m[3]); rs.push([h, h + 1]); } }
+  if (/\b(a la|de|por la|en la) manana\b|\bmatutino\b/.test(t)) rs.push([7, 12]);
+  if (/\bmediodia\b/.test(t)) rs.push([12, 14]);
+  if (/\b(a la|de|por la|en la) tarde\b/.test(t) && !/de la tarde/.test(t.replace(/\d{1,2}(?:[:.]\d{2})?\s*de la tarde/g, ''))) rs.push([13, 20]);
+  if (/\b(a la|de|por la|en la) noche\b/.test(t) && !/\d\s*de la noche/.test(t)) rs.push([19, 24]);
+  const ok = rs.filter(([a, b]) => b > a);
+  if (!ok.length) return null;
+  // "no hay nadie de 17 a 20" niega el horario; "antes de las 14 porque después no hay nadie" no (la negación va después de la hora)
+  const iNeg = t.search(/\bno (hay|estoy|estamos|esta|puedo|podemos)\b|\bnadie\b|\bmenos\b|\bsalvo\b|\bexcepto\b/), iHora = t.search(/\d|manana|mediodia|tarde|noche/);
+  if (iNeg >= 0 && iNeg < iHora) {
+    // dice cuándo NO puede: lo disponible es el resto del día (7 a 24)
+    let libre: Array<[number, number]> = [[7, 24]];
+    for (const [a, b] of ok) libre = libre.flatMap(([x, y]) => (b <= x || a >= y) ? [[x, y] as [number, number]] : [...(a > x ? [[x, a] as [number, number]] : []), ...(b < y ? [[b, y] as [number, number]] : [])]);
+    return libre;
+  }
+  return ok;
+}
+/** true: puede recibir al menos 1 h dentro de la franja · false: el horario que pide queda fuera · null: no se entiende el horario. */
+export function horarioEnFranja(txt: string, zona: Zona, fecha = ''): boolean | null {
+  const d = horasDisponibles(txt); if (!d) return null;
+  const [fi, ff] = franjaHoras(zona, fecha);
+  return d.some(([a, b]) => Math.min(b, ff) - Math.max(a, fi) >= 1);
+}

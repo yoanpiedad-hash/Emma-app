@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { BARRIOS_GRISAL } from './barrios.ts';
 import { fechaVivo } from './vivo.ts';
-import { enDiciembre, zonaDe, franjaTxt, finFranja, revisarDireccion, telValido, SIN_CADETERIA } from './grisal.ts';
+import { enDiciembre, zonaDe, franjaTxt, finFranja, revisarDireccion, telValido, SIN_CADETERIA, horarioEnFranja } from './grisal.ts';
 
 export const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 
@@ -1090,6 +1090,8 @@ const AVISO_BARRIO = 'Falta el barrio de la cadetería';
 const AVISO_TRANSFIERE = 'Dijo que transfiere el envío (falta el comprobante)';
 // 15/11 (Yoan, caso La Morocha): para agencia el nombre de quien retira es obligatorio (va en la etiqueta). Si falta, se carga igual, queda el aviso en Despacho y Mabel lo pregunta.
 const AVISO_NOMBRE = 'Falta el nombre de quien retira';
+// 09/12 (Grisal diciembre, caso #40): insistió en recibir en esa dirección con un horario fuera de la franja de su zona.
+const AVISO_FRANJA = 'Pidió horario fuera de la franja: ';
 // 09/12 (Parte B, caso #40): las notas y avisos de Despacho que deja Mabel quedan anotados (p.notasMabel, p.avisosMabel) para poder sacarlos
 // cuando cambia el tipo de entrega. Lo que escribió el equipo a mano no se toca.
 function marcarNotaMabel(p: any, linea: string) { const l: string[] = Array.isArray(p.notasMabel) ? p.notasMabel : []; if (!l.includes(linea)) l.push(linea); p.notasMabel = l.slice(-20); }
@@ -1135,6 +1137,9 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
       if (zonaDe(s(a.barrio), s(a.direccion)) === 'canelones') return { error: 'Es en Canelones: la cadetería no llega. No se guardó nada.', no_canelones: true, que_hacer: 'Decile que a Canelones no llegamos con cadetería y ofrecé agencia (DAC, Núñez o Correo Uruguayo) o retiro.' };
       const rv = revisarDireccion(s(a.direccion));
       if (!rv.ok && !(a.sin_numero_de_puerta === true && s(a.nota_cadete).length >= 8)) return { error: (rv.dosCalles ? 'Es solo una esquina (dos calles)' : 'Falta el número de puerta') + '. No se guardó nada: la cadetería no acepta direcciones sin número.', falta_numero: true, que_hacer: (rv.dosCalles ? 'Pedile el número de puerta ("¿Me pasás el número de puerta? La cadetería no acepta solo la esquina"). ' : 'Pedile el número de puerta (y el apartamento si tiene). ') + 'Si no tiene número, pedile cómo llegar (frente a qué, color de la casa…) y volvé a llamar con sin_numero_de_puerta=true y eso en nota_cadete.' };
+      // 9/12 (caso #40): pidió un horario fuera de la franja de su zona → no se carga hasta que elija (otra dirección, retiro, agencia o insistir).
+      const zH = zonaDe(s(a.barrio) || s(ctx.clienta?.datos?.barrio), s(a.direccion));
+      if (s(a.horario_envio) && a.confirma_fuera_de_franja !== true && horarioEnFranja(s(a.horario_envio), zH as any) === false) return { error: 'El horario que pide queda fuera de la franja de la cadetería. No se guardó nada.', horario_fuera_de_franja: true, pidio: s(a.horario_envio), franja_de_su_zona: franjaTxt(zH as any), que_hacer: `Explicale que en su zona la cadetería entrega de ${franjaTxt(zH as any)}${zH === 'resto' ? ' (ese día o el siguiente)' : ''}, sin horario puntual, así que "${s(a.horario_envio)}" no se puede. Ofrecele: otra dirección donde haya alguien en ese horario (casa, trabajo, un familiar), retiro con día y hora coordinados, o agencia. NO digas que se lo dejamos al cadete. Cuando elija, volvé a llamar guardar_entrega con eso. Si insiste en esa misma dirección igual, volvé a llamar con confirma_fuera_de_franja=true.` };
     }
     const barrio = barrioCanon(s(a.barrio));
     if (!barrio) { faltaBarrio = true; opBarrio = s(a.barrio) ? barrioOpciones(s(a.barrio)) : []; }
@@ -1241,6 +1246,8 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
         if (tipo === 'cadeteria' && faltaBarrio) { p.barrioPreguntado = p.barrioPreguntado || ahoraB; if (desconocido) p.barrioDesconocido = true; if (opBarrio.length && s(a.barrio)) p.barrioOpciones = p.barrioOpciones || ahoraB; }
         else { delete p.barrioPreguntado; delete p.barrioOpciones; delete p.barrioDesconocido; }
         if (tipo === 'agencia' && faltaNombre) partes.unshift(AVISO_NOMBRE);
+        for (let k = partes.length - 1; k >= 0; k--) if (partes[k].startsWith(AVISO_FRANJA)) partes.splice(k, 1); // 9/12: se rehace en cada guardado
+        if (tipo === 'cadeteria' && dic && a.confirma_fuera_de_franja === true && horarioSet) partes.push((AVISO_FRANJA + horarioSet).slice(0, 90));
         const av = partes.join(' · ').slice(0, 200); if (av) p.avisoDespacho = av; else delete p.avisoDespacho;
       }
       if (tipo !== 'cadeteria' || horarioSet === '') delete p.horarioEnvio; else if (horarioSet) p.horarioEnvio = horarioSet;
@@ -1874,7 +1881,7 @@ export const HERRAMIENTAS = [
   { name: 'guardar_entrega', description: 'Carga cómo recibe el pedido (retiro, cadeteria en Montevideo o agencia) en todos sus pedidos abiertos. Se puede llamar sin barrio o sin nombre: queda cargada y dice qué preguntar.', input_schema: { type: 'object', properties: {
     tipo: { type: 'string', enum: ['retiro', 'cadeteria', 'agencia'] },
     direccion: { type: 'string', description: 'Calle y número o esquina, siempre que la diga (cadetería: obligatoria; agencia: si la dio). No la pongas solo en nota_interna' }, barrio: { type: 'string', description: 'Barrio tal como lo dijo' }, barrio_desconocido: { type: 'boolean', description: 'true si dijo que no sabe el barrio: no se le pregunta más (el barrio no es obligatorio)' },
-    nota_cadete: { type: 'string', description: 'Cadetería: solo datos fijos para llegar (timbre, portón, apto) que dijo en esta charla. Nunca el horario ni lo que ya figura en datos_guardados' }, horario_envio: { type: 'string', description: 'Cadetería: horario para ESTE envío, solo si lo dijo o confirmó en esta charla (ej. "No hay quien reciba de 17 a 20"). Queda guardado como horario de preferencia' }, sin_horario: { type: 'boolean', description: 'Cadetería: true si dijo que ya no tiene restricción de horario (se borra el guardado)' }, sin_numero_de_puerta: { type: 'boolean', description: 'Cadetería: true solo si la casa no tiene número de puerta; entonces nota_cadete lleva cómo llegar (frente a qué, color de la casa…)' }, nota_interna: { type: 'string', description: 'Nota para el equipo sobre este pedido (no la ve el cadete)' }, etiqueta: { type: 'string', description: 'Cadetería: casa, trabajo, mamá… si lo dijo' }, con_cambio: { type: 'boolean', description: 'Cadetería: true si el cadete además lleva o retira un cambio' },
+    nota_cadete: { type: 'string', description: 'Cadetería: solo datos fijos para llegar (timbre, portón, apto) que dijo en esta charla. Nunca el horario ni lo que ya figura en datos_guardados' }, horario_envio: { type: 'string', description: 'Cadetería: horario para ESTE envío, solo si lo dijo o confirmó en esta charla (ej. "No hay quien reciba de 17 a 20"). Queda guardado como horario de preferencia' }, sin_horario: { type: 'boolean', description: 'Cadetería: true si dijo que ya no tiene restricción de horario (se borra el guardado)' }, sin_numero_de_puerta: { type: 'boolean', description: 'Cadetería: true solo si la casa no tiene número de puerta; entonces nota_cadete lleva cómo llegar (frente a qué, color de la casa…)' }, confirma_fuera_de_franja: { type: 'boolean', description: 'Cadetería: true solo si guardar_entrega devolvió horario_fuera_de_franja y la clienta insiste en esa dirección con ese horario igual' }, nota_interna: { type: 'string', description: 'Nota para el equipo sobre este pedido (no la ve el cadete)' }, etiqueta: { type: 'string', description: 'Cadetería: casa, trabajo, mamá… si lo dijo' }, con_cambio: { type: 'boolean', description: 'Cadetería: true si el cadete además lleva o retira un cambio' },
     envio_transferido: { type: 'number', description: 'Cadetería: el envío que transfirió o dice que va a transferir (la tarifa); 0 si elige pagárselo al cadete. Cuenta como pago si sobra en un pago registrado o si ya pagó el envío aparte; si no, queda pendiente de transferencia' },
     agencia: { type: 'string' }, ciudad: { type: 'string', description: 'Agencia: ciudad o localidad tal como la dijo' }, departamento: { type: 'string', description: 'Agencia: obligatorio. El que dijo la clienta; nunca deducido del nombre de la ciudad (Villa San José es de Canelones, no de San José). Si la cambia, se reemplaza toda la dirección anterior' }, ci: { type: 'string', description: 'C.I. de quien retira en la agencia' },
     confirma_agencia: { type: 'boolean', description: 'Solo true si guardar_entrega devolvió no_cierra y la clienta confirmó que lo quiere por agencia' },

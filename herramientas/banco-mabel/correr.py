@@ -140,6 +140,10 @@ def revisar(c, r, pasos):
         if (peds.get(n) or {}).get('estado') != est: fallas.append(f'#{n} quedó {(peds.get(n) or {}).get("estado")} y tenía que quedar {est}')
     for n, v in (e.get('pregunta') or {}).items():
         if bool((peds.get(n) or {}).get('preguntaEnvio')) != v: fallas.append(f'#{n}: pregunta sin contestar {"falta" if v else "sigue"}')
+    for n, cs in (e.get('campos') or {}).items():  # 9/12: campos del pedido (regex sobre el valor; '' = vacío)
+        for k, pat in cs.items():
+            v = str((peds.get(n) or {}).get(k) or '')
+            if (pat == '' and v) or (pat and not re.search(pat, v, re.I)): fallas.append(f'#{n}.{k} = {v!r} (esperaba /{pat}/)')
     if 'cerrado_solo' in e:
         hay = any(d.get('cerradoSolo') for d in (r.get('derivados_todos') or []))
         if hay != e['cerrado_solo']: fallas.append('se cerró solo y no tenía' if hay else 'no se cerró solo')

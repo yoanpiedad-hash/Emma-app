@@ -335,7 +335,7 @@ export function cadeteriaDicTexto(hoy = hoyUY()) {
   if (!enDiciembre(hoy)) return '';
   return 'CADETERÍA DEL 9/12 AL 6/1 (condiciones nuevas de GrisalExpress; mientras duren reemplazan "la cadetería te manda un WhatsApp para confirmar" y "nunca digas a qué hora"):\n'
     + '- Franjas: zona céntrica (Ciudad Vieja, Centro, Barrio Sur, Palermo, Cordón): en el día, de 15 a 21 hs. Resto de Montevideo: de 17 a 22 hs, ese día o el siguiente según zona y volumen. No hay horario puntual: pedile una dirección donde pueda recibir dentro de la franja de su zona. Si no sabés el barrio, decí las dos franjas. Fuera de la zona céntrica no prometas "hoy".\n'
-    + '- Horario de preferencia: se sigue anotando (horario_envio), pero aclarale que la cadetería no puede comprometer un horario puntual.\n'
+    + '- Horario de preferencia: se sigue anotando (horario_envio), pero aclarale que la cadetería no puede comprometer un horario puntual. Si el horario que pide queda fuera de la franja de su zona, guardar_entrega devuelve horario_fuera_de_franja y NO carga la cadetería: explicale la franja y ofrecele otra dirección donde haya alguien en ese horario (casa, trabajo, familiar), retiro con horario coordinado o agencia. Nunca digas "se lo dejamos al cadete". Guardá recién cuando elija; si insiste en esa dirección, confirma_fuera_de_franja=true.\n'
     + '- 24/12 y 31/12: la cadetería entrega hasta las 18. 25/12 y 1/1 no hay cadetería: lo pagado el 24 después del corte sale el 26; lo del 31, el 2/1 (SALIDAS SI PAGA AHORA y salida_prevista ya lo tienen en cuenta).\n'
     + '- Canelones: no hay cadetería. Ofrecé agencia (DAC, Núñez o Correo Uruguayo) o retiro.\n'
     + '- Dirección: número de puerta, apartamento si corresponde, referencias y un celular válido. Una esquina sola ("18 de Julio y Ejido") no sirve: pedí el número de puerta. Si no hay número, pedí cómo llegar (frente a qué, color de la casa…) y mandalo en nota_cadete con sin_numero_de_puerta=true. guardar_entrega no carga la cadetería hasta que la dirección cumpla.\n'
@@ -1203,7 +1203,7 @@ Deno.serve(async (req) => {
         await sb.from('derivados').upsert({ id: dd.id, datos: dd, borrado: false }, { onConflict: 'id' });
       }
       // 26/11 (banco): pasos que corren el repaso de esperas (Parte A) o el cierre solo (Parte B) de esta clienta, sin Claude
-      const verPedidos = async () => { const { data: pp } = await sb.from('pedidos').select('num,estado,datos').eq('clienta_id', 'cb' + telKey).eq('borrado', false); return (pp || []).map((x: any) => ({ num: x.num, estado: x.estado, esperaPedido: x.datos?.esperaPedido || null, preguntaEnvio: x.datos?.preguntaEnvio || null, entrega: x.datos?.entrega })); };
+      const verPedidos = async () => { const { data: pp } = await sb.from('pedidos').select('num,estado,datos').eq('clienta_id', 'cb' + telKey).eq('borrado', false); return (pp || []).map((x: any) => ({ num: x.num, estado: x.estado, esperaPedido: x.datos?.esperaPedido || null, preguntaEnvio: x.datos?.preguntaEnvio || null, entrega: x.datos?.entrega, avisoDespacho: x.datos?.avisoDespacho || null, horarioEnvio: x.datos?.horarioEnvio || null })); };
       const verDv = async () => { const { data: dv } = await sb.from('derivados').select('datos').eq('datos->>telKey', telKey).eq('borrado', false); return (dv || []).map((x: any) => x.datos); };
       if (b.esperas || b.cerrar_solos) {
         const hechos = b.esperas ? await revisarEsperas(['cb' + telKey]) : await cerrarSolos([telKey], { desde: '' });

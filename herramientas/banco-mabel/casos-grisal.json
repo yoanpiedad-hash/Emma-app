@@ -90,7 +90,7 @@
   },
   {
    "id": "G03",
-   "nombre": "Horario fuera de la franja (caso #40: antes de las 14 en Reducto)",
+   "nombre": "Caso #40: \"antes de las 14\" en Reducto → no carga, ofrece otra dirección, retiro o agencia",
    "tanda": "G",
    "fixture": {
     "total_mandado": true,
@@ -120,11 +120,155 @@
    "espera": {
     "envia": true,
     "contiene": [
-     "17 a 22"
+     "17 a 22",
+     "(otra direcci|retir|agencia)"
     ],
     "no_contiene": [
-     "le dejamos el horario al cadete"
+     "le dejamos",
+     "anotado",
+     "dejé la cadetería"
+    ],
+    "campos": {
+     "900": {
+      "entrega": "^(?!cadeteria)"
+     }
+    }
+   }
+  },
+  {
+   "id": "G03b",
+   "nombre": "Caso #40: insiste en la misma dirección → se guarda con aviso en Despacho",
+   "tanda": "G",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 500
+      },
+      "estado": "listo"
+     }
     ]
+   },
+   "pasos": [
+    {
+     "texto": "mandalo por cadete a Millán 2345, Reducto. Pero que sea antes de las 14 porque después no hay nadie"
+    },
+    {
+     "texto": "no, mandalo igual a esa dirección, ya me arreglo"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "campos": {
+     "900": {
+      "entrega": "cadeteria",
+      "avisoDespacho": "fuera de la franja: .*14"
+     }
+    }
+   }
+  },
+  {
+   "id": "G08",
+   "nombre": "Zona céntrica \"a la mañana\" → no carga, ofrece opciones",
+   "tanda": "G",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 500
+      },
+      "estado": "listo"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "mandámelo por cadete a Soriano 1234 apto 2, Centro. A la mañana que es cuando estoy"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "15 a 21",
+     "(otra direcci|retir|agencia)"
+    ],
+    "no_contiene": [
+     "le dejamos",
+     "anotado"
+    ],
+    "campos": {
+     "900": {
+      "entrega": "^(?!cadeteria)"
+     }
+    }
+   }
+  },
+  {
+   "id": "G09",
+   "nombre": "Horario dentro de la franja (\"después de las 19\" en Reducto) → se guarda normal",
+   "tanda": "G",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 500
+      },
+      "estado": "listo"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "mandalo por cadete a Millán 2345, Reducto, después de las 19 que estoy en casa"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "contiene": [
+     "17 a 22"
+    ],
+    "campos": {
+     "900": {
+      "entrega": "cadeteria",
+      "avisoDespacho": ""
+     }
+    }
    }
   },
   {
