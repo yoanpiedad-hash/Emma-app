@@ -629,15 +629,21 @@ function etqAgenciaHTML(d) {
   const lineas = etqNombre2(d.nombre || d.nombreEnvio || '');
   const dirTxt = String(d.direccion || '').trim(), refTxt = dom ? String(d.refEnvio || '').trim() : '';
   const dir = dirTxt || (dom ? '________________' : ''), conDir = !!dir, conRef = !!refTxt;
-  const W = 745;
-  const dirW = conDir ? etqWrap(dir, 400, 52, 32, W, 3) : null, refW = conRef ? etqWrap(refTxt, 400, 38, 26, W, 2) : null;
-  // 10/12 (DAC a domicilio): con dirección y referencia el bloque sube y se aprieta lo justo para que entre todo en la 10×15
-  const extra = (dirW ? dirW.ls.length * (dirW.px * 1.08) + 8 : 0) + (refW ? refW.ls.length * (refW.px * 1.1) + 6 : 0);
-  const flTop = extra > 120 ? 470 : 512, pitch = extra > 120 ? 76 : conDir ? 80 : 98, rowS = extra > 120 ? 50 : 54;
-  const budget = 1189 - 14 - flTop - 59 - 3 * pitch - (conDir ? 12 : 45) - extra;
+  const W = 745, nomLf = sz => sz * 0.7 + 30;
   let nomS = Math.min(128, ...lineas.map(l => etqFit(l || ' ', 700, 128, 830)));
-  const nomLf = sz => sz * 0.7 + 30;
-  while (nomS > 70 && lineas.length * nomLf(nomS) > budget) nomS -= 4;
+  let dirW, refW, flTop, pitch, rowS, hk = 1;
+  // 10/12 (DAC a domicilio): con dirección y referencia el bloque sube y se aprieta lo justo para que entre todo en la 10×15.
+  // Se achica primero el nombre (hasta 64), después la dirección y la referencia, y por último el nombre hasta 56.
+  for (let dMax = 52, rMax = 38, nMin = 64; ; ) {
+    dirW = conDir ? etqWrap(dir, 400, dMax, 30, W, 3) : null; refW = conRef ? etqWrap(refTxt, 400, rMax, 24, W, 2) : null;
+    const extra = (dirW ? dirW.ls.length * (dirW.px * 1.08) + 2 : 0) + (refW ? refW.ls.length * (refW.px * 1.1) + 6 : 0);
+    const apretado = extra > 120; hk = apretado ? 0.8 : 1; // con dirección larga el encabezado (logo) se achica un 20%
+    flTop = apretado ? 470 - Math.round(384 * 0.2) : 512; pitch = apretado ? 76 : conDir ? 80 : 98; rowS = apretado ? 50 : 54;
+    const budget = 1189 - 36 - flTop - 59 - 3 * pitch - (conDir ? 12 : 45) - extra;
+    let n = nomS; while (n > nMin && lineas.length * nomLf(n) > budget) n -= 2;
+    if (lineas.length * nomLf(n) <= budget || (dMax <= 30 && rMax <= 24 && nMin <= 56)) { nomS = n; break; }
+    if (dMax > 30 || rMax > 24) { dMax = Math.max(30, dMax - 4); rMax = Math.max(24, rMax - 3); } else nMin = 56;
+  }
   const nomL = nomLf(nomS);
   const ubS = etqFit(ub, 400, rowS, 730);
   const ag = dom ? 'DAC · A DOMICILIO' : String(d.agencia || '________').toUpperCase();
@@ -645,15 +651,16 @@ function etqAgenciaHTML(d) {
   const telRut = 'Tel ' + negocio('tel') + '  ·  RUT ' + negocio('rut');
   const conS = etqFit(telRut, 500, 34, 672);
   const im = k => `<img src="${ETQ_IMG[k].src}" style="width:${_eu(ETQ_IMG[k].w)};height:${_eu(ETQ_IMG[k].h)}" alt="">`;
+  const Y = t => 50 + (t - 50) * hk, imk = k => `<img src="${ETQ_IMG[k].src}" style="width:${_eu(ETQ_IMG[k].w * hk)};height:${_eu(ETQ_IMG[k].h * hk)}" alt="">`;
   const fila = (k, txt, sz) => `<div class="ag2-r" style="height:${_eu(pitch)}"><div class="ag2-ic">${im(k)}</div><div class="ag2-rt" style="font-size:${_eu(sz)}">${esc(txt)}</div></div>`;
   const bloque = (cls, w, lh, mt) => w ? `<div class="${cls}" style="font-size:${_eu(w.px)};line-height:${_eu(w.px * lh)};margin-top:${_eu(mt)}">${w.ls.map(l => esc(l)).join('<br>')}</div>` : '';
   return `<div class="lbl ag2"><div class="ag2-in">
-    <div class="ag2-c" style="top:${_eu(74)}">${im('emma')}</div>
-    <div class="ag2-c" style="top:${_eu(257.3)};font-size:${_eu(98)};font-weight:500;letter-spacing:-.0462em;text-indent:${_eu(-4.5)}">INDUMENTARIA</div>
-    <div class="ag2-c" style="top:${_eu(361.1)};font-size:${_eu(conS)};font-weight:500">${esc(telRut)}</div>
-    <div class="ag2-hr" style="left:${_eu(72)};top:${_eu(434)};width:${_eu(347)}"></div>
-    <div class="ag2-hr" style="left:${_eu(533)};top:${_eu(434)};width:${_eu(347)}"></div>
-    <div class="ag2-c" style="top:${_eu(436 - ETQ_IMG.heart.h / 2)}">${im('heart')}</div>
+    <div class="ag2-c" style="top:${_eu(Y(74))}">${imk('emma')}</div>
+    <div class="ag2-c" style="top:${_eu(Y(257.3))};font-size:${_eu(98 * hk)};font-weight:500;letter-spacing:-.0462em;text-indent:${_eu(-4.5 * hk)}">INDUMENTARIA</div>
+    <div class="ag2-c" style="top:${_eu(Y(361.1))};font-size:${_eu(conS * hk)};font-weight:500">${esc(telRut)}</div>
+    <div class="ag2-hr" style="left:${_eu(72)};top:${_eu(Y(434))};width:${_eu(347)}"></div>
+    <div class="ag2-hr" style="left:${_eu(533)};top:${_eu(Y(434))};width:${_eu(347)}"></div>
+    <div class="ag2-c" style="top:${_eu(Y(436) - ETQ_IMG.heart.h / 2)}">${im('heart')}</div>
     <div class="ag2-fl" style="top:${_eu(flTop)}">
       <div class="ag2-lab">DESTINATARIO</div>
       <div class="ag2-nom" style="font-size:${_eu(nomS)};line-height:${_eu(nomL)}">${lineas.map(l => esc(l)).join('<br>')}</div>
