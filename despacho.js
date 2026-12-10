@@ -52,7 +52,8 @@
 .ag2-r{display:flex;align-items:center}
 .ag2-ic{flex:none;width:calc(var(--u)*58);display:flex;justify-content:center}
 .ag2-rt{margin-left:calc(var(--u)*37);font-weight:400;white-space:pre;line-height:1}
-.ag2-dir{margin-left:calc(var(--u)*95);width:calc(var(--u)*735);font-weight:400;font-size:calc(var(--u)*44);line-height:calc(var(--u)*46);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ag2-dir,.ag2-ref{margin-left:calc(var(--u)*95);width:calc(var(--u)*745);font-weight:400;text-align:left;white-space:nowrap;overflow:hidden}
+.ag2-ref{font-weight:400;font-style:italic}
 .ag2-box{position:absolute;left:calc(var(--u)*59);top:calc(var(--u)*1189);width:calc(var(--u)*835);height:calc(var(--u)*200);border:calc(var(--u)*6) solid #000;border-radius:calc(var(--u)*22);display:flex;align-items:center;justify-content:center;font-weight:700;white-space:nowrap}
 @media (max-width:520px){.dsp-segs{grid-template-columns:repeat(3,1fr)}.dsp-p{gap:8px;padding:10px}}
 `;
@@ -363,7 +364,10 @@ function salidaHTML(c, ps) {
   const segs = SALIDAS.map(([k, txt]) => `<button class="b seg${t === k ? ' on' : ''}" data-act="despSal" data-k="${k}">${txt}</button>`).join('');
   let form = '';
   if (t === 'retiro') form = '<div class="small muted mt">Se entrega en mano: los pedidos quedan como entregados.</div>';
-  if (t === 'agencia') form = `<div class="grid2 mt">${campoD('agencia', 'Agencia *', 'DAC, Mirtrans…')}${campoD('nombreEnvio', 'Nombre real', c.nombre)}${campoD('ci', 'C.I.', '', 'inputmode="numeric"')}${campoD('ciudad', 'Ciudad *')}${campoD('depto', 'Departamento')}${campoD('direccion', 'Dirección (opcional)')}</div>`;
+  if (t === 'agencia') {
+    const dom = f.agenciaModo === 'domicilio', bm = (v, txt) => `<button class="b sm seg${(f.agenciaModo || '') === v ? ' on' : ''}" data-act="despFv" data-f="agenciaModo" data-v="${v}">${txt}</button>`;
+    form = `<div class="row mt">${bm('', 'Agencia')}${bm('domicilio', 'A domicilio (DAC)')}</div><div class="grid2 mt">${campoD('agencia', 'Agencia *', dom ? 'DAC' : 'DAC, Mirtrans…')}${campoD('nombreEnvio', dom ? 'Quién recibe *' : 'Nombre real', c.nombre)}${campoD('ci', 'C.I.', '', 'inputmode="numeric"')}${campoD('ciudad', 'Ciudad *')}${campoD('depto', 'Departamento' + (dom ? ' *' : ''))}${campoD('direccion', dom ? 'Dirección * (calle y número, o manzana y solar)' : 'Dirección (opcional)')}</div>${dom ? `<div class="mt">${campoD('refEnvio', 'Referencia (opcional)', 'Cómo llegar: frente a…, color de la casa')}</div>` : ''}`;
+  }
   if (t === 'cadeteria') {
     const b = (fk, v, txt) => `<button class="b sm seg${f[fk] === v ? ' on' : ''}" data-act="despFv" data-f="${fk}" data-v="${v}">${txt}</button>`;
     form = `<div class="mt">${campoD('nombreEnvio', 'Nombre para la etiqueta (opcional)', 'Si queda vacío va ' + c.nombre)}</div>
@@ -422,7 +426,7 @@ function elegirSalida(t) {
   const D = UI.desp, c = cliById(D.cid) || {}, ps = [...D.sel].map(pedById).filter(Boolean);
   D.salida = t;
   const m = ps.length ? principal(ps) : null;
-  D.f = { agencia: c.agencia || '', nombreEnvio: c.nombreEnvio || '', ci: c.ci || '', ciudad: c.ciudad || '', depto: c.depto || '', direccion: c.direccion || '', barrio: c.barrio || '', notaCadete: c.notaCadete || '', notaGrisal: notaCadeteEnvio(c, ps), notaGrisalEdit: false,
+  D.f = { agenciaModo: c.agenciaModo === 'domicilio' ? 'domicilio' : '', refEnvio: c.refEnvio || '', agencia: c.agencia || '', nombreEnvio: c.nombreEnvio || '', ci: c.ci || '', ciudad: c.ciudad || '', depto: c.depto || '', direccion: c.direccion || '', barrio: c.barrio || '', notaCadete: c.notaCadete || '', notaGrisal: notaCadeteEnvio(c, ps), notaGrisalEdit: false,
     tipo: ps.some(p => tipoEnvioDe(p) === 'cambio') ? 'cambio' : 'comun',
     cobro: m && m.cobroEnvio && m.entrega === 'cadeteria' ? m.cobroEnvio : null, monto: m && m.cobroMonto ? String(m.cobroMonto) : '',
     cuenta: (D.f && D.f.cuenta) || null, plazo: '', dos: !!(D.f && D.f.dos), cuenta2: (D.f && D.f.cuenta2) || null, monto2: (D.f && D.f.monto2) || '', conEnvio: false, transf: '', transfEdit: false };
@@ -434,7 +438,7 @@ function focoBuscar() { setTimeout(() => { const q = $('#dsp-q'); if (q && UI.ta
 function crearPaquete(c, ps, tipo, f, sinPago) {
   const m = principal(ps);
   const cobro = tipo === 'cadeteria' ? (f.cobro === 'pago' ? 0 : f.cobro === 'monto' ? num(f.monto) : +cfg('tarifaEnvio') || 0) : null;
-  const envio = tipo === 'agencia' ? { nombre: c.nombreEnvio || c.nombre, tel: c.tel || '', agencia: c.agencia, ci: c.ci || '', ciudad: c.ciudad || '', depto: c.depto || '', direccion: c.direccion || '' }
+  const envio = tipo === 'agencia' ? { nombre: c.nombreEnvio || c.nombre, tel: c.tel || '', agencia: c.agencia, ci: c.ci || '', ciudad: c.ciudad || '', depto: c.depto || '', direccion: c.direccion || '', agenciaModo: c.agenciaModo === 'domicilio' ? 'domicilio' : '', refEnvio: c.agenciaModo === 'domicilio' ? (c.refEnvio || '') : '' }
     : tipo === 'cadeteria' ? { nombre: c.nombreEnvio || c.nombre, tel: c.tel || '', direccion: c.direccion || '', barrio: c.barrio || '', nota: String(f.notaGrisal ?? notaCadeteEnvio(c, ps)).trim() }
     : { nombre: c.nombre, tel: c.tel || '' };
   const k = { id: uid('k'), tipo, fecha: ahoraISO(), pedidos: ps.map(p => p.id), nums: ps.map(p => p.num), clienteId: c.id, principal: m.id, codigo: m.codigo,
@@ -531,8 +535,9 @@ function despGo() {
   if (porCob.length && !f.cuenta) return toast('Elegí cómo pagó (o "Sin confirmar") antes de despachar');
   if (t === 'agencia') {
     const falta = []; if (!String(f.agencia || '').trim()) falta.push('la agencia'); if (!String(f.ciudad || '').trim()) falta.push('la ciudad');
+    if (f.agenciaModo === 'domicilio') { if (!String(f.direccion || '').trim()) falta.push('la dirección'); if (!String(f.depto || '').trim()) falta.push('el departamento'); }
     if (falta.length) return alert('⚠️ No salió.\n\nFalta cargar ' + falta.join(' y ') + '.');
-    editarClienta(c, { agencia: f.agencia, nombreEnvio: f.nombreEnvio, ci: f.ci, ciudad: f.ciudad, depto: f.depto, direccion: f.direccion });
+    editarClienta(c, { agencia: f.agencia, nombreEnvio: f.nombreEnvio, ci: f.ci, ciudad: f.ciudad, depto: f.depto, direccion: f.direccion, agenciaModo: f.agenciaModo === 'domicilio' ? 'domicilio' : '', refEnvio: f.agenciaModo === 'domicilio' ? (f.refEnvio || '') : '' });
   }
   if (t === 'cadeteria') {
     const falta = faltaCadeteria(f.direccion, f.cobro, f.monto);
@@ -576,7 +581,7 @@ function etqPaqueteHTML(k) {
   const v = Object.assign({}, m, { num: ps.length > 1 ? ps.map(p => p.num).join('+') : m.num, prendas: ps.flatMap(p => p.prendas || []) });
   if (!ps.every(p => p.cambio)) v.cambio = null;
   if (k.tipo === 'cadeteria') { v.cobroEnvio = k.cobro ? 'monto' : 'pago'; v.cobroMonto = k.cobro || 0; v.tipoEnvio = k.tipoEnvio || 'comun'; return etqCadeteHTML(v); }
-  if (k.tipo === 'agencia') return etqAgenciaHTML(Object.assign({}, cliById(k.clienteId) || {}, k.envio || {}));
+  if (k.tipo === 'agencia') return etqAgenciaHTML(Object.assign({}, cliById(k.clienteId) || {}, Object.assign({ agenciaModo: '', refEnvio: '' }, k.envio || {})));
   return etqHTML(v);
 }
 /** Etiqueta 10×15 de agencia (diseño aprobado el 29/10): logo EMMA, INDUMENTARIA grande, Tel y RUT de Emma, destinatario, datos con
@@ -605,22 +610,42 @@ function etqNombre2(nombre) {
   }
   return best;
 }
+/** Parte un texto en hasta maxL renglones de ancho w, con la letra más grande posible entre max y min. "…" solo si a la mínima no entra. */
+function etqWrap(txt, peso, max, min, w, maxL) {
+  const ws = String(txt || '').trim().split(/\s+/).filter(Boolean);
+  const partir = px => { const ls = []; let cur = ''; for (const x of ws) { const t = cur ? cur + ' ' + x : x; if (!cur || etqAncho(t, peso, px) <= w) cur = t; else { ls.push(cur); cur = x; } } if (cur) ls.push(cur); return ls; };
+  for (let px = max; px >= min; px -= 2) { const ls = partir(px); if (ls.length <= maxL && ls.every(l => etqAncho(l, peso, px) <= w)) return { px, ls }; }
+  let ls = partir(min);
+  if (ls.length > maxL) { ls = ls.slice(0, maxL); let u = ls[maxL - 1]; while (u && etqAncho(u + '…', peso, min) > w) u = u.replace(/\s*\S+$/, ''); ls[maxL - 1] = (u || ls[maxL - 1].slice(0, 20)) + '…'; }
+  return { px: min, ls: ls.map(l => { let x = l; while (x.length > 4 && etqAncho(x, peso, min) > w) x = x.slice(0, -2) + '…'; return x; }) };
+}
 function etqAgenciaHTML(d) {
   const ciudad = String(d.ciudad || '').trim(), depto = String(d.depto || '').trim();
   let ub = ciudad;
   if (depto && depto.toLowerCase() !== ciudad.toLowerCase()) ub = ciudad ? ciudad + ', ' + depto : depto;
   ub = (ub || '________').toUpperCase();
+  const dom = d.agenciaModo === 'domicilio';
   const lineas = etqNombre2(d.nombre || d.nombreEnvio || '');
-  const nomS = Math.min(128, ...lineas.map(l => etqFit(l || ' ', 700, 128, 830)));
-  const nomL = nomS * 0.7 + 30;
-  const dir = String(d.direccion || '').trim(), conDir = !!dir, pitch = conDir ? 80 : 98;
-  const ubS = etqFit(ub, 400, 54, 730);
-  const ag = String(d.agencia || '________').toUpperCase();
+  const dirTxt = String(d.direccion || '').trim(), refTxt = String(d.refEnvio || '').trim();
+  const dir = dirTxt || (dom ? '________________' : ''), conDir = !!dir, conRef = !!refTxt;
+  const W = 745;
+  const dirW = conDir ? etqWrap(dir, 400, 52, 32, W, 3) : null, refW = conRef ? etqWrap(refTxt, 400, 38, 26, W, 2) : null;
+  // 10/12 (DAC a domicilio): con dirección y referencia el bloque sube y se aprieta lo justo para que entre todo en la 10×15
+  const extra = (dirW ? dirW.ls.length * (dirW.px * 1.08) + 8 : 0) + (refW ? refW.ls.length * (refW.px * 1.1) + 6 : 0);
+  const flTop = extra > 120 ? 470 : 512, pitch = extra > 120 ? 70 : conDir ? 80 : 98, rowS = extra > 120 ? 50 : 54;
+  const budget = 1189 - 14 - flTop - 59 - 3 * pitch - (conDir ? 12 : 45) - extra;
+  let nomS = Math.min(128, ...lineas.map(l => etqFit(l || ' ', 700, 128, 830)));
+  const nomLf = sz => sz * 0.7 + 30;
+  while (nomS > 70 && lineas.length * nomLf(nomS) > budget) nomS -= 4;
+  const nomL = nomLf(nomS);
+  const ubS = etqFit(ub, 400, rowS, 730);
+  const ag = dom ? 'DAC · A DOMICILIO' : String(d.agencia || '________').toUpperCase();
   const agS = etqFit(ag, 700, 128, 740);
   const telRut = 'Tel ' + negocio('tel') + '  ·  RUT ' + negocio('rut');
   const conS = etqFit(telRut, 500, 34, 672);
   const im = k => `<img src="${ETQ_IMG[k].src}" style="width:${_eu(ETQ_IMG[k].w)};height:${_eu(ETQ_IMG[k].h)}" alt="">`;
   const fila = (k, txt, sz) => `<div class="ag2-r" style="height:${_eu(pitch)}"><div class="ag2-ic">${im(k)}</div><div class="ag2-rt" style="font-size:${_eu(sz)}">${esc(txt)}</div></div>`;
+  const bloque = (cls, w, lh, mt) => w ? `<div class="${cls}" style="font-size:${_eu(w.px)};line-height:${_eu(w.px * lh)};margin-top:${_eu(mt)}">${w.ls.map(l => esc(l)).join('<br>')}</div>` : '';
   return `<div class="lbl ag2"><div class="ag2-in">
     <div class="ag2-c" style="top:${_eu(74)}">${im('emma')}</div>
     <div class="ag2-c" style="top:${_eu(257.3)};font-size:${_eu(98)};font-weight:500;letter-spacing:-.0462em;text-indent:${_eu(-4.5)}">INDUMENTARIA</div>
@@ -628,14 +653,14 @@ function etqAgenciaHTML(d) {
     <div class="ag2-hr" style="left:${_eu(72)};top:${_eu(434)};width:${_eu(347)}"></div>
     <div class="ag2-hr" style="left:${_eu(533)};top:${_eu(434)};width:${_eu(347)}"></div>
     <div class="ag2-c" style="top:${_eu(436 - ETQ_IMG.heart.h / 2)}">${im('heart')}</div>
-    <div class="ag2-fl">
+    <div class="ag2-fl" style="top:${_eu(flTop)}">
       <div class="ag2-lab">DESTINATARIO</div>
       <div class="ag2-nom" style="font-size:${_eu(nomS)};line-height:${_eu(nomL)}">${lineas.map(l => esc(l)).join('<br>')}</div>
-      <div style="margin-top:${_eu(conDir ? 19 : 45)}">
-        ${fila('person', 'C.I. ' + (d.ci || '________'), 54)}
-        ${fila('phone', 'Tel  ' + (d.tel || '________'), 54)}
+      <div style="margin-top:${_eu(conDir ? 12 : 45)}">
+        ${fila('person', 'C.I. ' + (d.ci || '________'), rowS)}
+        ${fila('phone', 'Tel  ' + (d.tel || '________'), rowS)}
         ${fila('pin', ub, ubS)}
-        ${conDir ? `<div class="ag2-dir">${esc(dir)}</div>` : ''}
+        ${bloque('ag2-dir', dirW, 1.08, 2)}${bloque('ag2-ref', refW, 1.1, 6)}
       </div>
     </div>
     <div class="ag2-box" style="font-size:${_eu(agS)}">${esc(ag)}</div>

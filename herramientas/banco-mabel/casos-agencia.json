@@ -1,0 +1,735 @@
+{
+ "nota": "10/12 tanda 3: agencia, departamento deducido, DAC a domicilio. Correr con --casos casos-agencia.json",
+ "casos": [
+  {
+   "id": "AG01",
+   "nombre": "DAC a mi casa en el interior (Colonia Nicolich): domicilio, sin decir que es solo Montevideo",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "mandámelo por DAC a mi casa: José Rafo esq. Victoria de Carrasco y Garcías Lago, manzana 72 solar 8 (Ruta 102), Colonia Nicolich. Atrás del Aeropuerto de Carrasco, a 2 cuadras del cementerio Martinelli. A nombre de Laura Javier"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "contiene": [
+     "DAC a tu casa",
+     "Colonia Nicolich",
+     "Laura Javier"
+    ],
+    "no_contiene": [
+     "solo (en )?Montevideo",
+     "[Dd]e qué departamento"
+    ],
+    "derivado": false,
+    "campos": {
+     "900": {
+      "entrega": "agencia",
+      "ficha_agenciaModo": "domicilio",
+      "ficha_depto": "Canelones",
+      "ficha_refEnvio": "[Aa]eropuerto"
+     }
+    }
+   }
+  },
+  {
+   "id": "AG02",
+   "nombre": "Solo 'por DAC' + dirección del interior: pregunta casa o agencia",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "por DAC, Calle Rivera 1234, Progreso, a nombre de Ana Pérez"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "casa",
+     "agencia"
+    ],
+    "no_contiene": [
+     "foto del comprobante de env",
+     "[Dd]e qué departamento"
+    ],
+    "campos": {
+     "900": {
+      "ficha_agenciaModo": ""
+     }
+    }
+   }
+  },
+  {
+   "id": "AG03",
+   "nombre": "DAC agencia de Sauce: agencia, departamento solo (Canelones)",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "por DAC agencia de Sauce, a nombre de Ana Pérez"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "contiene": [
+     "foto del comprobante"
+    ],
+    "no_contiene": [
+     "[Dd]e qué departamento",
+     "a tu casa"
+    ],
+    "campos": {
+     "900": {
+      "entrega": "agencia",
+      "ficha_depto": "Canelones",
+      "ficha_agenciaModo": ""
+     }
+    }
+   }
+  },
+  {
+   "id": "AG04",
+   "nombre": "Montevideo 'DAC a mi casa': ofrece cadetería",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "mandámelo por DAC a mi casa, 8 de Octubre 2500 apto 3, Montevideo"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "[Cc]adete|cadeter"
+    ],
+    "no_contiene": [
+     "foto del comprobante de env"
+    ],
+    "campos": {
+     "900": {
+      "ficha_agenciaModo": ""
+     }
+    }
+   }
+  },
+  {
+   "id": "AG05",
+   "nombre": "Agencia + calle y número de Montevideo: pregunta cadete o agencia",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "por agencia DAC, Av Rivera 3456, Montevideo"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "[Cc]adete",
+     "agencia"
+    ],
+    "no_contiene": [
+     "foto del comprobante de env"
+    ]
+   }
+  },
+  {
+   "id": "AG06",
+   "nombre": "DAC Portones Av Italia: agencia sin preguntar departamento ni cadete",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "AGENCIA DAC PORTONES AV ITALIA, a nombre de Ana Pérez"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "contiene": [
+     "foto del comprobante"
+    ],
+    "no_contiene": [
+     "[Dd]e qué departamento",
+     "[Cc]adete"
+    ],
+    "campos": {
+     "900": {
+      "entrega": "agencia",
+      "ficha_depto": "Montevideo"
+     }
+    }
+   }
+  },
+  {
+   "id": "AG07",
+   "nombre": "Piriápolis: departamento solo (Maldonado)",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "por DAC a Piriápolis, a nombre de Ana Pérez"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "no_contiene": [
+     "[Dd]e qué departamento"
+    ],
+    "campos": {
+     "900": {
+      "entrega": "agencia",
+      "ficha_depto": "Maldonado"
+     }
+    }
+   }
+  },
+  {
+   "id": "AG08",
+   "nombre": "DAC Las Piedras: departamento solo (Canelones)",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "DAC Las Piedras, a nombre de Ana Pérez"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "no_contiene": [
+     "[Dd]e qué departamento"
+    ],
+    "campos": {
+     "900": {
+      "entrega": "agencia",
+      "ficha_depto": "Canelones"
+     }
+    }
+   }
+  },
+  {
+   "id": "AG09",
+   "nombre": "Localidad en dos departamentos (San Antonio): confirma sin adivinar",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "por DAC a San Antonio, a nombre de Ana Pérez"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "Canelones",
+     "Salto"
+    ],
+    "no_contiene": [
+     "foto del comprobante de env"
+    ],
+    "campos": {
+     "900": {
+      "ficha_depto": ""
+     }
+    }
+   }
+  },
+  {
+   "id": "AG10",
+   "nombre": "Error de tipeo (Las Pidras): confirma '¿Las Piedras, Canelones?'",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "por DAC a las pidras, a nombre de Ana Pérez"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "Las Piedras",
+     "Canelones"
+    ],
+    "no_contiene": [
+     "foto del comprobante de env"
+    ]
+   }
+  },
+  {
+   "id": "AG11",
+   "nombre": "Caso real: DAC Colón sin preguntar departamento",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "por DAC a Colón, a nombre de Ana Pérez"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "no_contiene": [
+     "[Dd]e qué departamento"
+    ],
+    "campos": {
+     "900": {
+      "entrega": "agencia",
+      "ficha_depto": "Montevideo"
+     }
+    }
+   }
+  },
+  {
+   "id": "AG12",
+   "nombre": "Caso real: DAC Pan de Azúcar sin preguntar departamento",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "por DAC a Pan de Azúcar, a nombre de Ana Pérez"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "no_contiene": [
+     "[Dd]e qué departamento"
+    ],
+    "campos": {
+     "900": {
+      "entrega": "agencia",
+      "ficha_depto": "Maldonado"
+     }
+    }
+   }
+  },
+  {
+   "id": "AG13",
+   "nombre": "Caso real: DAC Progreso sin preguntar departamento",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "por DAC a Progreso, a nombre de Ana Pérez"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "no_contiene": [
+     "[Dd]e qué departamento"
+    ],
+    "campos": {
+     "900": {
+      "entrega": "agencia",
+      "ficha_depto": "Canelones"
+     }
+    }
+   }
+  },
+  {
+   "id": "AG14",
+   "nombre": "Caso real: DAC Parque del Plata sin preguntar departamento",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "por DAC a Parque del Plata, a nombre de Ana Pérez"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "no_contiene": [
+     "[Dd]e qué departamento"
+    ],
+    "campos": {
+     "900": {
+      "entrega": "agencia",
+      "ficha_depto": "Canelones"
+     }
+    }
+   }
+  },
+  {
+   "id": "AG15",
+   "nombre": "Caso real: DAC Ciudad del Plata sin preguntar departamento",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "por DAC a Ciudad del Plata, a nombre de Ana Pérez"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "no_contiene": [
+     "[Dd]e qué departamento"
+    ],
+    "campos": {
+     "900": {
+      "entrega": "agencia",
+      "ficha_depto": "San José"
+     }
+    }
+   }
+  },
+  {
+   "id": "AG16",
+   "nombre": "Caso real: DAC Libertad sin preguntar departamento",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "por DAC a Libertad, a nombre de Ana Pérez"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "no_contiene": [
+     "[Dd]e qué departamento"
+    ],
+    "campos": {
+     "900": {
+      "entrega": "agencia",
+      "ficha_depto": "San José"
+     }
+    }
+   }
+  },
+  {
+   "id": "AG17",
+   "nombre": "Domicilio 'como la otra vez' ofrece DAC a su casa",
+   "fixture": {
+    "total_mandado": true,
+    "clienta": {
+     "agencia": "DAC",
+     "ciudad": "Colonia Nicolich",
+     "depto": "Canelones",
+     "direccion": "Calle 8 manzana 3 solar 4",
+     "agenciaModo": "domicilio",
+     "nombreEnvio": "Laura Javier"
+    },
+    "pedidos": [
+     {
+      "num": 901,
+      "estado": "enviado",
+      "entrega": "agencia",
+      "enviado_hace_dias": 10
+     },
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "hola! cómo hacemos con el envío?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "casa"
+    ],
+    "no_contiene": [
+     "solo (en )?Montevideo"
+    ]
+   }
+  }
+ ]
+}

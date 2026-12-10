@@ -853,7 +853,7 @@ function fusionar(keep, otras) {
   for (const o of otras) {
     keep.saldoFavor = (+keep.saldoFavor || 0) + (+o.saldoFavor || 0);
     keep.historialViejo = (keep.historialViejo || []).concat(o.historialViejo || []);
-    for (const f of ['tel', 'nombreEnvio', 'ci', 'agencia', 'depto', 'ciudad', 'direccion', 'barrio', 'notaCadete', 'horarioPref']) if (!keep[f] && o[f]) keep[f] = o[f];
+    for (const f of ['tel', 'nombreEnvio', 'ci', 'agencia', 'agenciaModo', 'refEnvio', 'depto', 'ciudad', 'direccion', 'barrio', 'notaCadete', 'horarioPref']) if (!keep[f] && o[f]) keep[f] = o[f];
     agregarAlias(keep, o.nombre);
     (o.alias || []).forEach(a => agregarAlias(keep, a));
     if ((o.ultimoUso || '') > (keep.ultimoUso || '')) keep.ultimoUso = o.ultimoUso;
@@ -909,7 +909,7 @@ function editarClienta(c, cambios) {
       fusionada = otras.map(o => o.nombre);
     }
   }
-  for (const f of ['ref', 'nombreEnvio', 'ci', 'agencia', 'depto', 'ciudad', 'direccion', 'barrio', 'notaCadete', 'horarioPref']) if (cambios[f] !== undefined) c[f] = f === 'barrio' ? barrioCanon(cambios[f]) : String(cambios[f]).trim();
+  for (const f of ['ref', 'nombreEnvio', 'ci', 'agencia', 'agenciaModo', 'refEnvio', 'depto', 'ciudad', 'direccion', 'barrio', 'notaCadete', 'horarioPref']) if (cambios[f] !== undefined) c[f] = f === 'barrio' ? barrioCanon(cambios[f]) : String(cambios[f]).trim();
   guardar();
   if (fusionada) toast('🔗 Mismo teléfono: se fusionó con ' + fusionada.join(', '));
   return fusionada;
@@ -1215,7 +1215,7 @@ function cuerpoPedido(p, c, live, t, h) {
   if (ent === 'agencia') detEnt = `<div class="box mt"><div class="grid2">
       ${campoCli(c, 'agencia', 'Agencia (DAC, Mirtrans…)')}${campoCli(c, 'nombreEnvio', 'Nombre real')}
       ${campoCli(c, 'ci', 'C.I.')}${campoCli(c, 'ciudad', 'Ciudad')}
-      ${campoCli(c, 'depto', 'Departamento')}${campoCli(c, 'direccion', 'Dirección')}</div></div>`;
+      ${campoCli(c, 'depto', 'Departamento')}${campoCli(c, 'direccion', 'Dirección')}${campoModoAg(c)}${campoCli(c, 'refEnvio', 'Referencia para DAC a domicilio (opcional)')}</div></div>`;
   if (ent === 'cadeteria') detEnt = `<div class="box mt">
       ${campoCli(c, 'nombreEnvio', 'Nombre para la etiqueta (opcional, si no va el de TikTok)')}
       <div class="grid2 mt">${campoCli(c, 'direccion', 'Dirección (queda en la ficha)')}${campoCli(c, 'barrio', 'Barrio (opcional)')}</div>
@@ -1263,7 +1263,7 @@ function entregaDetHTML(p, c, ent, px) {
   if (ent === 'agencia') return `<div class="box mt"><div class="grid2">
       ${campoCli(c, 'agencia', 'Agencia (DAC, Mirtrans…)', px)}${campoCli(c, 'nombreEnvio', 'Nombre real', px)}
       ${campoCli(c, 'ci', 'C.I.', px)}${campoCli(c, 'ciudad', 'Ciudad', px)}
-      ${campoCli(c, 'depto', 'Departamento', px)}${campoCli(c, 'direccion', 'Dirección', px)}</div></div>`;
+      ${campoCli(c, 'depto', 'Departamento', px)}${campoCli(c, 'direccion', 'Dirección', px)}${campoModoAg(c, px)}${campoCli(c, 'refEnvio', 'Referencia para DAC a domicilio (opcional)', px)}</div></div>`;
   if (ent === 'cadeteria') return `<div class="box mt">
       ${campoCli(c, 'nombreEnvio', 'Nombre para la etiqueta (opcional, si no va el de TikTok)', px)}
       <div class="grid2 mt">${campoCli(c, 'direccion', 'Dirección (queda en la ficha)', px)}${campoCli(c, 'barrio', 'Barrio (opcional)', px)}</div>
@@ -1352,6 +1352,11 @@ function faltaCadeteria(dir, cobro, monto) {
 function horarioEnvioDe(ps) { return [...new Set((ps || []).map(p => String((p && p.horarioEnvio) || '').trim()).filter(Boolean))].join(' / '); }
 /** Lo que va a Grisal: nota fija de la ficha + horario de este envío ("Portón negro · No hay quien reciba de 17 a 20"). */
 function notaCadeteEnvio(c, ps) { return [String((c && c.notaCadete) || '').trim(), horarioEnvioDe(ps)].filter(Boolean).join(' · '); }
+/** 10/12: agencia o DAC a domicilio (queda en la ficha: agenciaModo). */
+function campoModoAg(c, px) {
+  const v = c.agenciaModo === 'domicilio' ? 'domicilio' : '';
+  return `<select data-chg="cliCampo" data-cid="${c.id}" data-f="agenciaModo" id="${px || 'cf'}-agenciaModo-${c.id}"><option value=""${v ? '' : ' selected'}>Retira en la agencia</option><option value="domicilio"${v ? ' selected' : ''}>DAC a domicilio</option></select>`;
+}
 function campoCli(c, f, ph, px) {
   const inp = `<input data-chg="cliCampo" data-cid="${c.id}" data-f="${f}" id="${px || 'cf'}-${f}-${c.id}" value="${esc(c[f])}" placeholder="${esc(ph)}"${f === 'barrio' ? ' data-barrio="1" autocomplete="off"' : ''}>`;
   return f === 'barrio' ? `<div class="sw">${inp}<div class="sug"></div></div>` : inp;

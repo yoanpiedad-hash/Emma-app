@@ -333,7 +333,7 @@ export async function novedadEnvio(telKey: string, clienta: any, a: any, ms = Da
   if (nov === 'nueva_direccion') {
     const dir = s(a.direccion), barrio = s(a.barrio), ref = s(a.referencias);
     if (!dir) return { error: 'Falta la dirección nueva.' };
-    if (zonaDe(barrio, dir) === 'canelones') return { error: 'Es en Canelones: la cadetería no llega. No se guardó nada.', que_decir: 'Bella, a Canelones no llegamos con la cadetería 😕 Te lo podemos mandar por agencia (DAC, Núñez o Correo Uruguayo) o lo podés retirar. ¿Qué preferís?', despues: 'Si elige agencia o retiro, pasá a Yanaina (entrega) con lo que eligió.' };
+    if (zonaDe(barrio, dir) === 'canelones') return { error: 'Es en Canelones: la cadetería no llega. No se guardó nada.', que_decir: 'Bella, a Canelones no llegamos con la cadetería 😕 Te lo podemos mandar por DAC a tu casa, por agencia (DAC, Núñez o Correo Uruguayo) o lo podés retirar. ¿Qué preferís?', despues: 'Si elige agencia o retiro, pasá a Yanaina (entrega) con lo que eligió.' };
     if (!barrio) return { error: 'Falta el barrio. Preguntáselo.' };
     const rv = revisarDireccion(dir);
     if (!rv.ok && !ref) return { error: rv.dosCalles ? 'Es una esquina (dos calles): la cadetería necesita el número de puerta.' : 'Falta el número de puerta.', que_decir: rv.dosCalles ? '¿Me pasás el número de puerta, bella? La cadetería no acepta solo la esquina.' : '¿Me pasás el número de puerta, bella? Si no tiene, contame cómo llegar (frente a qué, color de la casa…).' };
