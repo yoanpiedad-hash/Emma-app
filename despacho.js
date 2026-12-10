@@ -107,8 +107,8 @@ function retiroCuandoTxt(p) {
   const h = hoyISO(), d = r.fecha === h ? 'Hoy' : r.fecha === sumarDias(h, 1) ? 'Mañana' : DIA_CORTO[new Date(r.fecha + 'T12:00:00').getDay()] + ' ' + fechaUY(r.fecha, 1);
   return d + (r.hora ? ' ' + r.hora : '');
 }
-/** 10/12: día de retiro del pedido: el que dijo, o la fecha de pago del vivo. */
-const retiroDiaDe = p => (p.retiroCuando && p.retiroCuando.fecha) || ((liveById(p.liveId) || {}).fechaPagoISO) || '';
+/** 10/12: día de retiro para Despacho: el que dijo. Sin día dicho: hoy ('') mientras la fecha de pago del vivo no pasó; si ya pasó, esa fecha (va a «Otros días»). */
+const retiroDiaDe = p => { if (p.retiroCuando && p.retiroCuando.fecha) return p.retiroCuando.fecha; const fp = (liveById(p.liveId) || {}).fechaPagoISO || ''; return fp && fp < hoyISO() ? fp : ''; };
 const retiroClave = p => { const r = p.retiroCuando; return r && r.fecha ? r.fecha + ' ' + (r.hora || '99:99') : '9999-99-99 99:99'; };
 /** Retiros anotados (pagados o que pagan al llegar), por clienta, ordenados por cuándo dijeron que pasan; los sin horario, al final. */
 function retirosLista() {
