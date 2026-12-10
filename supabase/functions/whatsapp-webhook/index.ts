@@ -23,4 +23,5 @@
 // v130 (10/12): v129 + comprobantes (caso #15): lectura al llegar, pago en espera durante el vivo, pagos en partes, varias fotos seguidas, pago de más a saldo a favor. Volver atrás: fijar en 39c36a8ec1efbe9745b65ae662cfc310206fbf87 (v129).
 // v131 (10/12): v130 + chat madre v1 (equipo.ts): órdenes del equipo por WhatsApp desde config.equipoNumeros. Volver atrás: fijar en 470e07f61516cc3deeb763df1291fd67b6216da1 (v130).
 // v132 (10/12): v131 + MAI-05: pago antes del total queda a cuenta (no pago), el repaso lo deja pago cuando sale el total y lo cubre. Volver atrás: fijar en b3834ef59a2e1d073918e20a9604ca658b87fcaa (v131).
-import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/05e658d0c9bf143c4a0a6a366b175f582f9f8b99/supabase/functions/whatsapp-webhook/app.ts';
+// v133 (10/12): v132 + agencia: departamento automático (localidades.ts) y DAC a domicilio. Volver atrás: fijar en 05e658d0c9bf143c4a0a6a366b175f582f9f8b99 (v132).
+import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/0bd69af6158f93ec06053398e811383819d8d81d/supabase/functions/whatsapp-webhook/app.ts';
