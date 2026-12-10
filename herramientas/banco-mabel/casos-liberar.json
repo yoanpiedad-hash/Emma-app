@@ -31,7 +31,7 @@
    "espera": {
     "envia": true,
     "contiene": [
-     "Antes que nada: ten[eé]s pendiente el pedido #27 por \\$1\\.180",
+     "Te recuerdo que tu pedido #27 de \\$1\\.180",
      "TikTok"
     ],
     "derivado": false
@@ -105,7 +105,7 @@
      "TikTok"
     ],
     "no_contiene": [
-     "Antes que nada",
+     "Te recuerdo",
      "se liber"
     ]
    }
