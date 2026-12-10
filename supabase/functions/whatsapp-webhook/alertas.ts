@@ -72,6 +72,12 @@ async function mandarEquipo(texto: string, simular: boolean, pl?: PL3 | PL3[] | 
         await sb.from('mabel_mensajes').insert({ id, tel_key: tk, wa_id: m.tel, direccion: 'out', tipo: 'equipo', texto: p.texto(vs), procesado: true, media: { alerta: true, plantilla: p.nombre } });
       };
       let ok = 0, err1 = '';
+      // 10/12 (v137): resumen con más de 3 clientas → un solo aviso con emma_aviso_sistema (no una plantilla por clienta)
+      if (lista.length > 3) {
+        const n = lista.reduce((t, x) => t + String(x[0]).split(',').length, 0);
+        try { await tpl(PL.emma_aviso_sistema, ['hay ' + n + ' pendientes de entrega y pago para hoy', String(n)]); vias.push(m.nombre + ': plantilla sistema'); continue; }
+        catch (e) { err1 = String((e as Error).message || e).slice(0, 100); }
+      } else
       for (const x of lista.slice(0, 6)) { const vs = x.map((y) => varOk(y).slice(0, 300)); if (vs.some((y) => !y)) continue; try { await tpl(PL.emma_aviso_pedido, vs); ok++; } catch (e) { err1 = String((e as Error).message || e).slice(0, 100); break; } }
       if (ok) { vias.push(m.nombre + ': plantilla pedido' + (ok > 1 ? ' ×' + ok : '')); continue; }
       await tpl(PL.emma_aviso_equipo, [varOk(texto).slice(0, 900)]);
