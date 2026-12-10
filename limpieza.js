@@ -1,7 +1,7 @@
 'use strict';
 /* ══════════════════════════════════════════════════════════════
    EMMA · REVISIÓN DE PENDIENTES VIEJOS (modo limpieza · 10/12)
-   Subpestaña "🧹 Revisión" de Despacho. Para limpiar a mano los pedidos de vivos anteriores al 10/12
+   Subpestaña "🧹 Revisión" de Despacho. Para limpiar a mano los pedidos de vivos anteriores al 8/12 (los del 8 y 9/12 van por el Cierre)
    que siguen pendientes, listos, guardados o en retiro (muchos ya salieron sin marcarse).
    - Agrupados por clienta, de la más vieja a la más nueva. Barra "Revisados N de M".
    - 💡 Lo que dice el chat: la función limpieza-chat lee la charla UNA vez y propone "probable: ya salió" /
@@ -10,6 +10,8 @@
        ✅ Ya salió → estado enviado, sin pago. No cuenta en Cobrado, Ganancia, "Salió sin cobrar" ni recordatorios.
        🔓 Liberar → estado liberado, sin mensaje a la clienta (p.libError.limpieza: Mabel no avisa), sin marca 💳, sin deuda.
        ⏳ Sigue pendiente → queda igual (cuenta como revisado).
+       Guardados pagos: sección aparte al final (del más viejo al más nuevo, con los días guardado):
+       ✅ Ya salió o 📅 Guardado para el próximo vivo (queda igual, cuenta como revisado).
        "Todo lo de esta clienta salió" (un lote) y ↩️ Deshacer el último (lo mío; vuelve el pedido tal cual estaba).
    - Registro en cada pedido: p.limpieza = { accion, ts, por, lote, antes } y p.limpiezaLog [{ accion, ts, por }].
      Dos celulares a la vez no se pisan: cada decisión vive en su pedido.
@@ -34,12 +36,12 @@
 })();
 UI.limp = { ver: 'pend', chat: 'todos', q: '', leyendo: false, verReg: false };
 
-const LIMP_CORTE = '2026-12-10';   // igual que LIMPIEZA_CORTE de Mabel (liberar.ts)
+const LIMP_CORTE = '2026-12-08';   // vivos anteriores al 8/12: los del 8 y 9/12 se resuelven por el Cierre
 const quienLimp = () => (typeof NUBE !== 'undefined' && NUBE.user && (NUBE.user.email || NUBE.user.id)) || '';
-const LIMP_TXT = { salio: '✅ Ya salió', liberar: '🔓 Liberado', sigue: '⏳ Sigue pendiente', deshacer: '↩️ Deshecho' };
+const LIMP_TXT = { salio: '✅ Ya salió', liberar: '🔓 Liberado', sigue: '⏳ Sigue pendiente', guardado: '📅 Guardado para el próximo vivo', deshacer: '↩️ Deshecho' };
 const CHAT_TXT = { salio: 'probable: ya salió', no_vino: 'probable: no vino', no_se: 'el chat no alcanza para decidir', sin_chat: 'no hay chat con esta clienta' };
 
-/** ¿Entra en la revisión? Vivo anterior al 10/12 (no ventas), no cambio, y sigue sin salir (o ya se revisó acá). */
+/** ¿Entra en la revisión? Vivo anterior al 8/12 (no ventas), no cambio, y sigue sin salir (o ya se revisó acá). */
 function limpEntra(p) {
   if (!p || p.borrado || p.cambio) return false;
   const l = liveById(p.liveId);
@@ -48,6 +50,10 @@ function limpEntra(p) {
 }
 const limpTodos = () => todosPedidos().filter(limpEntra);
 const limpRevisado = p => !!p.limpieza;
+/** Guardado y pago (antes de revisarlo): va en la sección aparte del final. */
+const esGuarPago = p => (p.limpieza ? p.limpieza.antes.estado : p.estado) === 'guardado' && !!(p.pago || pagado(p));
+const diasGuardado = p => { const f = (p.fechas && p.fechas.guardado) || (liveById(p.liveId) || {}).fecha; return f ? Math.max(0, Math.round((Date.parse(hoyISO()) - Date.parse(String(f).slice(0, 10))) / 864e5)) : null; };
+const fGuardado = p => String((p.fechas && p.fechas.guardado) || (liveById(p.liveId) || {}).fecha || '');
 const tienePago = p => pagado(p) || (typeof parcialP === 'function' && parcialP(p) > 0);
 /** Agrupa por clienta; la clienta con el vivo más viejo primero. */
 function limpGrupos(ps) {
@@ -145,11 +151,19 @@ function pedLimpHTML(p) {
   const est = `<span class="chip">${esc((L ? ESTADO_TXT[L.antes.estado] : ESTADO_TXT[p.estado]) || p.estado)}</span>`;
   let btns;
   if (L) btns = `<div class="small mt"><b>${LIMP_TXT[L.accion] || esc(L.accion)}</b> <span class="muted">· ${esc(String(L.por || '').split('@')[0])} · ${fechaUY(localISO(new Date(L.ts)), 1)} ${horaCorta(L.ts)}</span></div>`;
+  else if (esGuarPago(p)) btns = `<div class="lp-btns"><button class="b ok" data-act="limpSalio" data-id="${p.id}">✅ Ya salió</button><button class="b" data-act="limpGuardado" data-id="${p.id}">📅 Guardado para el próximo vivo</button></div>`;
   else btns = `<div class="lp-btns"><button class="b ok" data-act="limpSalio" data-id="${p.id}">✅ Ya salió</button>${tienePago(p) ? '' : `<button class="b dan" data-act="limpLiberar" data-id="${p.id}">🔓 Liberar</button>`}<button class="b" data-act="limpSigue" data-id="${p.id}">⏳ Sigue pendiente</button></div>${tienePago(p) ? '<div class="small muted mt">Tiene pago: desde acá no se libera.</div>' : ''}`;
   return `<div class="lp-ped${L ? ' hecho' : ''}">
     <div class="row" style="gap:6px"><span class="num">#${p.num}</span><span class="grow small">${esc(l.nombre)} · ${est} ${pago} ${ent !== 'sin_definir' ? ENTREGA_TXT[ent] : '<span class="chip li">sin entrega</span>'}</span><b class="mono">${fmt(t.total)}</b></div>
     <div class="small mt">${prendas || '<span class="muted">sin prendas</span>'}</div>
     ${chatHTML(p)}${btns}</div>`;
+}
+function guarLimpHTML(p) {
+  const c = cliById(p.clienteId) || { nombre: '?' }, d = diasGuardado(p);
+  return `<div class="card lp-cli">
+    <div class="row" style="gap:6px"><span class="grow"><b>${nomAlias(c)}</b>${c.tel ? ` <span class="small muted">${esc(c.tel)}</span>` : ''}</span>
+      ${d !== null ? `<span class="chip gu">📦 guardado hace ${d} día${d === 1 ? '' : 's'}</span>` : ''}${c.tel ? `<button class="b sm" data-act="waCli" data-cid="${c.id}" title="Abrir el chat">💬</button>` : ''}</div>
+    ${pedLimpHTML(p)}</div>`;
 }
 function cliLimpHTML(g) {
   const c = cliById(g.cid) || { nombre: '?' }, pend = g.ps.filter(p => !limpRevisado(p));
@@ -166,13 +180,15 @@ function limpiezaHTML() {
   let ps = todos.filter(p => U.ver === 'todos' || (U.ver === 'pend' ? !limpRevisado(p) : limpRevisado(p)));
   if (U.chat !== 'todos') ps = ps.filter(p => U.chat === 'sin' ? !p.limpiezaChat : p.limpiezaChat && p.limpiezaChat.veredicto === U.chat);
   if (q) ps = ps.filter(p => { const c = cliById(p.clienteId) || {}; return String(c.nombre || '').toLowerCase().includes(q) || String(c.tel || '').includes(q) || String(p.num) === q.replace('#', ''); });
+  const guar = ps.filter(esGuarPago).sort((a, b) => fGuardado(a).localeCompare(fGuardado(b)) || a.num - b.num);
+  ps = ps.filter(p => !esGuarPago(p));
   const gs = limpGrupos(ps), sinLeer = todos.filter(p => !limpRevisado(p) && !p.limpiezaChat).length;
   const nCli = new Set(todos.map(p => p.clienteId)).size, ult = limpUltima();
   const bt = (k, v, t) => `<button class="b sm${U[k] === v ? ' on' : ''}" data-act="limpFil" data-k="${k}" data-v="${v}">${t}</button>`;
   const cv = v => todos.filter(p => !limpRevisado(p) && p.limpiezaChat && p.limpiezaChat.veredicto === v).length;
   const L = U.leyendo;
   let h = `<div class="card"><div class="card-t" style="margin-bottom:2px">🧹 Revisión de pendientes</div>
-    <div class="small muted">Pedidos de vivos anteriores al 10/12 que siguen pendientes, listos, guardados o en retiro (${M} pedidos · ${nCli} clientas). Lo que marques acá <b>no crea pagos ni toca el stock</b>, y la clienta no recibe mensajes.</div>
+    <div class="small muted">Pedidos de vivos anteriores al 8/12 que siguen pendientes, listos, guardados o en retiro (${M} pedidos · ${nCli} clientas). Lo que marques acá <b>no crea pagos ni toca el stock</b>, y la clienta no recibe mensajes.</div>
     <div class="lp-bar"><div style="width:${M ? Math.round(N / M * 100) : 0}%"></div></div>
     <div class="row small"><b>Revisados ${N} de ${M}</b><span class="grow"></span>${ult ? `<button class="b sm" data-act="limpDeshacer">↩️ Deshacer el último</button>` : ''}</div>
     <div class="row mt">${L ? `<span class="grow small">💡 Leyendo chats… ${L.hechas} de ${L.total} clientas</span><button class="b sm" data-act="limpParar">Parar</button>`
@@ -181,9 +197,10 @@ function limpiezaHTML() {
     <div class="lp-fil mt">${bt('chat', 'todos', 'Todos')}${bt('chat', 'salio', `💡 Probable salió (${cv('salio')})`)}${bt('chat', 'no_vino', `💡 Probable no vino (${cv('no_vino')})`)}${bt('chat', 'no_se', `No se sabe (${cv('no_se') + cv('sin_chat')})`)}${bt('chat', 'sin', `Sin leer (${sinLeer})`)}</div>
     <div class="row mt"><input id="lp-q" placeholder="🔎 Buscar clienta, teléfono o #pedido" value="${esc(U.q || '')}" data-inp="limpQ" autocomplete="off" style="flex:1"></div></div>`;
   if (!M) h += '<div class="empty">No hay pedidos viejos para revisar 🎉</div>';
-  else if (!gs.length) h += `<div class="empty">${U.ver === 'pend' && N === M ? '¡Listo! Revisaste todo 🎉' : 'Nada con este filtro'}</div>`;
+  else if (!gs.length && !guar.length) h += `<div class="empty">${U.ver === 'pend' && N === M ? '¡Listo! Revisaste todo 🎉' : 'Nada con este filtro'}</div>`;
   h += gs.slice(0, 60).map(cliLimpHTML).join('');
   if (gs.length > 60) h += `<div class="small muted mb">Se muestran 60 clientas de ${gs.length}: resolvé estas o usá el buscador.</div>`;
+  if (guar.length) h += `<div class="ci-h" style="margin-top:8px">📦 Guardados pagos (${guar.length})</div><div class="small muted mb">Ya están pagos. Del más viejo al más nuevo: si ya salió, marcalo; si sigue esperando el próximo vivo, tocá 📅.</div>` + guar.slice(0, 80).map(guarLimpHTML).join('') + (guar.length > 80 ? `<div class="small muted mb">Se muestran 80 de ${guar.length}.</div>` : '');
   // Registro: todo lo hecho acá (quién, cuándo, qué)
   const reg = todos.flatMap(p => (p.limpiezaLog || []).map(e => ({ p, e }))).sort((a, b) => String(b.e.ts).localeCompare(String(a.e.ts)));
   if (reg.length) h += `<div class="card"><div class="row" data-act="limpReg" style="cursor:pointer"><span class="small muted">Registro (${reg.length})</span><span class="grow"></span><span class="muted">${U.verReg ? '▲' : '▼'}</span></div>
@@ -198,9 +215,10 @@ Object.assign(ACT, {
     if (tienePago(p)) return toast('Tiene pago: no se libera desde acá');
     limpAplicar(p, 'liberar'); saveLives(); toast(`🔓 #${p.num} liberado (sin mensaje y sin tocar el stock)`); render();
   },
+  limpGuardado: d => { const p = pedById(d.id); if (!p || p.limpieza) return; limpAplicar(p, 'guardado'); saveLives(); toast(`📅 #${p.num} sigue guardado para el próximo vivo`); render(); },
   limpSigue: d => { const p = pedById(d.id); if (!p || p.limpieza) return; limpAplicar(p, 'sigue'); saveLives(); toast(`⏳ #${p.num} sigue pendiente`); render(); },
   limpTodoSalio: d => {
-    const ps = limpTodos().filter(p => p.clienteId === d.cid && !p.limpieza); if (!ps.length) return;
+    const ps = limpTodos().filter(p => p.clienteId === d.cid && !p.limpieza && !esGuarPago(p)); if (!ps.length) return;
     const c = cliById(d.cid) || { nombre: '?' };
     if (!confirm(`¿Todo lo de ${c.nombre} salió?\n\n${ps.map(p => '#' + p.num).join(' · ')}\n\nSe cierran en limpieza: sin pago y sin tocar el stock.`)) return;
     const lote = ahoraISO(); ps.forEach(p => limpAplicar(p, 'salio', lote)); saveLives();
