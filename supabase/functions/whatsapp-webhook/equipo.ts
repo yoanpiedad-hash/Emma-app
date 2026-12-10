@@ -172,7 +172,7 @@ async function consultar(a: any) {
     const ids = [...new Set(ps.map((r: any) => r.datos.clienteId).filter(Boolean))];
     const { data: cs } = ids.length ? await sb.from('clientas').select('id,nombre').in('id', ids) : { data: [] as any[] };
     const nom = new Map((cs || []).map((c: any) => [c.id, c.nombre]));
-    return { pendientes: ps.length, lista: ps.slice(0, 40).map((r: any) => ({ nombre: nom.get(r.datos.clienteId) || r.datos.tel || '?', categoria: r.datos.categoria, motivo: motivoCorto(r.datos), desde: String(r.datos.creado || '').slice(0, 16) })) };
+    return { pendientes: ps.length, ...(ps.length > 20 ? { nota: 'Solo van los 20 más recientes: decí cuántos hay en total.' } : {}), lista: ps.slice(0, 20).map((r: any) => ({ nombre: nom.get(r.datos.clienteId) || r.datos.tel || '?', categoria: r.datos.categoria, motivo: motivoCorto(r.datos), desde: String(r.datos.creado || '').slice(0, 16) })) };
   }
   if (tipo === 'cobrado_hoy') {
     const desde = new Date(hoy + 'T00:00:00-03:00').toISOString(), hasta = new Date(sumarDias(hoy, 1) + 'T00:00:00-03:00').toISOString();
@@ -414,7 +414,7 @@ QUÉ PODÉS HACER (siempre con confirmación: llamá proponer y respondé EXACTA
 - guardar: guardar el pedido (pago) para el próximo vivo.
 - resolver_derivado: "Lo de Fulana, sí" / "Lo de Fulana: no, ya venció" → contestarle según la orden y cerrar ese pendiente (miralo con ver_clienta).
 - novedad: "Hoy el Correo está cerrado" → novedad del día (vence el día que diga, o hoy).
-CONSULTAS (directo, sin confirmar, con consultar o ver_clienta): cuánto debe una clienta y de qué pedido, quién falta pagar de un vivo, retiros de hoy/mañana, derivados pendientes, cuánto entró hoy por cuenta. Contestá con los datos, en pocas líneas.
+CONSULTAS (directo, sin confirmar, con consultar o ver_clienta): cuánto debe una clienta y de qué pedido, quién falta pagar de un vivo, retiros de hoy/mañana, derivados pendientes, cuánto entró hoy por cuenta. Contestá con los datos, en pocas líneas (una por clienta, sin repetir el motivo entero; como mucho unas 25 líneas).
 NO HACÉS (llamá no_permitido y decí su que_decir): marcar pagos, pagos parciales o señas; cambiar precios o descuentos; sacar o agregar prendas; borrar clientas, pedidos o mensajes; mensajes masivos; tocar cuentas de cobro; cambiar ajustes de la app o de Mabel.
 
 REGLAS
@@ -432,7 +432,7 @@ async function llamarModelo(env: (k: string) => string, modelo: string, system: 
   for (let i = 0; i < 3; i++) {
     try {
       const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-        body: JSON.stringify({ model: modelo, max_tokens: 1200, system, tools: HERR, messages }) });
+        body: JSON.stringify({ model: modelo, max_tokens: 3000, system, tools: HERR, messages }) });
       const j = await r.json().catch(() => ({}));
       if (r.ok) return j;
       if (!(r.status === 429 || r.status >= 500) || i === 2) throw new Error('Claude API ' + r.status + ': ' + JSON.stringify(j).slice(0, 200));
