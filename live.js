@@ -341,8 +341,10 @@ function varsTotal(p) {
   if (t.descLive) partes.push(`Descuento live ${t.livePct}%: -${fmt(t.descLive)}`);
   if (t.descVip) partes.push(`Descuento VIP ${t.vipPct}%: -${fmt(t.descVip)}`);
   if (t.saldo) partes.push(`Saldo a favor: -${fmt(t.saldo)}`);
+  const pa = typeof parcialP === 'function' ? parcialP(p) : 0;   // 10/12 (MAI-05): lo pagado a cuenta antes del total
+  if (pa > 0) partes.push(`Ya pagaste: -${fmt(pa)}`);
   const fecha = String((live && live.fechaPago) || '').replace(/^el\s+/i, '').trim();
-  return [String(c.nombre || '').trim() || 'bella', String(p.num), partes.join(' · '), fmt(t.total).replace(/^\$\s*/, ''), fecha];
+  return [String(c.nombre || '').trim() || 'bella', String(p.num), partes.join(' · '), fmt(Math.max(0, t.total - pa)).replace(/^\$\s*/, ''), fecha];
 }
 function pendientesTotal(l) {
   return (l ? l.pedidos || [] : []).filter(p => !p.borrado && !p.cambio && p.prendas && p.prendas.length && p.estado === 'pendiente' && !p.totalAPI);
@@ -351,6 +353,8 @@ async function enviarTotalesAPI() {
   const l = liveActual(); if (!l) return;
   if (!l.fechaPago) return toast('Primero elegí hasta qué día pagan');
   if (typeof NUBE === 'undefined' || !NUBE.sb) return toast('Sin conexión con la nube');
+  // 10/12 (MAI-05): lo pagado a cuenta que ya cubre el total queda pago y no se le manda el total
+  if (typeof completarACuenta === 'function') { const n = (l.pedidos || []).filter(completarACuenta).length; if (n) { if (typeof savePagos === 'function') savePagos(); guardar(); } }
   const lista = pendientesTotal(l), sinTel = lista.filter(p => !(cliById(p.clienteId) || {}).tel), ok = lista.filter(p => (cliById(p.clienteId) || {}).tel);
   if (!ok.length) return toast(sinTel.length ? `Quedan ${sinTel.length} sin teléfono` : 'No hay totales para mandar');
   if (!confirm(`Se van a mandar ${ok.length} totales por WhatsApp desde el número de ${negocio('nombre')} (cuesta unos ${NEGOCIO_DEF.costoMensaje} cada uno).` + (sinTel.length ? `\n${sinTel.length} no tienen teléfono y quedan afuera.` : '') + '\n\n¿Mandar?')) return;

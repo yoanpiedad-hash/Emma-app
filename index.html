@@ -806,6 +806,7 @@ function eliminarPedido(p) {
   devolverSaldo(p);
   const l = liveById(p.liveId);
   l.pedidos = l.pedidos.filter(x => x.id !== p.id);
+  if (typeof sacarDePaquete === 'function') sacarDePaquete(p);   // 10/12 (DAT-02): no deja paquetes sueltos
   // Si era el último número del live, se libera para el próximo pedido
   if (p.num === l.pedidoCounter) l.pedidoCounter = l.pedidos.reduce((m, x) => Math.max(m, +x.num || 0), 0);
   guardar();
@@ -1979,7 +1980,11 @@ const ACT = {
   verFicha: d => verFicha(d.cid),
   editNom: d => { UI.editNom.has(d.id) ? UI.editNom.delete(d.id) : UI.editNom.add(d.id); render(); setTimeout(() => $('#en-' + d.id) && $('#en-' + d.id).focus(), 20); },
   guardarNomTel: d => { const p = pedById(d.id), c = cliById(p.clienteId); const nombre = $('#en-' + d.id).value.trim(); if (!nombre) return toast('El nombre no puede quedar vacío'); const er = $('#er-' + d.id); editarClienta(c, { nombre, tel: $('#et-' + d.id).value, ref: er ? er.value : undefined }); UI.editNom.delete(d.id); render(); },
-  delPedido: d => { const p = pedById(d.id); if (!confirm(`¿Eliminar el pedido #${p.num}? La ropa vuelve al stock.`)) return; eliminarPedido(p); UI.abiertos.delete(d.id); if (UI.cargaId === d.id) UI.cargaId = null; render(); },
+  delPedido: d => { const p = pedById(d.id);
+    // 10/12 (DAT-02): con pagos no se borra (primero se anulan o se pasan a otro pedido)
+    const gs = typeof pagosDelPedido === 'function' ? pagosDelPedido(p) : [];
+    if (gs.length) return alert(`El pedido #${p.num} tiene ${gs.length > 1 ? gs.length + ' pagos' : 'un pago'} de ${fmt(gs.reduce((s, g) => s + (+g.monto || 0), 0))}.\n\nAnulalo primero (Pagos o Despacho) o pasá el pago a otro pedido.`);
+    if (!confirm(`¿Eliminar el pedido #${p.num}? La ropa vuelve al stock.` + (p.paqueteId ? '\n\nTambién sale del paquete en el que estaba.' : ''))) return; eliminarPedido(p); UI.abiertos.delete(d.id); if (UI.cargaId === d.id) UI.cargaId = null; render(); },
   irPedido: (d, el, e) => { e.preventDefault(); irPedido(d.id); },
   todosListos: () => { const l = liveActual(); const ps = l.pedidos.filter(p => p.estado === 'pendiente'); if (!ps.length) return toast('No hay pendientes'); if (!confirm(`¿Marcar los ${ps.length} pendientes de "${l.nombre}" como listos (fecha ${fechaUY(l.fecha)})?`)) return; ps.forEach(p => setEstado(p, 'listo', l.fecha)); guardar(); render(); },
   csvLive: () => exportarCSVLive(),

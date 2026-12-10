@@ -138,7 +138,9 @@ mensajePedido = function (p) {
   if (t.descVip) desc.push(`⭐ Descuento VIP ${t.vipPct}%: -${fmt(t.descVip)}`);
   if (desc.length) msg += '\n\n' + desc.join('\n');
   if (t.saldo) msg += `\n💰 Saldo a favor: -${fmt(t.saldo)}`;
-  msg += `\n\n*Total: ${fmt(t.total)}* ✅`;
+  const pa = typeof parcialP === 'function' ? parcialP(p) : 0;   // 10/12: lo pagado a cuenta (o en partes)
+  if (pa > 0) msg += `\n\nTotal: ${fmt(t.total)}\n💸 Ya pagaste: -${fmt(pa)}\n*Te falta: ${fmt(Math.max(0, t.total - pa))}* ✅`;
+  else msg += `\n\n*Total: ${fmt(t.total)}* ✅`;
   if (live && live.fechaPago) msg += `\n📅 Podés pagarlo hasta ${live.fechaPago}`;
   const pago = cfg('msgPago');
   if (pago) msg += '\n\n' + pago;

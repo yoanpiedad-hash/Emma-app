@@ -141,6 +141,7 @@ function marcarPago(p, cuenta, origen) {
   const g = { id: uid('g'), pedidoId: p.id, clienteId: p.clienteId, cuenta, medio: medioDe(cuenta), monto: p.cambio ? (p.cambio.cobrar || 0) : calc(p).total, fecha: ahoraISO(), origen: origen || 'despacho', antes: p.estado };
   DB.pagos.push(g);
   p.pago = { id: g.id, cuenta, fecha: g.fecha };
+  delete p.salioSinCobrar; // 10/12 (PLA-04)
   if (p.estado === 'pendiente') setEstado(p, 'listo');
   return g;
 }
@@ -513,6 +514,15 @@ function despGo() {
   const porCob = ps.filter(porCobrar);
   if (t === 'pago') {
     if (!porCob.length || !f.cuenta || f.cuenta === 'sin') return toast('Elegí la cuenta');
+    const sinTot = porCob.filter(antesDelTotal);
+    if (sinTot.length) { // 10/12 (MAI-05): antes del total, queda como pago a cuenta
+      if (f.dos || f.conEnvio) return alert(`Todavía no salió el total de ${numsTxt(sinTot)}.\n\nAntes del total se marca con una sola cuenta y sin el envío. Sacá esas opciones o esperá al total.`);
+      if (!confirm(`Todavía no salió el total de ${numsTxt(sinTot)}: se pueden sumar prendas.\n\n¿Marcar igual? Queda como pago a cuenta y, cuando salga el total, se ve cuánto falta.`)) return;
+      const gs = registrarACuenta(porCob, f);
+      const tot = gs.reduce((s2, g) => s2 + (+g.monto || 0), 0);
+      D.res = { cls: 'ok', html: `💸 ${esc(c.nombre)} pagó ${fmt(tot)} a cuenta<div style="font-size:15px;margin-top:4px">${numsTxt(porCob)} · ${esc(f.cuenta)} · antes del total</div>`, cid: c.id, pagos: gs.map(g => g.id) };
+      cerrarClientaDesp(); render(); focoBuscar(); window.scrollTo(0, 0); return;
+    }
     const gs = registrarPagos(porCob, f, f.conEnvio);
     const tot = gs.reduce((s2, g) => s2 + (+g.monto || 0), 0);
     D.res = { cls: 'ok', html: `💸 ${esc(c.nombre)} pagó ${fmt(tot)}<div style="font-size:15px;margin-top:4px">${numsTxt(porCob)} · ${esc(f.cuenta)}${f.dos && f.cuenta2 ? ' + ' + esc(f.cuenta2) : ''}${f.conEnvio ? ' · con envío' : ''}</div>`, cid: c.id, pagos: gs.map(g => g.id) };
@@ -809,9 +819,11 @@ Object.assign(ACT, {
   despDeshacerPago: () => {
     const r = UI.desp.res; if (!r || !r.pagos) return;
     if (!confirm('¿Deshacer este pago?')) return;
+    const pids = pedidosDePagos(r.pagos);
     r.pagos.forEach(id => { const g = DB.pagos.find(x => x.id === id), p = g && pedById(g.pedidoId);
       if (p && p.pago && p.pago.conEnvio && p.estado !== 'enviado' && p.cobroEnvio === 'pago') { p.cobroEnvio = null; }
       anularPago(id); });
+    trasAnular(pids);
     savePagos(); guardar(); UI.desp.res = { cls: 'mu', html: '↩️ Pago deshecho', cid: r.cid }; render();
   },
   despConEnvio: () => {
@@ -979,4 +991,81 @@ function etqGrisalHTML(k) {
     </div>
     <div class="grs-box grs-rem"><div class="grs-lab">REMITENTE</div><b>${esc(negocio('marca')).replace(' ', '<br>')}</b><div class="s">${esc(negocio('tel'))}</div><i>¡Gracias por tu compra!</i></div>
   </div>`;
+}
+
+// ─── Pagos: a cuenta, enviados sin cobrar y pedidos borrados (10/12: MAI-05, PLA-04, DAT-02) ───
+/** ¿Al pedido todavía no le salió el total? Pendiente de un vivo (no Ventas · mes) sin total mandado por la API,
+ *  con el vivo en curso o sin fecha de pago elegida (la fecha se elige para mandar los totales). */
+function antesDelTotal(p) {
+  if (!p || p.estado !== 'pendiente' || p.cambio || p.totalAPI || p.web) return false;
+  const l = liveById(p.liveId); if (!l || l.tipo === 'ventas') return false;
+  if (String(l.fecha || '').slice(0, 10) < sumarDias(hoyISO(), -1)) return false;
+  return (typeof vivoOn === 'function' && vivoOn()) || !l.fechaPago;
+}
+/** Pago marcado antes del total: queda como pago parcial "a cuenta" (el pedido sigue pendiente). */
+function registrarACuenta(ps, f) {
+  const base = baseCobro(ps), esp = esperadoDe(base, 0, f.cuenta);
+  const transf = f.transfEdit || (f.transf !== undefined && f.transf !== '' && f.origen === 'mabel') ? num(f.transf) : esp.total;
+  const orden = [...ps].sort((a, b) => (a.fechas.creado || '').localeCompare(b.fechas.creado || '') || a.num - b.num);
+  let resto = transf; const fecha = ahoraISO();
+  const gs = orden.map((p, i) => {
+    const m = i === orden.length - 1 ? resto : Math.min(resto, Math.max(0, calc(p).total - parcialP(p)));
+    resto -= m;
+    const g = { id: uid('g'), pedidoId: p.id, clienteId: p.clienteId, cuenta: f.cuenta, medio: medioDe(f.cuenta), monto: m, fecha, origen: f.origen || 'pago', antes: p.estado, parcial: true, aCuenta: true };
+    if (f.nota) g.nota = String(f.nota).slice(0, 200);
+    if (f.comprobante) g.comprobante = f.comprobante;
+    DB.pagos.push(g);
+    (p.pagosParciales = p.pagosParciales || []).push({ id: g.id, monto: m, cuenta: f.cuenta, fecha, aCuenta: true });
+    return g;
+  });
+  savePagos(); guardar();
+  return gs;
+}
+/** Si lo pagado a cuenta ya cubre el total, el pedido queda pago (se llama al mandar los totales). */
+function completarACuenta(p) {
+  if (!p || p.pago || p.cambio || !Array.isArray(p.pagosParciales) || !p.pagosParciales.length) return false;
+  if (parcialP(p) < calc(p).total - 2) return false;
+  const ids = p.pagosParciales.map(x => x.id), gs = DB.pagos.filter(g => ids.includes(g.id));
+  if (!gs.length) return false;
+  gs.forEach(g => { g.parcial = false; });
+  const u = gs[gs.length - 1];
+  p.pago = { id: u.id, cuenta: [...new Set(gs.map(g => g.cuenta))].join(' + '), fecha: u.fecha };
+  delete p.pagosParciales;
+  if (p.estado === 'pendiente') setEstado(p, 'listo');
+  return true;
+}
+/** Después de anular pagos: si el pedido ya salió y quedó sin pago, pregunta si se cobró de otra forma.
+ *  Si no, queda en "Salió sin cobrar" (Pagos). Los enviados no reciben recordatorios ni entran al Cierre. */
+const pedidosDePagos = ids => [...new Set((ids || []).map(id => ((DB.pagos || []).find(x => x.id === id) || {}).pedidoId).filter(Boolean))];
+/** pids: pedidos de los pagos anulados (tomarlos con pedidosDePagos ANTES de anular). */
+function trasAnular(pids) { (pids || []).forEach(pid => preguntarEnviado(pedById(pid))); }
+function preguntarEnviado(p) {
+  if (!p || p.estado !== 'enviado' || p.cambio || pagado(p)) return;
+  const c = cliById(p.clienteId) || { nombre: '?' };
+  if (confirm(`El pedido #${p.num} de ${c.nombre} ya salió y quedó sin pago.\n\n¿Se cobró de otra forma?\n\nAceptar: sí, elegir la cuenta · Cancelar: quedó debiendo`)) {
+    const ctas = cuentasPago();
+    const r = prompt(`¿Por dónde pagó? Escribí el número:\n${ctas.map((x, i) => (i + 1) + '. ' + x).join('\n')}`, '1');
+    const cta = ctas[(+r || 0) - 1] || (r && isNaN(+r) ? String(r).trim() : '');
+    if (cta) { const g = marcarPago(p, cta, 'anulacion'); g.monto = Math.max(0, calc(p).total - parcialP(p)); savePagos(); toast('✓ Pago marcado por ' + cta); return; }
+  }
+  p.salioSinCobrar = { ts: ahoraISO(), por: (typeof NUBE !== 'undefined' && NUBE.user && (NUBE.user.email || NUBE.user.id)) || '', monto: Math.max(0, calc(p).total - parcialP(p)) };
+  toast('Queda en Pagos → Salió sin cobrar');
+}
+const salioSinCobrar = () => todosPedidos().filter(p => p.salioSinCobrar && p.estado === 'enviado' && !pagado(p) && !p.cambio);
+/** DAT-02: un pedido con pagos no se borra; si está en un paquete, sale del paquete (y el paquete vacío se borra). */
+function pagosDelPedido(p) { return (DB.pagos || []).filter(g => g.pedidoId === p.id); }
+function sacarDePaquete(p) {
+  const k = p.paqueteId && paqById(p.paqueteId);
+  for (const x of (DB.paquetes || []).filter(x => x === k || (x.pedidos || []).includes(p.id))) {
+    const i = (x.pedidos || []).indexOf(p.id);
+    x.pedidos = (x.pedidos || []).filter(id => id !== p.id);
+    if (Array.isArray(x.nums) && i >= 0) x.nums.splice(i, 1);
+    if (Array.isArray(x.antes)) x.antes = x.antes.filter(a => a.id !== p.id);
+    if (Array.isArray(x.sinPago)) x.sinPago = x.sinPago.filter(id => id !== p.id);
+    if (x.principal === p.id) x.principal = x.pedidos[0] || null;
+  }
+  const antes = DB.paquetes.length;
+  DB.paquetes = DB.paquetes.filter(x => (x.pedidos || []).length);
+  savePaquetes();
+  return antes - DB.paquetes.length;
 }
