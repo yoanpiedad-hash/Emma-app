@@ -182,6 +182,8 @@ export async function correrAuto(A: Record<string, string>, ahora = Date.now()) 
       const h = t === 1 ? rc.r1 : rc.r2;
       if (hora < h.auto) { hechos.push({ t, motivo: 'todavía no es la hora (' + h.auto + ')' }); continue; }
       const v = recVentana(t, hora); if (!v.ok) { hechos.push({ t, motivo: v.motivo }); continue; }
+      // 10/12: el R1 automático no sale de noche (desde las 21:00): una publicación después del vivo no dispara recordatorios atrasados.
+      if (t === 1 && hora >= '21:00') { hechos.push({ t, motivo: 'Pasaron las 21:00: el R1 automático no sale de noche' }); continue; }
       const q = await colaRecordatorio(t, A, hoy);
       if (!q.lives.length) { hechos.push({ t, motivo: 'ningún live con esa fecha de pago' }); continue; }
       const fall = await fallidosAuto(t, q.fecha), grupos = q.grupos.filter((g) => !fall.has(g.tk));
