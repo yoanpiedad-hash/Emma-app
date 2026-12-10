@@ -578,6 +578,14 @@ async function salirEspera(telKey: string) {
   await sb.from('conversaciones').update({ datos: nd }).eq('id', telKey);
   await actualizarEspera(esTelPrueba(telKey)).catch(() => 0);
 }
+// Chat madre: al soltar el turno de una clienta, si ella escribió mientras se ejecutaba la orden, se la atiende (su procesar salió por el turno ocupado).
+async function retomarClienta(tk: string) {
+  if (!(await pendienteMasNuevo(tk))) return;
+  const { data } = await sb.from('mabel_mensajes').select('wa_id').eq('tel_key', tk).eq('direccion', 'in').order('creado', { ascending: false }).limit(1);
+  const wa = String(data?.[0]?.wa_id || ''); if (!wa) return;
+  const p = procesar(tk, wa, { esperar: false }).catch((e) => console.error('retomar:', (e as Error).message));
+  try { EdgeRuntime.waitUntil(p); } catch { await p; }
+}
 async function procesar(telKey: string, wa: string, opts: { dry?: boolean; esperar?: boolean; desdeRepaso?: boolean } = {}) {
   if (opts.esperar !== false) {
     // 10/12 (caso #15): con fotos o PDF de por medio se espera a que pasen 10 s sin mensajes nuevos (hasta 45 s), así varios comprobantes
@@ -628,7 +636,7 @@ async function procesarUna(telKey: string, wa: string, opts: { dry?: boolean; re
   if (cfg.mabelActiva === false) return { respuesta: null, motivo: 'Mabel pausada (config.mabelActiva=false)' };
   // 10/12 (chat madre v1): Yoan o Yanaina desde su número personal (config.equipoNumeros, número completo) → órdenes del equipo (equipo.ts).
   // Nunca se los trata como clientas: no se crean pedidos, derivados ni conversación de clienta.
-  { const mq = miembroEquipo(cfg, wa); if (mq) { if (!opts.dry) marcarLeido(String(lote[lote.length - 1].id)); return await atenderEquipo(mq, telKey, wa, lote, { dry: !!opts.dry, enviar, env: ENV, modelo: MODELO }); } }
+  { const mq = miembroEquipo(cfg, wa); if (mq) { if (!opts.dry) marcarLeido(String(lote[lote.length - 1].id)); return await atenderEquipo(mq, telKey, wa, lote, { dry: !!opts.dry, enviar, env: ENV, modelo: MODELO, retomar: retomarClienta }); } }
   const solo: string[] = Array.isArray(cfg.mabelSolo) ? cfg.mabelSolo.map((x: string) => telKeyDe(x)).filter(Boolean) : [];
   if (solo.length && !solo.includes(telKey)) return { respuesta: null, motivo: 'número fuera de mabelSolo' };
   // Abierta a todas: nunca les contesta a los números del equipo (Yoan, Yharol), que hablan en lo personal con Yanaina por este número

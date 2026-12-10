@@ -135,7 +135,7 @@ const cvConYana = v => v.estado === 'yanaina' && (!v.hasta || v.hasta > ahoraISO
 const cvUltimo = v => [v.desde, v.repaso, v.devuelta, v.derivadoEn].filter(Boolean).sort().pop() || '';
 function renderConversaciones() {
   const ix = mbIndice(), q = norm(UI.mb.q), qd = q.replace(/\D/g, '');
-  const todas = (DB.conversaciones || []).filter(v => v && v.id).map(v => ({ v, f: mbFicha(v.tel || v.id, ix) }));
+  const todas = (DB.conversaciones || []).filter(v => v && v.id && !/^eq/.test(v.id)).map(v => ({ v, f: mbFicha(v.tel || v.id, ix) }));
   const es = { todas: () => true, yanaina: x => cvConYana(x.v), mabel: x => !cvConYana(x.v), sinped: x => !x.f || !x.f.abiertos.length };
   const n = k => todas.filter(es[k]).length;
   $('#mbt-conv-f').innerHTML = [['todas', 'Todas'], ['yanaina', '🙋‍♀️ Las tiene Yanaina'], ['mabel', '🤖 Las tiene Mabel'], ['sinped', 'Sin pedido']]
@@ -461,19 +461,23 @@ function renderAjustesMabel() {
 // ─── Chat madre v1 (10/12) ───────────────────────────────────
 // config.equipoNumeros = [{ nombre, tel: '598…', prefijo }]: Mabel toma como órdenes lo que le escriben esos números (equipo.ts).
 // config.equipoOrdenes: registro de cada orden (lo escribe Mabel).
-const telCompleto = t => { const d = String(t || '').replace(/\D/g, ''); if (/^09\d{7}$/.test(d)) return '598' + d.slice(1); if (/^9\d{7}$/.test(d)) return '598' + d; return /^\d{11,15}$/.test(d) ? d : ''; };
+const telCompleto = t => { const d = String(t || '').replace(/\D/g, '').replace(/^5980/, '598'); if (/^09\d{7}$/.test(d)) return '598' + d.slice(1); if (/^9\d{7}$/.test(d)) return '598' + d; return /^\d{11,15}$/.test(d) ? d : ''; };
 const RES_MADRE = { hecha: '✅ hecha', propuesta: '❔ pidió confirmar', cancelada: '✖️ cancelada', no_permitida: '⛔ no permitida', consulta: '🔎 consulta', error: '⚠️ error', sin_ventana: '📵 fuera de 24 h', 'esperando turno': '⏳ esperando' };
 function renderMadre() {
   const el = $('#mbt-madre'); if (!el) return;
-  const eq = cfgN('equipoNumeros', []) || [], log = (cfgN('equipoOrdenes', []) || []).slice(-30).reverse();
-  const h = `<div class="card"><div class="card-t">🧠 Chat madre: órdenes a Mabel por WhatsApp</div>
+  if (!$('#md-nom')) el.innerHTML = `<div class="card"><div class="card-t">🧠 Chat madre: órdenes a Mabel por WhatsApp</div>
     <div class="small muted">Desde estos números le escribís a Mabel al WhatsApp de Emma: "Fulana puede pagar hasta el jueves", "Zutana retira mañana entre 15 y 17", "Decile a Fulana que…", "Lo de Fulana, sí", "Hoy el Correo está cerrado", "¿Quién falta pagar del vivo del 8?". Antes de cambiar algo o escribirle a una clienta te pregunta "sí/no". Solo texto. Pagos, precios y prendas: desde la app.</div>
-    ${eq.length ? eq.map((x, i) => `<div class="row" style="justify-content:space-between;padding:4px 0"><span><b>${esc(x.nombre || '')}</b> · +${esc(x.tel || '')}${x.prefijo ? ' · <span class="small muted">solo si empieza con "Mabel"</span>' : ''}</span><button class="b sm" data-act="mdDel" data-i="${i}">✕</button></div>`).join('') : '<div class="small muted mt">Todavía no hay números cargados.</div>'}
+    <div id="md-lista"></div>
     <div class="row mt" style="flex-wrap:wrap;gap:6px"><input id="md-nom" placeholder="Nombre (ej. Yoan)" style="width:140px"><input id="md-tel" type="tel" inputmode="tel" placeholder="099 123 456" style="width:150px">
       <label class="row small"><input id="md-pre" type="checkbox"> solo si empieza con "Mabel"</label><button class="b sm" data-act="mdAdd">+ Agregar</button></div>
-    <div class="small muted mt">Marcá "solo si empieza con Mabel" en un número que también usás para hablar en lo personal con este WhatsApp: así Mabel no contesta esa charla.</div></div>
-    <div class="card"><div class="card-t">📜 Últimas órdenes</div>${log.length ? log.map(o => `<div style="padding:5px 0;border-bottom:1px solid #eee"><div class="small"><b>${esc(o.quien || '')}</b> · ${esc(fechaUY(String(o.ts || '').slice(0, 10), 1))} ${esc(new Date(o.ts).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit' }))} · ${RES_MADRE[o.resultado] || esc(o.resultado || '')}</div><div>${esc(o.texto || '')}</div>${o.hizo && o.resultado !== 'consulta' ? `<div class="small muted">${esc(o.hizo)}</div>` : ''}</div>`).join('') : '<div class="small muted">Sin órdenes todavía.</div>'}</div>`;
-  if (el.innerHTML !== h) el.innerHTML = h;
+    <div class="small muted mt">Marcá "solo si empieza con Mabel" en un número que también usás para hablar en lo personal con este WhatsApp: así Mabel no contesta esa charla (y el sí/no también va con "Mabel" adelante).</div></div>
+    <div class="card"><div class="card-t">📜 Últimas órdenes</div><div id="md-log"></div></div>`;
+  const eq = cfgN('equipoNumeros', []) || [], log = (cfgN('equipoOrdenes', []) || []).slice(-30).reverse();
+  const hl = eq.length ? eq.map((x, i) => `<div class="row" style="justify-content:space-between;padding:4px 0"><span><b>${esc(x.nombre || '')}</b> · +${esc(x.tel || '')}${x.prefijo ? ' · <span class="small muted">solo si empieza con "Mabel"</span>' : ''}</span><button class="b sm" data-act="mdDel" data-i="${i}">✕</button></div>`).join('') : '<div class="small muted mt">Todavía no hay números cargados.</div>';
+  const hg = log.length ? log.map(o => `<div style="padding:5px 0;border-bottom:1px solid #eee"><div class="small"><b>${esc(o.quien || '')}</b> · ${esc(fechaUY(String(o.ts || '').slice(0, 10), 1))} ${esc(new Date(o.ts).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit' }))} · ${RES_MADRE[o.resultado] || esc(o.resultado || '')}</div><div>${esc(o.texto || '')}</div>${o.hizo && o.resultado !== 'consulta' ? `<div class="small muted">${esc(o.hizo)}</div>` : ''}</div>`).join('') : '<div class="small muted">Sin órdenes todavía.</div>';
+  const L = $('#md-lista'), G = $('#md-log');
+  if (L.dataset.h !== hl) { L.innerHTML = hl; L.dataset.h = hl; }
+  if (G.dataset.h !== hg) { G.innerHTML = hg; G.dataset.h = hg; }
 }
 Object.assign(ACT, {
   mdAdd: () => {
@@ -481,7 +485,7 @@ Object.assign(ACT, {
     if (!nombre || !tel) return toast('Poné el nombre y el número (ej. 099 123 456)');
     const eq = (cfgN('equipoNumeros', []) || []).filter(x => x.tel !== tel);
     eq.push({ nombre, tel, ...($('#md-pre').checked ? { prefijo: true } : {}) });
-    saveConfig({ equipoNumeros: eq }); toast('✓ ' + nombre + ' puede darle órdenes a Mabel'); render();
+    saveConfig({ equipoNumeros: eq }); $('#md-nom').value = ''; $('#md-tel').value = ''; $('#md-pre').checked = false; toast('✓ ' + nombre + ' puede darle órdenes a Mabel'); render();
   },
   mdDel: d => { const eq = [...(cfgN('equipoNumeros', []) || [])], x = eq[+d.i]; if (!x || !confirm('¿Sacar a ' + (x.nombre || x.tel) + ' del chat madre?')) return; eq.splice(+d.i, 1); saveConfig({ equipoNumeros: eq }); render(); },
 });
