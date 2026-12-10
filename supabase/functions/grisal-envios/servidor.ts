@@ -3,7 +3,7 @@
 //   · Apps Script del Gmail de Emma, cada 10 min: {accion:'correo', id, asunto, de, recibido, html} → lee el correo y actúa.
 //   · pg_cron cada 5 min: {accion:'tic'} → mensajes de las 8:00, recordatorio de las 10:30, alertas de las 11:30.
 //   · Prueba sin guardar: {accion:'leer', html, asunto} → cómo lee el correo (no toca nada).
-//   · Plantillas: {accion:'plantillas', modo:'crear'|'estado'} → manda a aprobar a Meta las 6 plantillas (categoría UTILITY) o consulta su estado.
+//   · Plantillas: {accion:'plantillas', modo:'crear'|'estado', solo?:[nombres]} → manda a aprobar a Meta las 6 plantillas (categoría UTILITY) o consulta su estado.
 // App (sesión de alguien del equipo): {accion:'lista'} → casos abiertos y avisos a Grisal pendientes · {accion:'avisado', id} → el
 //   aviso a Grisal se mandó a mano · {accion:'reintentar', id} → vuelve a mandar el aviso a Grisal · {accion:'cerrar', id} → cerrar el caso a mano.
 import { sb } from '../whatsapp-webhook/tools.ts';
@@ -24,13 +24,14 @@ const EJEMPLOS: Record<string, string[]> = {
   emma_aviso_grisal: ['Ana Pérez', '099 000 000 – orden AB12', 'la clienta confirma que lo reciban mañana en la misma dirección'],
   emma_aviso_equipo: ['Ana Pérez no contestó por su envío no entregado'],
 };
-async function plantillas(A: Record<string, string>, modo: string) {
+async function plantillas(A: Record<string, string>, modo: string, solo: string[] = []) {
   const E = (k: string) => Deno.env.get(k) || A[k] || '';
   const base = (E('WHATSAPP_API_BASE') || 'https://graph.facebook.com/v21.0').replace(/\/+$/, '');
   if (!E('WHATSAPP_WABA_ID')) return { ok: false, error: 'falta WHATSAPP_WABA_ID' };
   const url = `${base}/${E('WHATSAPP_WABA_ID')}/message_templates`, h = { Authorization: `Bearer ${E('WHATSAPP_TOKEN')}`, 'Content-Type': 'application/json' };
   const out: any[] = [];
-  for (const p of Object.values(PLANTILLAS_ENVIOS)) {
+  for (const p of Object.values(PLANTILLAS_ENVIOS).filter((x) => !solo.length || solo.includes(x.nombre))) {
+    if (out.length) await new Promise((r) => setTimeout(r, 8000)); // la cuenta acepta de a una (429 si van seguidas)
     const r = modo === 'crear'
       ? await fetch(url, { method: 'POST', headers: h, body: JSON.stringify({ name: p.nombre, language: 'es', category: 'UTILITY', components: [{ type: 'BODY', text: p.texto(Array.from({ length: p.n }, (_, i) => `{{${i + 1}}}`)), example: { body_text: [EJEMPLOS[p.nombre]] } }] }) })
       : await fetch(`${url}?name=${p.nombre}`, { headers: h });
@@ -56,7 +57,7 @@ Deno.serve(async (req) => {
         if (!ok) return j({ ok: false, error: 'ocupado, reintentar' }, 503);
         try { return j(await procesarCorreo(A, { id: String(body.id), asunto: body.asunto, html: String(body.html), recibido: body.recibido, de: body.de })); } finally { await soltar(); }
       }
-      if (body.accion === 'plantillas') return j(await plantillas(A, String(body.modo || 'estado')));
+      if (body.accion === 'plantillas') return j(await plantillas(A, String(body.modo || 'estado'), Array.isArray(body.solo) ? body.solo.map(String) : []));
       if (body.accion === 'tic') {
         if (!await tomar()) return j({ ok: true, hechos: [{ motivo: 'otra corrida en curso' }] });
         try { return j({ ok: true, hechos: await tic(A) }); } finally { await soltar(); }
