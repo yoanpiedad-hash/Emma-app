@@ -275,12 +275,12 @@ export async function liberacionContexto(ctx: Ctx, cfg: Record<string, any>, liv
     const deben: { num: number; falta: number; vencido: boolean; hasta: string }[] = [];
     // 10/12 (caso del #21/#33): solo se le recuerda lo del último vivo en que compró. Lo de vivos anteriores puede haber salido
     // sin marcarse: no se le dice; va una alerta al chat madre para revisarlo.
-    const ult = await ultimoVivoDe(ids), viejos: { num: number; vivo: string }[] = [], ultimos: number[] = [];
+    const ult = await ultimoVivoDe(ids), viejos: { num: number; vivo: string }[] = [], ultimos: number[] = [], ultDet: string[] = [];
     for (const r of abiertos) {
       const p = r.datos || {}, l = lives.get(r.live_id);
       if (pagado(p) || p.guardadoSinPagar || p.plazoLibre || libreCli || p.esperaPedido) continue;
       if (esViejo(l, ult.get(r.clienta_id))) { viejos.push({ num: +p.num, vivo: ddmm(String(l?.fecha || '').slice(0, 10)) }); continue; }
-      ultimos.push(+p.num);
+      ultimos.push(+p.num); ultDet.push('#' + p.num + ' de ' + pesos(Math.max(0, calcTotal(p, l) - parcialDe(p))));
       if (l?.fecha && liveActivo && String(l.fecha).slice(0, 10) === liveActivo) continue; // del vivo en curso: todavía puede sumar
       if (await antesDelTotal(ctx, [r], lives)) continue;
       let vencido = false, hasta = '';
@@ -292,7 +292,7 @@ export async function liberacionContexto(ctx: Ctx, cfg: Record<string, any>, liv
     // Si ya dice que viene, retira o paga, no se le recuerda nada: se le confirma.
     const viene = (ctx.textos || []).some((t) => RE_VIENE.test(String(t || '')));
     if (limpieza) {
-      if (deben.length || viejos.length || ultimos.length) out.lineas.push(`MODO LIMPIEZA (el equipo está revisando pedidos viejos que pueden haber salido sin marcarse): no le recuerdes ningún pago, plazo ni deuda, ni de este vivo ni de otros. Si ella pregunta cuánto debe o por un pago, contestale lo justo con lo que figura (sin reclamarle nada) y pasala a Yanaina para que lo confirme. Si dice o se ve que ya vino, ya lo retiró o ya lo tiene, no menciones el pago.`);
+      if (deben.length || viejos.length || ultimos.length) out.lineas.push(`MODO LIMPIEZA (el equipo está revisando pedidos viejos que pueden haber salido sin marcarse): no le recuerdes ningún pago, plazo ni deuda, ni de este vivo ni de otros. Si ella pregunta cuánto debe o por un pago, contestale lo justo (${ultDet.length ? 'solo lo del último vivo: ' + ultDet.join(', ') : 'que lo revisa el equipo'}; nunca pedidos de vivos anteriores${viejos.length ? ' como ' + viejos.map((x) => '#' + x.num).join(', ') : ''}), sin reclamarle nada, y pasala a Yanaina para que lo confirme. Si dice o se ve que ya vino, ya lo retiró o ya lo tiene, no menciones el pago.`);
     } else if (deben.length && !viene && !dijo(/antes que nada: ten[eé]s pendiente|te recuerdo que tu pedido|te recuerdo que tus pedidos|te recuerdo que el plazo de tus? pedidos?/i, desdeHoy)) {
       deben.sort((x, y) => x.num - y.num);
       const lista = deben.map((x) => '#' + x.num + ' de ' + pesos(x.falta)), varios = deben.length > 1;
