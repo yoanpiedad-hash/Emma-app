@@ -4,7 +4,8 @@
 // (la regla de Yanaina se sacó el 08/12). Con accion:'revisar' devuelve qué saldría y qué no, SIN mandar nada.
 export const SKIP_TXT: Record<string, string> = { equipo: 'número del equipo', yanaina: 'Yanaina la está atendiendo', pago: 'ya mandó comprobante (en revisión)' };
 export const CON_FILTRO = new Set(['emma_recordatorio_1', 'emma_recordatorio_2']);
-export async function excluidos(sb: any, A: Record<string, string>, tks: string[]): Promise<Map<string, string>> {
+// 10/12 (caso #15): conParcial = teléfonos que ya pagaron una parte (comprobante leído y registrado): la foto no los deja afuera.
+export async function excluidos(sb: any, A: Record<string, string>, tks: string[], conParcial: Set<string> = new Set()): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const equipo = new Set(String(A.MABEL_EQUIPO || '').split(',').map((x) => telKeyDe(x)).filter(Boolean));
   tks.forEach((t) => { if (equipo.has(t)) out.set(t, 'equipo'); });
@@ -23,7 +24,7 @@ export async function excluidos(sb: any, A: Record<string, string>, tks: string[
     (dv || []).forEach((r: any) => { const d = r.datos || {}; if (!d.resuelto && (d.categoria === 'pago' || (Array.isArray(d.motivos) && d.motivos.some((m: any) => m?.categoria === 'pago')))) out.set(String(d.telKey), 'pago'); });
     const ultTot = new Map<string, string>();
     (tot || []).forEach((m: any) => { const t = new Date(m.creado).toISOString(); if ((ultTot.get(m.tel_key) || '') < t) ultTot.set(m.tel_key, t); });
-    (med || []).forEach((m: any) => { const t = new Date(m.creado).toISOString(); if (!out.has(m.tel_key) && t > (ultTot.get(m.tel_key) || hace(3))) out.set(String(m.tel_key), 'pago'); });
+    (med || []).forEach((m: any) => { const t = new Date(m.creado).toISOString(); if (!out.has(m.tel_key) && !conParcial.has(String(m.tel_key)) && t > (ultTot.get(m.tel_key) || hace(3))) out.set(String(m.tel_key), 'pago'); });
   }
   return out;
 }

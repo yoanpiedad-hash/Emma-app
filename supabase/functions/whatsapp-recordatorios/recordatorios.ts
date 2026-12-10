@@ -8,7 +8,7 @@
 // Sin la clave en Config, o con activo:false, el automático NO manda (la app igual muestra el cartel).
 // Registro: config.recordatoriosLog (últimas 40 corridas) → la app avisa "enviado automáticamente a N clientas".
 // Este archivo se importa fijado a un commit desde index.ts (como Mabel), junto con tools.ts de Mabel y filtro.ts de whatsapp-enviar.
-import { sb, hoyUY, telKeyDe, leerConfig, calcPedido, cargarModelos, pagado, estadoPago } from '../whatsapp-webhook/tools.ts';
+import { sb, hoyUY, telKeyDe, leerConfig, calcPedido, cargarModelos, pagado, estadoPago, parcialDe } from '../whatsapp-webhook/tools.ts';
 import { excluidos, SKIP_TXT } from '../whatsapp-enviar/filtro.ts';
 
 const TZ = 'America/Montevideo';
@@ -52,7 +52,7 @@ export function nombresPedidos(nums: number[]) {
   return n.length < 2 ? n[0] : n.slice(0, -1).join(', ') + ' y ' + n[n.length - 1];
 }
 const plata = (n: number) => Math.round(+n || 0).toLocaleString('es-UY');
-export type Grupo = { tk: string; tel: string; nombre: string; cids: string[]; pedidos: { id: string; num: number; liveId: string }[]; total: number };
+export type Grupo = { tk: string; tel: string; nombre: string; cids: string[]; pedidos: { id: string; num: number; liveId: string }[]; total: number; parcial?: number };
 export type Cola = { t: number; fecha: string; lives: { id: string; nombre: string; fecha: string }[]; grupos: Grupo[]; afuera: Record<string, number> };
 
 /**
@@ -96,9 +96,10 @@ export async function colaRecordatorio(t: number, A: Record<string, string>, hoy
     if (c && !g.cids.includes(c.id)) g.cids.push(c.id);
     g.pedidos.push({ id: r.id, num: +p.num || +r.num || 0, liveId: r.live_id });
     g.total += total;
+    const pa = parcialDe(p); if (pa > 0) g.parcial = (g.parcial || 0) + pa; // 10/12: pagó una parte: el recordatorio dice lo que falta
   }
   const A2 = { ...A, MABEL_EQUIPO: [A.MABEL_EQUIPO, Deno.env.get('MABEL_EQUIPO')].filter(Boolean).join(',') };
-  const ex = await excluidos(sb, A2, [...porTel.keys()]);
+  const ex = await excluidos(sb, A2, [...porTel.keys()], new Set([...porTel].filter(([, g]) => (g.parcial || 0) > 0).map(([tk]) => tk)));
   for (const [tk, g] of porTel) {
     const m = ex.get(tk);
     if (m) { afuera[m] = (afuera[m] || 0) + g.pedidos.length; continue; }
@@ -109,6 +110,9 @@ export async function colaRecordatorio(t: number, A: Record<string, string>, hoy
 }
 export const recVars = (t: number, g: Grupo) => {
   const nom = g.nombre || 'bella', n = nombresPedidos(g.pedidos.map((p) => p.num));
+  // 10/12 (Yoan): con pago parcial, R1 dice lo que falta ("por $1.190 (lo que falta; ya recibimos $690)") y R2 lo suma al número de pedido.
+  const pa = g.parcial || 0, falta = Math.max(0, g.total - pa);
+  if (pa > 0) return t === 1 ? [nom, n, plata(falta) + ' (lo que falta; ya recibimos $' + plata(pa) + ')'] : [nom, n + ' (te faltan $' + plata(falta) + ')'];
   return t === 1 ? [nom, n, plata(g.total)] : [nom, n];
 };
 

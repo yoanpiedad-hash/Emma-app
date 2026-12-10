@@ -87,7 +87,7 @@ def comprobante_hoy(c, tel):
     import io, tempfile
     sys.path.insert(0, AQUI)
     from hacer_comprobantes import hacer
-    ahora = dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))) - dt.timedelta(minutes=int(tel[-2:]) % 50)  # otra hora por caso: dos casos en paralelo no chocan en el control de repetidos
+    ahora = dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))) - dt.timedelta(minutes=int(tel[-2:]) % 50 + int(c.get('min') or 0))  # otra hora por caso: dos casos en paralelo no chocan en el control de repetidos
     with tempfile.NamedTemporaryFile(suffix='.jpg') as f:
         hacer('', int(c['monto']), fecha=ahora.strftime('%d/%m/%Y %H:%M'), oper=str(c.get('oper') or (tel[-3:] + ahora.strftime('%H%M%S') + str(c['monto']))), ruta=f.name)
         return open(f.name, 'rb').read()
@@ -107,8 +107,11 @@ def correr_caso(c, tel, url, key, ausente):
             cfg.update({k: (dias_viaje() if v == '__viaje__' else vivo_ahora() if v == '__vivo__' else poner(v, tel)) for k, v in (p.get('cfg') or {}).items()})
             body = {'tel': tel, 'texto': poner(p.get('texto', ''), tel), 'detalle': True, 'cfg': cfg}
             if p.get('ausente'): body['ausente'] = ausente; cfg.pop('mabelAusente', None)
-            for k in ('previo', 'conv', 'imagen_base64', 'mime', 'derivado', 'repaso', 'esperas', 'cerrar_solos'):
+            for k in ('previo', 'conv', 'imagen_base64', 'mime', 'derivado', 'repaso', 'esperas', 'cerrar_solos', 'parciales'):
                 if k in p: body[k] = p[k]
+            if p.get('fixture'): body['fixture'] = poner(p['fixture'], tel)  # 10/12: fixture en un paso que no es el primero (el pedido aparece después)
+            if p.get('mensajes'):  # 10/12: varios mensajes seguidos en el mismo turno (comprobante = {monto, oper?, min?})
+                body['mensajes'] = [dict({'texto': poner(m.get('texto', ''), tel)}, **({'imagen_base64': base64.b64encode(comprobante_hoy(m['comprobante'], tel)).decode(), 'mime': 'image/jpeg'} if m.get('comprobante') else {})) for m in p['mensajes']]
             if p.get('imagen'):
                 body['imagen_base64'] = base64.b64encode(open(os.path.join(AQUI, 'comprobantes', p['imagen']), 'rb').read()).decode(); body['mime'] = 'image/jpeg'
             if p.get('comprobante'):

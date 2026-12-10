@@ -123,7 +123,7 @@ function filaCierre(x) {
     <span class="num">#${p.num}</span>
     <div style="flex:1;min-width:0"><div class="nm">${esc(c.nombre)}${comp ? ' <span class="chip li" title="Mandó comprobante o tiene un pago en revisión">💬 comprobante</span>' : ''}</div>
       <div class="small muted">${esc(l.nombre)} · ${t.art} art. · ${catTxt[x.cat]} ${ent !== 'sin_definir' ? ENTREGA_TXT[ent] : '<span class="chip li">sin entrega</span>'}${p.guardadoSinPagar ? ' · 💤 venció el ' + fechaUY(p.guardadoSinPagar.hasta, 1) : ''}</div>
-      ${av ? `<div class="small" style="color:#a07a00">📌 ${esc(av)}</div>` : ''}</div>
+      ${av ? `<div class="small" style="color:#a07a00">📌 ${esc(av)}</div>` : ''}${!p.pago && parcialP(p) > 0 ? `<div class="small" style="color:#a07a00">💸 Pagó ${fmt(parcialP(p))} de ${fmt(t.total)} · falta ${fmt(t.total - parcialP(p))}</div>` : ''}</div>
     <b class="mono">${fmt(t.total)}</b></div>`;
 }
 function cierreHTML() {

@@ -77,6 +77,9 @@ const paqById = id => (DB.paquetes || []).find(k => k.id === id);
 const pagado = p => !!p.cambio || !!p.pago || p.estado === 'listo';
 /** En Despacho se pide la cuenta de todo pedido que no tenga un pago marcado (los cambios no se cobran acá). */
 const porCobrar = p => !p.cambio && !p.pago;
+/** 10/12 (caso #15): lo que ya pagó en partes (Mabel registra cada comprobante que no llega al total). Se cobra solo lo que falta. */
+const parcialP = p => (p && Array.isArray(p.pagosParciales) ? p.pagosParciales : []).reduce((s2, x) => s2 + (+x.monto || 0), 0);
+const baseCobro = ps => ps.reduce((s2, p) => s2 + calc(p).total - parcialP(p), 0);
 /** Código de la etiqueta de GrisalExpress: EMMA + su N Orden (letras y números, con algún número; ej. EMMAHMGU5CMH). Un nombre como "Emma Pérez" no lo es. */
 const esGrisal = q => /^(ema)?emma(?=[a-z]*\d)[a-z0-9]{6,16}$/i.test(String(q).trim());
 /** Pedidos de una clienta que todavía no salieron, del más viejo al más nuevo. */
@@ -148,6 +151,7 @@ function anularPago(id) {
   // Pago con 2 medios: las dos filas de ese pedido se anulan juntas
   const ids = g.splitId ? DB.pagos.filter(x => x.splitId === g.splitId && x.pedidoId === g.pedidoId).map(x => x.id) : [id];
   DB.pagos = DB.pagos.filter(x => !ids.includes(x.id));
+  if (p && g.parcial && Array.isArray(p.pagosParciales)) { p.pagosParciales = p.pagosParciales.filter(x => !ids.includes(x.id)); if (!p.pagosParciales.length) delete p.pagosParciales; } // 10/12
   if (p && p.pago && ids.includes(p.pago.id)) {
     delete p.pago;
     if (g.antes === 'pendiente' && p.estado === 'listo') setEstado(p, 'pendiente');
@@ -286,6 +290,7 @@ function clientaHTML() {
   avisosDe(ab).reverse().forEach(t => alertas.unshift(`<div class="alert" style="background:#fff3bf;border:1px solid #e0b400;color:#5a4300;font-weight:700">📌 ${esc(t)}</div>`));
   if (h.deudas.length) { const d = h.deudas[h.deudas.length - 1]; alertas.push(`<div class="alert li">⚠️ DEUDORA: pedido sin pagar del ${fechaUY(d.fecha)} por ${fmt(d.total)}${h.deudas.length > 1 ? ' (+' + (h.deudas.length - 1) + ' más)' : ''}</div>`); }
   if (c.saldoFavor > 0) alertas.push(`<div class="alert ok">💰 Tiene ${fmt(c.saldoFavor)} a favor</div>`);
+  ab.filter(p => !p.pago && parcialP(p) > 0).forEach(p => alertas.push(`<div class="alert pe">💸 Pedido #${p.num}: pagó ${fmt(parcialP(p))} de ${fmt(calc(p).total)} · falta <b>${fmt(calc(p).total - parcialP(p))}</b></div>`)); // 10/12
   const filas = ab.map(p => {
     const l = liveById(p.liveId) || { nombre: '?' }, t = calc(p), on = D.sel.has(p.id), ent = entregaEf(p);
     return `<div class="dsp-p${on ? ' on' : ''}" data-act="despTog" data-id="${p.id}">
@@ -349,7 +354,7 @@ function dosResTxt(f, v) {
 }
 /** Cálculo del 2º medio desde el estado del formulario (para validar sin redibujar). */
 function dosV0(porCob, t, f) {
-  const tar = +cfg('tarifaEnvio') || 0, base = porCob.reduce((s2, p) => s2 + calc(p).total, 0), env = (t === 'cadeteria' || t === 'pago') && f.conEnvio ? tar : 0;
+  const tar = +cfg('tarifaEnvio') || 0, base = baseCobro(porCob), env = (t === 'cadeteria' || t === 'pago') && f.conEnvio ? tar : 0;
   return f.dos && f.cuenta && f.cuenta2 ? esperadoDos(base, env, f.cuenta, f.cuenta2, f.monto2) : null;
 }
 function salidaHTML(c, ps) {
@@ -375,9 +380,10 @@ function salidaHTML(c, ps) {
   const porCob = conP ? ps.filter(porCobrar) : [];
   const yaPag = conP ? ps.filter(p => p.pago) : [];
   let pago = '';
+  { const pp = porCob.filter(p => parcialP(p) > 0); if (pp.length) pago += `<div class="small mt" style="color:var(--wa,#b26a00)">💸 Pagó en partes: ${pp.map(p => '#' + p.num + ' ' + fmt(parcialP(p)) + ' de ' + fmt(calc(p).total) + ' (falta ' + fmt(calc(p).total - parcialP(p)) + ')').join(' · ')}</div>`; }
   if (yaPag.length) pago += `<div class="small mt" style="color:var(--ok)">✓ Ya pagó: ${yaPag.map(p => '#' + p.num + ' (' + esc(p.pago.cuenta) + (p.pago.conEnvio ? ', con envío' : '') + ')').join(' · ')}</div>`;
   if (porCob.length) {
-    const tar = +cfg('tarifaEnvio') || 0, base = porCob.reduce((s2, p) => s2 + calc(p).total, 0), env = (t === 'cadeteria' || t === 'pago') && f.conEnvio ? tar : 0, esp = esperadoDe(base, env, f.cuenta), dosV = f.dos && f.cuenta2 ? esperadoDos(base, env, f.cuenta, f.cuenta2, f.monto2) : null, auto = dosV && dosV.ok ? dosV.tot1 : esp.total;
+    const tar = +cfg('tarifaEnvio') || 0, base = baseCobro(porCob), env = (t === 'cadeteria' || t === 'pago') && f.conEnvio ? tar : 0, esp = esperadoDe(base, env, f.cuenta), dosV = f.dos && f.cuenta2 ? esperadoDos(base, env, f.cuenta, f.cuenta2, f.monto2) : null, auto = dosV && dosV.ok ? dosV.tot1 : esp.total;
     const ctas = cuentasPago(), extra = f.cuenta && f.cuenta !== 'sin' && !ctas.includes(f.cuenta) ? [f.cuenta] : [];
     pago += `<label class="lb mt">¿Cómo pagó${porCob.length < ps.length ? ' ' + numsTxt(porCob) : ''}? *</label>
       <div class="row">${ctas.concat(extra).map(cta => `<button class="b sm seg${f.cuenta === cta ? ' on' : ''}" data-act="despCuenta" data-c="${esc(cta)}">${esc(cta)}</button>`).join('')}<button class="b sm gh" data-act="despCuenta" data-c="">Otra…</button>${t === 'pago' ? '' : `<button class="b sm seg${f.cuenta === 'sin' ? ' on' : ''}" data-act="despCuenta" data-c="sin">${t === 'guardado' ? '⏳ Sin pagar · con plazo' : 'Sin confirmar'}</button>`}</div>`;
@@ -449,13 +455,14 @@ function crearPaquete(c, ps, tipo, f, sinPago) {
  *  y la diferencia con lo calculado, así la suma da lo transferido. */
 function registrarPagos(ps, f, conEnvio, paquete) {
   const tar = +cfg('tarifaEnvio') || 0, env = conEnvio ? tar : 0;
-  const base = ps.reduce((s2, p) => s2 + calc(p).total, 0);
+  const base = baseCobro(ps);
   let dos = f.cuenta2 && f.cuenta2 !== f.cuenta && num(f.monto2) > 0 ? esperadoDos(base, env, f.cuenta, f.cuenta2, f.monto2) : null;
   if (dos && !dos.ok) dos = null;
   const esp = dos ? { rec: dos.rec1, total: dos.tot1 } : esperadoDe(base, env, f.cuenta);
   const transf = f.transfEdit || f.transf !== undefined && f.transf !== '' && f.origen === 'mabel' ? num(f.transf) : esp.total;
   const orden = [...ps].sort((a, b) => (a.fechas.creado || '').localeCompare(b.fechas.creado || '') || a.num - b.num);
   const gs = orden.map(p => marcarPago(p, f.cuenta, f.origen || (paquete ? 'despacho' : 'pago')));
+  orden.forEach((p, i) => { const pa = parcialP(p); if (pa) { gs[i].monto -= pa; gs[i].parciales = pa; } }); // 10/12: lo pagado en partes ya tiene sus filas
   const g0 = gs[gs.length - 1];
   const extra = [];
   if (dos) {

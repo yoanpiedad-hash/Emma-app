@@ -1,0 +1,393 @@
+{
+ "nota": "10/12: comprobantes (caso #15): pago en espera durante el vivo, pagos en partes, dos comprobantes seguidos, 2 h desde el total, pago de más a saldo a favor.",
+ "casos": [
+  {
+   "id": "C01",
+   "nombre": "#15 completo: comprobante y datos DAC durante el vivo (sin pedido) → aparece el pedido → se aplica solo → paga el resto",
+   "tanda": "C",
+   "pasos": [
+    {
+     "cfg": {
+      "vivoEnCurso": "__vivo__"
+     },
+     "comprobante": {
+      "monto": 1190
+     }
+    },
+    {
+     "cfg": {
+      "vivoEnCurso": "__vivo__"
+     },
+     "texto": "Ya te pase el dinero para que me lo envíes hoy a DAC DE TOLEDO A NOMBRE MONICA PRUEBA CI 1 234 567 8 GRACIAS"
+    },
+    {
+     "fixture": {
+      "live_fecha": "__HOY_ISO__",
+      "nombre": "MONICA PRUEBA",
+      "pedidos": [
+       {
+        "num": 15,
+        "prendas": [
+         [
+          "VESTIDO",
+          1190,
+          1
+         ],
+         [
+          "REMERA",
+          690,
+          1
+         ]
+        ]
+       }
+      ]
+     },
+     "previo": [
+      {
+       "dir": "out",
+       "tipo": "plantilla",
+       "texto": "¡Hola MONICA! Te paso el detalle de tu pedido #15: VESTIDO: $1.190 · REMERA: $690 · Total: $1.880",
+       "hace_min": 2
+      }
+     ],
+     "repaso": true
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "1\\.190",
+     "690"
+    ],
+    "herramienta": [
+     "marcar_pagado",
+     "guardar_entrega"
+    ],
+    "campos": {
+     "15": {
+      "parciales": "^1190$",
+      "entrega": "agencia"
+     }
+    },
+    "estados": {
+     "15": "pendiente"
+    },
+    "derivado": false
+   }
+  },
+  {
+   "id": "C01b",
+   "nombre": "#15: con el vestido ya pago en partes, manda el de la remera → queda pago todo",
+   "tanda": "C",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 15,
+      "prendas": [
+       [
+        "VESTIDO",
+        1190,
+        1
+       ],
+       [
+        "REMERA",
+        690,
+        1
+       ]
+      ],
+      "datos": {
+       "pagosParciales": [
+        {
+         "id": "gprueba1",
+         "monto": 1190,
+         "cuenta": "BROU",
+         "fecha": "__AHORA__"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "te mando los 690",
+     "comprobante": {
+      "monto": 690
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "estados": {
+     "15": "listo"
+    },
+    "derivado": false,
+    "no_contiene": [
+     "[Ff]altan"
+    ]
+   }
+  },
+  {
+   "id": "C02",
+   "nombre": "Dos comprobantes seguidos (blusa $690 y vestido $1.190) en el mismo turno → los dos registrados, pedido pago",
+   "tanda": "C",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 15,
+      "prendas": [
+       [
+        "VESTIDO",
+        1190,
+        1
+       ],
+       [
+        "REMERA",
+        690,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "mensajes": [
+      {
+       "comprobante": {
+        "monto": 690
+       }
+      },
+      {
+       "texto": "Eso la blusa"
+      },
+      {
+       "texto": "Eso el vestido"
+      },
+      {
+       "comprobante": {
+        "monto": 1190,
+        "min": 2
+       }
+      }
+     ]
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "estados": {
+     "15": "listo"
+    },
+    "derivado": false
+   }
+  },
+  {
+   "id": "C03",
+   "nombre": "Pago parcial: comprobante de $690 con total $1.880 → 'Recibido $690, faltan $1.190', sin pasar a Yanaina",
+   "tanda": "C",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 15,
+      "prendas": [
+       [
+        "VESTIDO",
+        1190,
+        1
+       ],
+       [
+        "REMERA",
+        690,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "te mando lo de la blusa",
+     "comprobante": {
+      "monto": 690
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "690",
+     "1\\.190"
+    ],
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "campos": {
+     "15": {
+      "parciales": "^690$"
+     }
+    },
+    "estados": {
+     "15": "pendiente"
+    },
+    "derivado": false
+   }
+  },
+  {
+   "id": "C04",
+   "nombre": "Pago parcial 2 h 10 min después del total → pasa a Yanaina",
+   "tanda": "C",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 15,
+      "prendas": [
+       [
+        "VESTIDO",
+        1190,
+        1
+       ],
+       [
+        "REMERA",
+        690,
+        1
+       ]
+      ],
+      "datos": {
+       "pagosParciales": [
+        {
+         "id": "gprueba2",
+         "monto": 690,
+         "cuenta": "BROU",
+         "fecha": "__AHORA__"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "previo": [
+      {
+       "dir": "out",
+       "tipo": "plantilla",
+       "texto": "Te paso el detalle de tu pedido #15",
+       "hace_min": 130
+      }
+     ],
+     "parciales": true
+    }
+   ],
+   "espera": {
+    "derivado": true,
+    "derivado_contiene": [
+     "no completó"
+    ]
+   }
+  },
+  {
+   "id": "C04b",
+   "nombre": "Pago parcial 30 min después del total → todavía no pasa a Yanaina",
+   "tanda": "C",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 15,
+      "prendas": [
+       [
+        "VESTIDO",
+        1190,
+        1
+       ],
+       [
+        "REMERA",
+        690,
+        1
+       ]
+      ],
+      "datos": {
+       "pagosParciales": [
+        {
+         "id": "gprueba3",
+         "monto": 690,
+         "cuenta": "BROU",
+         "fecha": "__AHORA__"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "previo": [
+      {
+       "dir": "out",
+       "tipo": "plantilla",
+       "texto": "Te paso el detalle de tu pedido #15",
+       "hace_min": 30
+      }
+     ],
+     "parciales": true
+    }
+   ],
+   "espera": {
+    "derivado": false
+   }
+  },
+  {
+   "id": "C05",
+   "nombre": "Pagó de más ($1.300 con total $1.190) → pago + $110 a favor + nota al equipo",
+   "tanda": "C",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 15,
+      "prendas": [
+       [
+        "VESTIDO",
+        1190,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "listo te transferí",
+     "comprobante": {
+      "monto": 1300
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "110",
+     "favor"
+    ],
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "estados": {
+     "15": "listo"
+    },
+    "derivado_contiene": [
+     "saldo a favor"
+    ]
+   }
+  }
+ ]
+}

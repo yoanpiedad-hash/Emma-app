@@ -7,7 +7,7 @@
 // y siempre se chequean el WABA ID y el phone number ID de cada aviso.
 // Interruptores en la tabla config: mabelActiva (false = Mabel muda) y mabelSolo (lista de teléfonos; si tiene algo, solo atiende a esos).
 import { resolverPendientes } from './tools.ts';
-import { sb, cargarClienta, hoyUY, ahoraTxtUY, uid, telKeyDe, leerConfig, conCfgPrueba, novedadesVigentes, horariosRetiroTexto, tarifaDe, mpDe, buscarPedido, ejecutar, HERRAMIENTAS, pasarAYanaina, sinSalida, pausaTexto, salidaPrevista, FRASE_PASE_AUSENTE, registrarDerivado, resolverPorEquipo, FRASE_PASE, RE_PASE, categoriaDe, esAck, esPregunta, vincularPedido, confirmarPedido, revisarEsperas, marcarPregunta, cerrarSolos, vivoEnCurso, pareceCatalogo, vencerPedidosWeb, type Ctx } from './tools.ts';
+import { sb, cargarClienta, hoyUY, ahoraTxtUY, uid, telKeyDe, leerConfig, conCfgPrueba, novedadesVigentes, horariosRetiroTexto, tarifaDe, mpDe, buscarPedido, ejecutar, HERRAMIENTAS, pasarAYanaina, sinSalida, pausaTexto, salidaPrevista, FRASE_PASE_AUSENTE, registrarDerivado, resolverPorEquipo, FRASE_PASE, RE_PASE, categoriaDe, esAck, esPregunta, vincularPedido, confirmarPedido, revisarEsperas, marcarPregunta, cerrarSolos, vivoEnCurso, pareceCatalogo, vencerPedidosWeb, aplicarEspera, revisarParciales, conservarEspera, type Ctx } from './tools.ts';
 import { SYSTEM_BASE } from './prompt.ts';
 import { proximosVivosTexto } from './vivo.ts';
 import { casosTexto, HERR_NOVEDAD_ENVIO, novedadEnvio, grisalTk, mensajeDeGrisal } from './envios.ts';
@@ -208,6 +208,7 @@ async function ingestarEco(e: any) {
     await resolverPorEquipo(telKey).catch(() => 0);
     return;
   }
+  Object.assign(datos, conservarEspera(ex?.datos)); // 10/12
   await sb.from('conversaciones').upsert({ id: telKey, datos, borrado: false, actualizado: ahora.toISOString() }, { onConflict: 'id' });
   await resolverPorEquipo(telKey).catch(() => 0); // 14/11 tarde: el equipo le contestó: el pendiente queda resuelto ("equipo respondió")
 }
@@ -421,7 +422,7 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
     cfg.linkCambios ? 'POLÍTICA DE CAMBIOS (link para pasarle si pregunta por cambios): ' + String(cfg.linkCambios) : '',
     // 20/11 (D-3): VIVO siempre dice si hay o no; con vivo, el link fijo (Config linkVivo). TOTAL solo si tiene un pedido de ese vivo.
     !liveActivo ? 'VIVO: no hay vivo en curso. Los totales de los vivos anteriores ya se mandaron: atendé normal (comprobantes, entrega, cuentas si las pide). No digas "cuando termine el vivo" ni pases el link del vivo.'
-      : 'VIVO: hay un vivo en curso ahora. Link para conectarse: ' + String(cfg.linkVivo || 'tiktok.com/@emma_indumentaria/live') + '. ' + (!(estado?.pedidos_abiertos || []).some((p: any) => p.fecha_live === liveActivo) ? 'Esta clienta no tiene pedido en este vivo.' : totalEnviado ? 'TOTAL: ya se le mandó el total de su pedido (puede pagar).' : 'TOTAL: todavía NO se le mandó el total de su pedido de este vivo (puede seguir sumando).'),
+      : 'VIVO: hay un vivo en curso ahora. Link para conectarse: ' + String(cfg.linkVivo || 'tiktok.com/@emma_indumentaria/live') + '. ' + (!(estado?.pedidos_abiertos || []).some((p: any) => p.fecha_live === liveActivo) ? 'Esta clienta no tiene pedido en este vivo.' : totalEnviado ? 'TOTAL: ya se le mandó el total de su pedido (puede pagar).' : 'TOTAL: todavía NO se le mandó el total de su pedido de este vivo (puede seguir sumando).') + ' Si durante el vivo manda un comprobante o datos de entrega, registralos igual con marcar_pagado o guardar_entrega aunque no tenga pedido o total: quedan anotados y se descuentan o cargan solos cuando salga el total. Nunca digas "quedó por acá" sin registrarlo.',
     delCatalogo ? 'PEDIDO DEL CATÁLOGO WEB: el mensaje de la clienta es la lista que arma el catálogo web (prendas con código, talle y precio). Es la ÚNICA excepción a "vendemos solo en los vivos" (CONSULTAS DE PRENDAS no se aplica a este mensaje): llamá crear_pedido_web (sin parámetros, lee el mensaje tal como llegó) y seguí lo que devuelve. No digas por tu cuenta qué hay o qué no hay, ni hagas cuentas: el total, el plazo y lo que no queda salen de la herramienta. Para cualquier otra consulta de prendas que no venga del catálogo, la regla de los vivos sigue igual.' : '',
     `FORMAS DE PAGO (texto oficial de Config; no lo reenvíes salvo que la clienta lo pida):\n${typeof cfg.msgPago === 'string' ? cfg.msgPago : '(no cargado)'}`,
     devuelta ? 'CONVERSACIÓN DEVUELTA POR YANAINA: Yanaina atendió esta conversación y te la devolvió. Lo que haya quedado pendiente o mal en tus mensajes anteriores ya lo resolvió ella (pudo cambiar prendas, total o marcar el pago en la app). El ESTADO ACTUAL es la verdad: no pidas disculpas ni expliques diferencias con lo que dijiste antes; seguí desde ahí con lo que la clienta pide ahora.' + (cv?.datos?.notaDevuelta ? ' NOTA DE YANAINA AL DEVOLVERLA (tenela en cuenta; no se la cites a la clienta): ' + String(cv.datos.notaDevuelta).slice(0, 400) : '') : '',
@@ -438,6 +439,8 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
   const system = [{ type: 'text', text: SYSTEM_BASE, cache_control: { type: 'ephemeral' } }, { type: 'text', text: dinamico }];
 
   const bloques: any[] = [];
+  await Promise.all(lote.map((m: any) => m.media ? leerComprobante(m) : null)); // 10/12: lectura de cada comprobante (queda en el texto del mensaje)
+  ctx.medias = [];
   for (const m of lote) {
     if (m.media) {
       const { data: blob, error } = await sb.storage.from('comprobantes').download(m.media.path);
@@ -449,6 +452,7 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
           try { const pdf = await getDocumentProxy(new Uint8Array(buf)); const { text } = await extractText(pdf, { mergePages: true }); const tx = String(text || '').replace(/\s+/g, ' ').trim(); if (tx) bloques.push({ type: 'text', text: '(Texto del PDF adjunto: ' + tx.slice(0, 1500) + ')' }); } catch (_) { /* sin texto */ }
         }
         ctx.media = m.media;
+        ctx.medias.push({ path: m.media.path, sha256: m.media.sha256 || '', mime: m.media.mime || 'image/jpeg', lectura: m.media.lectura || null });
       }
     }
     bloques.push({ type: 'text', text: String(m.texto || '').trim() || (m.media ? '(archivo adjunto)' : '(mensaje vacío)') });
@@ -501,6 +505,45 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
 //    contesta y después vuelve a mirar si llegaron mensajes mientras tanto.
 // 3) Los ids que se están atendiendo quedan anotados en el turno; si el proceso se corta antes de
 //    contestar, el próximo turno los vuelve a poner pendientes (mensaje reclamado sin respuesta).
+// 10/12 (caso #15): cada foto o PDF se lee apenas llega (también durante el vivo) con un modelo chico. Si es un comprobante, la lectura
+// queda escrita en el mensaje ("[comprobante: $1.190, Mi Dinero, 09/12 13:57, op. 1234]"): así figura en el historial que ve Mabel
+// en los turnos siguientes, y marcar_pagado elige el comprobante de cada monto. Si la lectura falla, no frena nada (Mabel igual ve el archivo).
+const MODELO_LECTURA = ENV('MABEL_MODELO_LECTURA') || 'claude-haiku-5-5';
+const LECTURA_SYS = 'Mirás un archivo que mandó una clienta por WhatsApp a una tienda de ropa de Uruguay. Contestá SOLO un JSON, sin texto alrededor: {"es_comprobante": true|false, "monto": número en pesos sin puntos, "cuenta_destino": "banco o billetera de destino tal como figura (BROU, Mi Dinero, OCA, Prex, Mercado Pago, Itaú, Santander…)", "titular_destino": "", "banco_origen": "", "fecha": "AAAA-MM-DD", "hora": "HH:MM", "operacion": "número de operación o referencia"}. es_comprobante = comprobante de transferencia, depósito o pago. Si no lo es, {"es_comprobante": false}. Lo que no se vea, vacío.';
+const plataTxt = (n: number) => '$' + Math.round(n).toLocaleString('es-UY');
+function lineaLectura(L: any) {
+  if (!L?.es_comprobante) return '';
+  const f = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(L.fecha || ''));
+  return '[comprobante: ' + [+L.monto > 0 ? plataTxt(+L.monto) : 'monto sin leer', L.cuenta_destino || '', [f ? f[2] + '/' + f[1] : '', L.hora || ''].filter(Boolean).join(' '), L.operacion ? 'op. ' + L.operacion : ''].filter(Boolean).join(', ') + ']';
+}
+async function leerComprobante(m: any): Promise<any> {
+  if (!m?.media?.path) return null;
+  if (m.media.lectura) return m.media.lectura;
+  try {
+    const { data: blob, error } = await sb.storage.from('comprobantes').download(m.media.path);
+    if (error || !blob) return null;
+    const buf = new Uint8Array(await blob.arrayBuffer()), mime = String(m.media.mime || 'image/jpeg').split(';')[0], esPdf = mime.includes('pdf');
+    if (!esPdf && !/^image\/(jpeg|png|gif|webp)$/.test(mime)) return null;
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', headers: { 'x-api-key': ENV('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: MODELO_LECTURA, max_tokens: 300, system: LECTURA_SYS, messages: [{ role: 'user', content: [esPdf ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64(buf) } } : { type: 'image', source: { type: 'base64', media_type: mime, data: b64(buf) } }, { type: 'text', text: 'Leé el archivo.' }] }] }),
+    });
+    if (!r.ok) { console.error('lectura:', r.status); return null; }
+    const j = await r.json(), tx = String((j.content || []).map((b: any) => b.text || '').join('')).trim();
+    const L = JSON.parse((tx.match(/\{[\s\S]*\}/) || ['{}'])[0]);
+    L.monto = Math.round(+String(L.monto ?? '').toString().replace(/[^\d.,]/g, '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.') || 0);
+    const linea = lineaLectura(L);
+    const media = { ...m.media, lectura: L };
+    const texto = linea ? [String(m.texto || '').trim(), linea].filter(Boolean).join(' ') : m.texto;
+    await sb.from('mabel_mensajes').update({ media, ...(linea ? { texto } : {}) }).eq('id', m.id);
+    m.media = media; if (linea) m.texto = texto;
+    return L;
+  } catch (e) { console.error('lectura:', (e as Error).message || e); return null; }
+}
+async function pendienteConArchivo(telKey: string) {
+  const { count } = await sb.from('mabel_mensajes').select('id', { count: 'exact', head: true }).eq('tel_key', telKey).eq('direccion', 'in').eq('procesado', false).not('media', 'is', null);
+  return (count || 0) > 0;
+}
 async function pendienteMasNuevo(telKey: string) {
   const { data } = await sb.from('mabel_mensajes').select('creado').eq('tel_key', telKey).eq('direccion', 'in').eq('procesado', false).order('creado', { ascending: false }).limit(1);
   return data?.[0] ? Date.parse(data[0].creado) : 0;
@@ -536,13 +579,16 @@ async function salirEspera(telKey: string) {
 }
 async function procesar(telKey: string, wa: string, opts: { dry?: boolean; esperar?: boolean; desdeRepaso?: boolean } = {}) {
   if (opts.esperar !== false) {
+    // 10/12 (caso #15): con fotos o PDF de por medio se espera a que pasen 10 s sin mensajes nuevos (hasta 45 s), así varios comprobantes
+    // seguidos se leen y se registran juntos. Solo texto: 4 s, como antes.
     await sleep(4000);
-    for (let i = 0; i < 6; i++) {
+    const t0 = Date.now();
+    for (let i = 0; i < 14; i++) {
       const t = await pendienteMasNuevo(telKey);
       if (!t) break;
-      const edad = Date.now() - t;
-      if (edad >= 4000) break;
-      await sleep(4000 - edad + 300);
+      const quieto = (await pendienteConArchivo(telKey)) ? 10000 : 4000, edad = Date.now() - t;
+      if (edad >= quieto || Date.now() - t0 > 41000) break;
+      await sleep(Math.min(quieto - edad + 300, 41000 - (Date.now() - t0) + 300));
     }
   }
   let ultima: any = { respuesta: null, motivo: 'sin mensajes pendientes' };
@@ -835,7 +881,7 @@ async function repasarPendientes(soloTel = '', dry = false) {
   if (!soloTel && !dry) { try { const n = await vencerPedidosWeb(); if (n) hechos.push({ pedidos_web_vencidos: n }); } catch (e) { hechos.push({ pedidos_web_vencidos: 'error ' + String((e as Error).message || e).slice(0, 120) }); } }
   // 25/11: antes traía las primeras 500 de todas (ya había 486): ahora solo las que el repaso puede necesitar
   const qc = sb.from('conversaciones').select('id,datos').eq('borrado', false);
-  const { data: convs, error: eCv } = await (soloTel ? qc.eq('id', soloTel) : qc.or('datos->>estado.eq.yanaina,datos->>estado.eq.espera_tecnica,datos->>devuelta.not.is.null,datos->>buscar.not.is.null').limit(2000));
+  const { data: convs, error: eCv } = await (soloTel ? qc.eq('id', soloTel) : qc.or('datos->>estado.eq.yanaina,datos->>estado.eq.espera_tecnica,datos->>devuelta.not.is.null,datos->>buscar.not.is.null,datos->>pagoEspera.not.is.null,datos->>entregaEspera.not.is.null').limit(2000));
   if (eCv) return [{ motivo: 'error al leer conversaciones: ' + eCv.message }];
   // Clientas en espera de que aparezca su pedido (vincular_pedido sin resultado durante el vivo)
   for (const c of (convs || []).filter((c: any) => c.datos?.buscar && c.datos.buscar.hasta > ahora && !equipo.includes(c.id) && !/^99000\d{3}$/.test(c.id)).slice(0, 10)) {
@@ -882,6 +928,23 @@ async function repasarPendientes(soloTel = '', dry = false) {
       hechos.push({ tel: c.id, aviso_pase: true, respuesta: ps.frase });
     } catch (e) { hechos.push({ tel: c.id, aviso_pase: 'error ' + String((e as Error).message || e).slice(0, 120) }); }
   }
+  // 10/12 (caso #15): pagos y datos de entrega que mandó antes del total. Con el pedido y el total ya mandados, se aplican solos y se le avisa.
+  for (const c of (convs || []).filter((c: any) => (c.datos?.pagoEspera?.length || c.datos?.entregaEspera) && !equipo.includes(c.id) && (!solo.length || solo.includes(c.id)) && (soloTel ? c.id === soloTel : !/^99000\d{3}$/.test(c.id))).slice(0, 20)) {
+    try {
+      const r = await aplicarEspera(c.id); if (!r) continue;
+      let enviado = false;
+      if (r.mensaje) {
+        const { data: um } = await sb.from('mabel_mensajes').select('creado').eq('tel_key', c.id).eq('direccion', 'in').order('creado', { ascending: false }).limit(1);
+        if (um?.[0] && new Date(um[0].creado).getTime() > Date.now() - 23 * 3600e3) {
+          const id = dry ? uid('dryout') : await enviar('598' + c.id, r.mensaje);
+          await sb.from('mabel_mensajes').insert({ id, tel_key: c.id, wa_id: '598' + c.id, direccion: 'out', tipo: 'text', texto: r.mensaje, procesado: true });
+          enviado = true;
+        }
+      }
+      hechos.push({ tel: c.id, espera: r.hecho, ...(r.mensaje ? { respuesta: r.mensaje, enviado } : {}) });
+    } catch (e) { hechos.push({ tel: c.id, espera: 'error ' + String((e as Error).message || e).slice(0, 120) }); }
+  }
+  if (!dry && !soloTel) { try { hechos.push(...await revisarParciales()); } catch (e) { hechos.push({ parciales: 'error ' + String((e as Error).message || e).slice(0, 120) }); } }
   const apiCaida = !!(await estadoApi(!!soloTel && esTelPrueba(soloTel)).catch(() => ({} as any)))?.caida;
   const cand = (convs || []).filter((c: any) => {
     const d = c.datos || {}, rep = d.repaso || '';
@@ -1209,7 +1272,7 @@ Deno.serve(async (req) => {
         await sb.from('derivados').upsert({ id: dd.id, datos: dd, borrado: false }, { onConflict: 'id' });
       }
       // 26/11 (banco): pasos que corren el repaso de esperas (Parte A) o el cierre solo (Parte B) de esta clienta, sin Claude
-      const verPedidos = async () => { const { data: pp } = await sb.from('pedidos').select('num,estado,datos').eq('clienta_id', 'cb' + telKey).eq('borrado', false); return (pp || []).map((x: any) => ({ num: x.num, estado: x.estado, esperaPedido: x.datos?.esperaPedido || null, preguntaEnvio: x.datos?.preguntaEnvio || null, entrega: x.datos?.entrega, avisoDespacho: x.datos?.avisoDespacho || null, horarioEnvio: x.datos?.horarioEnvio || null })); };
+      const verPedidos = async () => { const { data: pp } = await sb.from('pedidos').select('num,estado,datos').eq('clienta_id', 'cb' + telKey).eq('borrado', false); return (pp || []).map((x: any) => ({ num: x.num, estado: x.estado, parciales: (x.datos?.pagosParciales || []).reduce((a: number, y: any) => a + (+y.monto || 0), 0) || null, pagado: !!x.datos?.pago, esperaPedido: x.datos?.esperaPedido || null, preguntaEnvio: x.datos?.preguntaEnvio || null, entrega: x.datos?.entrega, avisoDespacho: x.datos?.avisoDespacho || null, horarioEnvio: x.datos?.horarioEnvio || null })); };
       const verDv = async () => { const { data: dv } = await sb.from('derivados').select('datos').eq('datos->>telKey', telKey).eq('borrado', false); return (dv || []).map((x: any) => x.datos); };
       if (b.esperas || b.cerrar_solos) {
         const hechos = b.esperas ? await revisarEsperas(['cb' + telKey]) : await cerrarSolos([telKey], { desde: '' });
@@ -1223,12 +1286,22 @@ Deno.serve(async (req) => {
           const h = (hechos || []).find((x: any) => x.tel === telKey) || {};
           const { data: rg } = await sb.from('mabel_registro').select('resultado,motivo,herramientas').eq('tel_key', telKey).order('creado', { ascending: false }).limit(1);
           const { data: dv } = await sb.from('derivados').select('datos').eq('datos->>telKey', telKey).eq('borrado', false);
-          return Response.json({ respuesta: h.respuesta || null, motivo: h.nota || h.silencio || null, hechos, registro: rg?.[0] || null, derivados: (dv || []).map((x: any) => x.datos).filter((d: any) => !d.resuelto), derivados_todos: (dv || []).map((x: any) => x.datos) });
+          return Response.json({ respuesta: h.respuesta || null, motivo: h.nota || h.silencio || h.espera || null, hechos, pedidos: await verPedidos(), registro: rg?.[0] || null, derivados: (dv || []).map((x: any) => x.datos).filter((d: any) => !d.resuelto), derivados_todos: (dv || []).map((x: any) => x.datos) });
         });
+      }
+      if (b.parciales) { // 10/12 (banco): pagos en partes sin completar 2 h después del total (solo esta clienta)
+        const hechos = await revisarParciales('cb' + telKey), dt = await verDv();
+        return Response.json({ respuesta: null, motivo: JSON.stringify(hechos).slice(0, 300), hechos, pedidos: await verPedidos(), derivados: dt.filter((d: any) => !d.resuelto), derivados_todos: dt });
+      }
+      // 10/12 (banco): varios mensajes seguidos en el mismo turno (ej. dos comprobantes con su texto)
+      if (Array.isArray(b.mensajes)) for (const [i, mm] of b.mensajes.entries()) {
+        let md: any = null;
+        if (mm.imagen_base64) { const bin = Uint8Array.from(atob(mm.imagen_base64), (c) => c.charCodeAt(0)); md = await guardarMedia(telKey, uid('test'), bin, mm.mime || 'image/jpeg'); }
+        await sb.from('mabel_mensajes').insert({ id: uid('test'), tel_key: telKey, wa_id: wa, direccion: 'in', tipo: md ? 'image' : 'text', texto: String(mm.texto || ''), media: md, procesado: false, creado: new Date(Date.now() - (b.mensajes.length - i) * 3000).toISOString() });
       }
       let media: any = null;
       if (b.imagen_base64) { const bin = Uint8Array.from(atob(b.imagen_base64), (c) => c.charCodeAt(0)); media = await guardarMedia(telKey, uid('test'), bin, b.mime || 'image/jpeg'); if (b.sha256) media.sha256 = String(b.sha256); }
-      await sb.from('mabel_mensajes').insert({ id: uid('test'), tel_key: telKey, wa_id: wa, direccion: 'in', tipo: media ? 'image' : 'text', texto: b.texto || '', media, procesado: false });
+      if (!Array.isArray(b.mensajes) || b.texto || media) await sb.from('mabel_mensajes').insert({ id: uid('test'), tel_key: telKey, wa_id: wa, direccion: 'in', tipo: media ? 'image' : 'text', texto: b.texto || '', media, procesado: false });
       const cp: Record<string, any> = b.cfg && typeof b.cfg === 'object' ? { ...b.cfg } : {};
       if (b.ausente && typeof b.ausente === 'object') cp.mabelAusente = b.ausente;
       if (b.ausente === false) cp.mabelAusente = null; // prueba sin el modo ausente aunque esté prendido en la real

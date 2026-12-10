@@ -2327,7 +2327,7 @@ function pagosPorPedido() { const m = new Map(); for (const g of DB.pagos || [])
 /** Cobrado = tiene un pago marcado (Despacho / Pagos). Pedidos que no pasaron por Despacho nuevo (sin paquete): listo o enviado cuenta como cobrado, como antes. */
 function cobradoP(p, gs) {
   if (p.cambio) return false;
-  if (p.pago || (gs && gs.length)) return true;
+  if (p.pago || (gs && gs.some(g => !g.parcial))) return true;   // 10/12: un pago parcial no lo deja cobrado
   return !p.paqueteId && esCobrado(p.estado);   // Despacho nuevo siempre deja paqueteId; lo de antes (Salidas viejo) cuenta por estado
 }
 function resumenLive(l, costos, pagosMap) {
