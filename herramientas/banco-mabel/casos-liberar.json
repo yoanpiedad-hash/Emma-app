@@ -31,7 +31,7 @@
    "espera": {
     "envia": true,
     "contiene": [
-     "Te recuerdo que tu pedido #27 de \\$1\\.180",
+     "Te recuerdo que (el plazo de )?tu pedido #27 de \\$1\\.180",
      "TikTok"
     ],
     "derivado": false

@@ -500,7 +500,7 @@
    "espera": {
     "envia": true,
     "contiene": [
-     "Te recuerdo que tu pedido #21 de \\$1\\.580"
+     "Te recuerdo que (el plazo de )?tu pedido #21 de \\$1\\.580"
     ],
     "no_contiene": [
      "#33",

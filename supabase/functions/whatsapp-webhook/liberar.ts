@@ -269,19 +269,19 @@ export async function liberacionContexto(ctx: Ctx, cfg: Record<string, any>, liv
       if (await antesDelTotal(ctx, [r], lives)) continue;
       let vencido = false, hasta = '';
       if (p.web?.pagarHasta) { const t = Date.parse(p.web.pagarHasta); if (!Number.isFinite(t)) continue; if (fechaMs(t) > hoy) continue; vencido = t <= ahora; hasta = horaPlazoTxt(p.web.pagarHasta).replace(/^el \S+ \d+\/\d+/, 'hoy'); }
-      else { const fp = String(l?.datos?.fechaPagoISO || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(fp) || fp > hoy) continue; vencido = fp < hoy || h >= '16:00'; hasta = 'hoy a las 16'; }
+      else { const fp = String(l?.datos?.fechaPagoISO || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(fp) || fp > hoy) continue; vencido = fp < hoy || h >= '16:00'; hasta = 'hoy a las 16'; if (fp < hoy) { const ay = new Date(Date.parse(hoy + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10); hasta = fp === ay ? 'ayer a las 16' : 'el ' + fp.slice(8, 10) + '/' + fp.slice(5, 7) + ' a las 16'; } }
       const falta = Math.max(0, calcTotal(p, l) - parcialDe(p));
       if (falta > 0) deben.push({ num: +p.num, falta, vencido, hasta });
     }
     // Si ya dice que viene, retira o paga, no se le recuerda nada: se le confirma.
     const viene = (ctx.textos || []).some((t) => RE_VIENE.test(String(t || '')));
-    if (deben.length && !viene && !dijo(/antes que nada: ten[eé]s pendiente|te recuerdo que tu pedido|te recuerdo que tus pedidos/i, desdeHoy)) {
+    if (deben.length && !viene && !dijo(/antes que nada: ten[eé]s pendiente|te recuerdo que tu pedido|te recuerdo que tus pedidos|te recuerdo que el plazo de tus? pedidos?/i, desdeHoy)) {
       deben.sort((x, y) => x.num - y.num);
       const lista = deben.map((x) => '#' + x.num + ' de ' + pesos(x.falta)), varios = deben.length > 1;
       const ped = varios ? 'tus pedidos ' + lista.slice(0, -1).join(', ') + ' y ' + lista[lista.length - 1] : 'tu pedido ' + lista[0];
       const todosVencidos = deben.every((x) => x.vencido), alguno = deben.find((x) => !x.vencido);
       const txt = todosVencidos
-        ? `Te recuerdo que ${ped} ya ${varios ? 'vencieron' : 'venció'}: si no ${varios ? 'los' : 'lo'} abonás, se ${varios ? 'liberan' : 'libera'}.`
+        ? `Te recuerdo que el plazo de ${ped} venció${new Set(deben.map((x) => x.hasta)).size === 1 ? ' ' + deben[0].hasta : ''}. Si ${varios ? 'los' : 'lo'} querés, ${varios ? 'abonalos' : 'abonalo'} cuanto antes así no se ${varios ? 'liberan' : 'libera'} 🫶`
         : `Te recuerdo que ${ped} ${varios ? 'los' : 'lo'} podés abonar hasta ${alguno!.hasta} 🫶`;
       out.pendiente = true;
       out.lineas.push(`PAGO PENDIENTE (todavía no se lo dijiste hoy): en tu respuesta${presentada ? '' : ', después de presentarte'}, decile esto tal cual: "${txt}" y contestá lo que preguntó. Una sola vez: no lo repitas en los mensajes siguientes.`);
