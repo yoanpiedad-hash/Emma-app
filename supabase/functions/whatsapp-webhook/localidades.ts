@@ -1,11 +1,11 @@
 // 10/12 (tanda 3, agencia): localidades de Uruguay → departamento, para no preguntarle a la clienta lo que se sabe.
 // Única en la lista → se completa sola. Parecida (error de tipeo) → se confirma ("¿Las Piedras, Canelones?").
 // En dos departamentos → se confirma con los dos ("¿San Antonio, de Canelones o de Salto?"). No aparece → se pregunta.
-// Los barrios de Montevideo (barrioCanon de tools.ts, que se pasa como esBarrioMvd) cuentan como Montevideo.
+// Los barrios de la lista de Grisal (barrioDe en tools.ts) cuentan como Montevideo, o Canelones si son de esa zona.
 
 const L: Record<string, string> = {
   Montevideo: 'Montevideo, Santiago Vázquez, Pajas Blancas, Abayubá, Colón, Portones, Tres Cruces, Piedras Blancas, Paso Molino, Cerro, Unión, Malvín, Carrasco, Pocitos, Punta Carretas, Sayago, Peñarol, Manga, Casavalle, Maroñas, Belvedere, Prado, Aguada, Cordón, Centro, Ciudad Vieja, Buceo, Parque Batlle, La Blanqueada, Punta Gorda, Lezica, Melilla, Casabó, La Teja, Nuevo París, Paso de la Arena, Toledo Chico, Punta de Rieles, Villa García, Jardines del Hipódromo, Flor de Maroñas, Villa Española, Goes, Reducto, Brazo Oriental, Atahualpa, Capurro, Bella Vista, Larrañaga, Villa Dolores, Malvín Norte, Las Canteras, Carrasco Norte, Bañados de Carrasco, Cerro Norte, Casavalle, Conciliación, Paso de las Duranas, Aires Puros, Jacinto Vera, La Figurita, Palermo, Barrio Sur, Parque Rodó, La Comercial, Villa Muñoz, Mercado Modelo, Nuevo Centro',
-  Canelones: 'Canelones, Santa Lucía, Las Piedras, La Paz, Progreso, Pando, Barros Blancos, Joaquín Suárez, Toledo, Suárez, Sauce, Empalme Olmos, Olmos, Atlántida, Parque del Plata, La Floresta, Salinas, Marindia, Pinamar, Neptunia, Solymar, Lagomar, El Pinar, Shangrilá, San José de Carrasco, Colonia Nicolich, Paso Carrasco, Ciudad de la Costa, Barra de Carrasco, Lomas de Solymar, Médanos de Solymar, Colinas de Solymar, Parque Carrasco, Lomas de Carrasco, Costa Azul, Cuchilla Alta, Jaureguiberry, Santa Lucía del Este, Biarritz, Las Vegas, Guazú-Virá, San Luis, Los Titanes, La Tuna, Araminda, Argentino, Santa Ana, Bello Horizonte, Estación Atlántida, Villa Argentina, Las Toscas, Soca, Tala, San Ramón, San Jacinto, San Bautista, Santa Rosa, Migues, Montes, Los Cerrillos, Cerrillos, Aguas Corrientes, Juanicó, Villa Crespo, 18 de Mayo, Dieciocho de Mayo, Villa San José, Haras del Lago, Fortín de Santa Rosa, Totoral del Sauce, Camino del Andaluz, Villa Aeroparque, Altos de la Tahona, La Tahona, Villa Felicidad, Fracción sobre Ruta 74, San Antonio, Castellanos, Paso de la Cadena, Piedra del Toro, Cruz de los Caminos, Rinconada, Atlántida Norte, Parque del Plata Norte, Sofía Santos, Emilio Castelar, Viejo Molino, El Galeón, Remanso de Neptunia, Pinares de Solymar, Seis Hermanos, Villa Hadita, Barrio Copola, Instrucciones, Villa Nueva',
+  Canelones: 'Canelones, Santa Lucía, Las Piedras, La Paz, Progreso, Pando, Barros Blancos, Joaquín Suárez, Toledo, Suárez, Sauce, Empalme Olmos, Olmos, Atlántida, Parque del Plata, La Floresta, Salinas, Marindia, Pinamar, Neptunia, Solymar, Lagomar, El Pinar, Shangrilá, San José de Carrasco, Colonia Nicolich, Paso Carrasco, Ciudad de la Costa, Barra de Carrasco, Lomas de Solymar, Médanos de Solymar, Colinas de Solymar, Parque Carrasco, Lomas de Carrasco, Costa Azul, Cuchilla Alta, Jaureguiberry, Santa Lucía del Este, Biarritz, Las Vegas, Las Brujas, Guazú-Virá, San Luis, Los Titanes, La Tuna, Araminda, Argentino, Santa Ana, Bello Horizonte, Estación Atlántida, Villa Argentina, Las Toscas, Soca, Tala, San Ramón, San Jacinto, San Bautista, Santa Rosa, Migues, Montes, Los Cerrillos, Cerrillos, Aguas Corrientes, Juanicó, Villa Crespo, 18 de Mayo, Dieciocho de Mayo, Villa San José, Haras del Lago, Fortín de Santa Rosa, Totoral del Sauce, Camino del Andaluz, Villa Aeroparque, Altos de la Tahona, La Tahona, Villa Felicidad, Fracción sobre Ruta 74, San Antonio, Castellanos, Paso de la Cadena, Piedra del Toro, Cruz de los Caminos, Rinconada, Atlántida Norte, Parque del Plata Norte, Sofía Santos, Emilio Castelar, Viejo Molino, El Galeón, Remanso de Neptunia, Pinares de Solymar, Seis Hermanos, Villa Hadita, Barrio Copola, Instrucciones, Villa Nueva',
   Maldonado: 'Maldonado, San Carlos, Punta del Este, Piriápolis, Pan de Azúcar, Aiguá, Garzón, José Ignacio, La Barra, Manantiales, Solís Grande, Gregorio Aznárez, Las Flores, Playa Hermosa, Playa Verde, Punta Colorada, Punta Ballena, Balneario Buenos Aires, Cerro Pelado, Maldonado Nuevo, Pinares, El Tesoro, Sauce de Portezuelo, Ocean Park, Chihuahua, Las Grutas, Bella Vista, Nueva Carrara, Hipódromo, Balneario Solís, Punta Negra, Estación Las Flores, Los Talas, Pueblo Edén, Faro José Ignacio',
   Rocha: 'Rocha, Chuy, Castillos, Lascano, La Paloma, La Coronilla, Punta del Diablo, Cabo Polonio, Aguas Dulces, Barra de Valizas, Valizas, La Pedrera, Cebollatí, Velázquez, 18 de Julio, Dieciocho de Julio, San Luis al Medio, La Aguada, Costa Azul, Arachania, Barra de Chuy, Puimayen, Punta Rubia, Diamante, Antoniópolis, San Antonio',
   Lavalleja: 'Minas, José Pedro Varela, Solís de Mataojo, José Batlle y Ordóñez, Batlle y Ordóñez, Mariscala, Pirarajá, Zapicán, Villa Serrana, Aramendía, Polanco, Illescas, Villa del Rosario',
@@ -28,7 +28,7 @@ const L: Record<string, string> = {
 const CAPITALES: Record<string, string> = { Lavalleja: 'Minas', 'Cerro Largo': 'Melo', Soriano: 'Mercedes', 'Río Negro': 'Fray Bentos', Flores: 'Trinidad', 'San José': 'San José de Mayo', Colonia: 'Colonia del Sacramento' };
 
 export const normLoc = (t: unknown) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-  .replace(/[.,;:()"'´`-]/g, ' ').replace(/\b(ciudad de|localidad de|balneario|barrio|pueblo|villa de)\b/g, (m) => (m === 'pueblo' || m === 'barrio' ? m : ' ')).replace(/\s+/g, ' ').trim();
+  .replace(/[.,;:()"'´`-]/g, ' ').replace(/\b(ciudad de|localidad de)\b/g, ' ').replace(/\s+/g, ' ').trim();
 
 const IDX = new Map<string, { nombre: string; deptos: string[] }>();
 function sumar(nombre: string, dep: string) {
@@ -57,12 +57,16 @@ function lev(a: string, b: string, max: number) {
 export type Loc = { tipo: 'unica'; nombre: string; depto: string } | { tipo: 'parecida'; nombre: string; depto: string } | { tipo: 'varios'; nombre: string; deptos: string[] } | { tipo: 'ninguna' };
 
 /** Busca la localidad. Exacta y en un solo departamento → 'unica'. */
-export function buscarLocalidad(txt: unknown, esBarrioMvd?: (t: string) => unknown): Loc {
+export function buscarLocalidad(txt: unknown, barrioDe?: (t: string) => string | null): Loc {
   const k = normLoc(txt);
   if (!k) return { tipo: 'ninguna' };
-  const e = IDX.get(k);
-  if (e) return e.deptos.length === 1 ? { tipo: 'unica', nombre: e.nombre, depto: e.deptos[0] } : { tipo: 'varios', nombre: e.nombre, deptos: e.deptos };
-  if (esBarrioMvd && esBarrioMvd(String(txt ?? ''))) return { tipo: 'unica', nombre: String(txt ?? '').trim(), depto: 'Montevideo' };
+  const e = IDX.get(k), bd = barrioDe ? barrioDe(String(txt ?? '')) : null;
+  if (e) {
+    // Un barrio de la lista de Grisal que también es localidad de otro departamento ("Ituzaingó"): se confirma
+    const ds = bd && !e.deptos.includes(bd) ? [bd, ...e.deptos] : e.deptos;
+    return ds.length === 1 ? { tipo: 'unica', nombre: e.nombre, depto: ds[0] } : { tipo: 'varios', nombre: e.nombre, deptos: ds };
+  }
+  if (bd) return { tipo: 'unica', nombre: String(txt ?? '').trim(), depto: bd };
   // Error de tipeo: una letra (o dos en nombres largos) de diferencia, y un solo candidato
   const max = k.length >= 10 ? 2 : k.length >= 5 ? 1 : 0;
   if (!max) return { tipo: 'ninguna' };
@@ -72,9 +76,22 @@ export function buscarLocalidad(txt: unknown, esBarrioMvd?: (t: string) => unkno
   return { tipo: 'ninguna' };
 }
 
-/** Lo que viene después del nombre de la agencia ("DAC Las Piedras" → "Las Piedras"; "DAC" → ""). */
+/** Lo que viene después del nombre de la agencia ("DAC Las Piedras" → "Las Piedras"; "DAC de Sauce" → "Sauce"; "DAC" → "").
+ * Solo saca la empresa y "agencia/sucursal": "de"/"del" quedan (Rincón del Pino, Paso de los Toros). */
 export function sucursalDe(agencia: unknown): string {
-  return String(agencia ?? '').replace(/\b(agencia|sucursal|dac|n[uú]ñez|nunez|correo( uruguayo)?|uruguayo|de|del|en)\b/gi, ' ').replace(/[·,.\-]/g, ' ').replace(/\s+/g, ' ').trim();
+  return String(agencia ?? '').replace(/\b(agencia|sucursal|dac|n[uú]ñez|nunez|correo|uruguayo)\b/gi, ' ').replace(/\b(a\s+)?(domicilio|mi\s+casa)\b/gi, ' ')
+    .replace(/[·,.\-]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(de|del|en|a)\s+/i, '').trim();
+}
+/** Pide a domicilio en el mismo texto de la agencia ("DAC a domicilio", "DAC a mi casa"). */
+export const agenciaPideCasa = (agencia: unknown) => /\b(domicilio|a\s+mi\s+casa|a\s+casa)\b/i.test(String(agencia ?? ''));
+const CALLE = /^(av|avda|avenida|calle|ruta|bulevar|bv|blvr|esq|esquina|camino|rambla)\b|^\d/i;
+/** La localidad que nombra la sucursal: el texto entero o el principio seguido de una calle ("Portones Av Italia"). */
+export function localidadDeSucursal(suc: string, barrioDe?: (t: string) => string | null): string {
+  if (!suc) return '';
+  if (buscarLocalidad(suc, barrioDe).tipo !== 'ninguna') return suc;
+  const ws = suc.split(' ');
+  for (let i = ws.length - 1; i > 0; i--) { const t = ws.slice(0, i).join(' '), resto = ws.slice(i).join(' '); const l = buscarLocalidad(t, barrioDe); if ((l.tipo === 'unica' || l.tipo === 'varios') && CALLE.test(resto)) return t; }
+  return '';
 }
 
 /** Nombre del departamento tal como se guarda ("canelones" → "Canelones"), o el texto tal cual si no es uno. */

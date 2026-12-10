@@ -24,7 +24,7 @@
    },
    "pasos": [
     {
-     "texto": "mandámelo por DAC a mi casa: José Rafo esq. Victoria de Carrasco y Garcías Lago, manzana 72 solar 8 (Ruta 102), Colonia Nicolich. Atrás del Aeropuerto de Carrasco, a 2 cuadras del cementerio Martinelli. A nombre de Laura Javier"
+     "texto": "mandámelo por DAC a mi casa: Los Aromos esq. Las Acacias y Los Ceibos, manzana 15 solar 3 (Ruta 101), Colonia Nicolich. Atrás de la escuela, a 2 cuadras de la plaza principal. A nombre de Ana Prueba"
     }
    ],
    "espera": {
@@ -35,7 +35,7 @@
     "contiene": [
      "DAC a tu casa",
      "Colonia Nicolich",
-     "Laura Javier"
+     "Ana Prueba"
     ],
     "no_contiene": [
      "solo (en )?Montevideo",
@@ -47,7 +47,7 @@
       "entrega": "agencia",
       "ficha_agenciaModo": "domicilio",
       "ficha_depto": "Canelones",
-      "ficha_refEnvio": "[Aa]eropuerto"
+      "ficha_refEnvio": "[Ee]scuela"
      }
     }
    }
@@ -694,7 +694,7 @@
      "depto": "Canelones",
      "direccion": "Calle 8 manzana 3 solar 4",
      "agenciaModo": "domicilio",
-     "nombreEnvio": "Laura Javier"
+     "nombreEnvio": "Ana Prueba"
     },
     "pedidos": [
      {

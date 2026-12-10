@@ -536,6 +536,7 @@ function despGo() {
   if (t === 'agencia') {
     const falta = []; if (!String(f.agencia || '').trim()) falta.push('la agencia'); if (!String(f.ciudad || '').trim()) falta.push('la ciudad');
     if (f.agenciaModo === 'domicilio') { if (!String(f.direccion || '').trim()) falta.push('la dirección'); if (!String(f.depto || '').trim()) falta.push('el departamento'); }
+    if (f.agenciaModo === 'domicilio' && !/\bdac\b/i.test(f.agencia || '')) return alert('⚠️ No salió.\n\nA domicilio solo se manda por DAC.');
     if (falta.length) return alert('⚠️ No salió.\n\nFalta cargar ' + falta.join(' y ') + '.');
     editarClienta(c, { agencia: f.agencia, nombreEnvio: f.nombreEnvio, ci: f.ci, ciudad: f.ciudad, depto: f.depto, direccion: f.direccion, agenciaModo: f.agenciaModo === 'domicilio' ? 'domicilio' : '', refEnvio: f.agenciaModo === 'domicilio' ? (f.refEnvio || '') : '' });
   }
@@ -626,13 +627,13 @@ function etqAgenciaHTML(d) {
   ub = (ub || '________').toUpperCase();
   const dom = d.agenciaModo === 'domicilio';
   const lineas = etqNombre2(d.nombre || d.nombreEnvio || '');
-  const dirTxt = String(d.direccion || '').trim(), refTxt = String(d.refEnvio || '').trim();
+  const dirTxt = String(d.direccion || '').trim(), refTxt = dom ? String(d.refEnvio || '').trim() : '';
   const dir = dirTxt || (dom ? '________________' : ''), conDir = !!dir, conRef = !!refTxt;
   const W = 745;
   const dirW = conDir ? etqWrap(dir, 400, 52, 32, W, 3) : null, refW = conRef ? etqWrap(refTxt, 400, 38, 26, W, 2) : null;
   // 10/12 (DAC a domicilio): con dirección y referencia el bloque sube y se aprieta lo justo para que entre todo en la 10×15
   const extra = (dirW ? dirW.ls.length * (dirW.px * 1.08) + 8 : 0) + (refW ? refW.ls.length * (refW.px * 1.1) + 6 : 0);
-  const flTop = extra > 120 ? 470 : 512, pitch = extra > 120 ? 70 : conDir ? 80 : 98, rowS = extra > 120 ? 50 : 54;
+  const flTop = extra > 120 ? 470 : 512, pitch = extra > 120 ? 76 : conDir ? 80 : 98, rowS = extra > 120 ? 50 : 54;
   const budget = 1189 - 14 - flTop - 59 - 3 * pitch - (conDir ? 12 : 45) - extra;
   let nomS = Math.min(128, ...lineas.map(l => etqFit(l || ' ', 700, 128, 830)));
   const nomLf = sz => sz * 0.7 + 30;

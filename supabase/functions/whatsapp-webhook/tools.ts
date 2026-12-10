@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { BARRIOS_GRISAL } from './barrios.ts';
 import { fechaVivo } from './vivo.ts';
-import { buscarLocalidad, sucursalDe, deptoCanon } from './localidades.ts';
+import { buscarLocalidad, sucursalDe, deptoCanon, agenciaPideCasa, localidadDeSucursal, DEPARTAMENTOS } from './localidades.ts';
 import { enDiciembre, zonaDe, franjaTxt, finFranja, revisarDireccion, telValido, SIN_CADETERIA, horarioEnFranja } from './grisal.ts';
 
 export const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -885,19 +885,20 @@ async function guardarPagoEspera(ctx: Ctx, o: { cuenta: string; monto: number; l
 }
 // ─── Agencia: departamento deducido, casa o agencia, DAC a domicilio (10/12, tanda 3) ───
 // Devuelve los datos completos o el error con lo que hay que preguntar (no se guarda nada a medias).
-export function resolverAgencia(a: any, ficha: any): { error: string; [k: string]: any } | { ciudad: string; depto: string; modo: '' | 'domicilio'; deducido: boolean } {
+export function resolverAgencia(a: any, ficha: any): { error: string; [k: string]: any } | { ciudad: string; depto: string; modo: '' | 'domicilio'; deducido: boolean; direccion: string; referencia: string } {
   const s = (v: any) => String(v ?? '').trim(), n = (v: any) => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
-  const ag = s(a.agencia), suc = sucursalDe(ag);
-  let ciudad = s(a.ciudad);
-  if (!ciudad && suc) { // "DAC Portones Av Italia" → Portones (la parte más larga del principio que es una localidad)
-    const ws = suc.split(' ');
-    for (let i = ws.length; i > 0 && !ciudad; i--) { const t = ws.slice(0, i).join(' '); const l = buscarLocalidad(t, barrioCanon); if (l.tipo === 'unica' || l.tipo === 'varios') ciudad = t; }
-  }
+  // Barrios de la lista de Grisal: Montevideo, salvo los de la zona Canelones
+  const barrioDe = (t: string) => barrioCanon(t) ? (zonaDe(barrioCanon(t)) === 'canelones' ? 'Canelones' : 'Montevideo') : null;
+  const ag = s(a.agencia), suc = sucursalDe(ag), locSuc = localidadDeSucursal(suc, barrioDe);
+  let ciudad = s(a.ciudad), depDicho = s(a.departamento);
+  // "Las Piedras, Canelones": la ciudad con el departamento pegado
+  { const m = ciudad.match(/^(.+?)\s*[,(-]\s*([^,()]+?)\)?$/); if (m && !depDicho && DEPARTAMENTOS.includes(deptoCanon(m[2]))) { ciudad = m[1].trim(); depDicho = m[2].trim(); } }
+  if (!ciudad && locSuc) ciudad = locSuc;
   if (!ag || !ciudad) return { error: 'Faltan la agencia y la ciudad.' };
   const mismaCiudad = n(ficha?.ciudad) === n(ciudad);
-  let depto = s(a.departamento) ? deptoCanon(a.departamento) : mismaCiudad && s(ficha?.depto) ? s(ficha.depto) : '';
+  let depto = depDicho ? deptoCanon(depDicho) : mismaCiudad && s(ficha?.depto) ? s(ficha.depto) : '';
   let deducido = false;
-  const loc = buscarLocalidad(ciudad, barrioCanon), conf = a.confirma_departamento === true;
+  const loc = buscarLocalidad(ciudad, barrioDe), conf = a.confirma_departamento === true;
   if (!depto) {
     if (loc.tipo === 'unica') { depto = loc.depto; deducido = true; }
     else if (loc.tipo === 'parecida') {
@@ -910,23 +911,26 @@ export function resolverAgencia(a: any, ficha: any): { error: string; [k: string
   } else if (n(depto) === 'montevideo' && (loc.tipo === 'unica' || loc.tipo === 'parecida') && loc.depto !== 'Montevideo' && !conf) {
     return { error: `No se guardó nada todavía. ${loc.nombre} es de ${loc.depto}, no de Montevideo. Confirmá con una pregunta corta: "¿${loc.nombre}, ${loc.depto}?" y volvé a llamar con el departamento que diga (si insiste en Montevideo, con confirma_departamento=true).`, confirmar_localidad: true };
   }
+  // Ya estaba cargada a domicilio en esta ciudad y se vuelve a llamar (por el nombre): sigue a domicilio, con su dirección y referencia
+  const sigueCasa = !a.modo && !agenciaPideCasa(ag) && ficha?.agenciaModo === 'domicilio' && mismaCiudad;
+  const dir = s(a.direccion) || (sigueCasa ? s(ficha?.direccion) : ''), referencia = s(a.referencia) || (sigueCasa ? s(ficha?.refEnvio) : '');
+  const dirCasa = /\p{L}[\p{L}.']*(\s+\p{L}[\p{L}.']*)*\s+(n[°º.]?\s*)?\d{1,5}\b/u.test(dir) || /\b(esq|esquina|manzana|solar|mz|sol)\b/i.test(dir);
+  const pideCasa = a.modo === 'domicilio' || (a.modo !== 'agencia' && (agenciaPideCasa(ag) || sigueCasa));
+  // La sucursal nombrada ("DAC Portones Av Italia", "DAC Las Piedras"): es agencia, sin preguntar. Solo cuenta si nombra una localidad o una calle.
+  const sucNombrada = !!locSuc || /\b(av|avda|avenida|calle|ruta|bulevar|bv|esq|esquina)\b|\d/i.test(suc);
   const mvd = n(depto) === 'montevideo';
-  const dir = s(a.direccion), dirCasa = /\p{L}[\p{L}.']*(\s+\p{L}[\p{L}.']*)*\s+(n[°º.]?\s*)?\d{1,5}\b/u.test(dir) || /\b(esq|esquina|manzana|solar|mz|sol)\b/i.test(dir);
-  const pideCasa = a.modo === 'domicilio';
-  // La sucursal nombrada ("DAC Portones Av Italia", "DAC Las Piedras"): es agencia, sin preguntar
-  const sucNombrada = !!suc && n(suc) !== 'montevideo';
   if (mvd) {
     if (pideCasa) return { error: 'No se guardó nada. En Montevideo, a domicilio va con la cadetería (no por DAC). Ofrecele: "En Montevideo a domicilio te lo lleva el cadete, ¿te lo mandamos así?" Si dice que sí, guardá la entrega con tipo cadeteria (dirección y barrio). Si prefiere retirarlo en una agencia DAC, volvé a llamar con modo agencia y la agencia.', montevideo_domicilio: true };
     if (dirCasa && !sucNombrada && a.modo !== 'agencia' && a.confirma_agencia !== true) return { error: 'Los datos no cierran con agencia (Montevideo + dirección de casa). No se guardó nada. Preguntale una vez: ¿te lo mandamos con cadete a esa dirección o por agencia? Si elige cadete, guardá la entrega con tipo cadeteria (dirección y barrio). Si confirma agencia, volvé a llamar con confirma_agencia=true.', no_cierra: true };
-    return { ciudad, depto, modo: '', deducido };
+    return { ciudad, depto, modo: '', deducido, direccion: dir, referencia };
   }
   if (pideCasa) {
     if (!/\bdac\b/i.test(ag)) return { error: 'No se guardó nada. A domicilio solo se manda por DAC. Preguntale si lo mandamos por DAC a su casa o si lo retira en la agencia que nombró.', solo_dac_domicilio: true };
     if (!dir) return { error: 'No se guardó nada. Para DAC a domicilio falta la dirección de la casa: pedile calle y número (o esquina, o manzana y solar) y, si quiere, una referencia para llegar. Después volvé a llamar con modo domicilio.', falta_direccion: true };
-    return { ciudad, depto, modo: 'domicilio', deducido };
+    return { ciudad, depto, modo: 'domicilio', deducido, direccion: dir, referencia };
   }
   if (!a.modo && dir && dirCasa && !sucNombrada && /\bdac\b/i.test(ag) && a.confirma_agencia !== true) return { error: 'No se guardó nada todavía. Dio una dirección y dijo solo DAC: preguntale una vez "¿Te lo mandamos a tu casa o lo retirás en la agencia DAC?". Si dice a su casa, volvé a llamar con modo domicilio; si la retira, con modo agencia.', preguntar_casa_o_agencia: true };
-  return { ciudad, depto, modo: '', deducido };
+  return { ciudad, depto, modo: '', deducido, direccion: dir, referencia };
 }
 async function guardarEntregaEspera(ctx: Ctx, a: any) {
   // Lo mínimo para que después se pueda cargar sola (si falta algo, se pregunta ahora y no se anota a medias)
@@ -934,7 +938,7 @@ async function guardarEntregaEspera(ctx: Ctx, a: any) {
   if (a.tipo === 'agencia') {
     const r = resolverAgencia(a, ctx.clienta?.datos || {});
     if ('error' in r) return r;
-    a = { ...a, ciudad: r.ciudad, departamento: r.depto, modo: r.modo || a.modo, confirma_agencia: true, confirma_departamento: true };
+    a = { ...a, ciudad: r.ciudad, departamento: r.depto, modo: r.modo || 'agencia', direccion: r.direccion, referencia: r.referencia, confirma_agencia: true, confirma_departamento: true };
   }
   if (a.tipo === 'cadeteria' && !s(a.direccion)) return { error: 'Falta la dirección. No se anotó nada.' };
   const e = { ...a, ts: new Date().toISOString() };
@@ -1410,7 +1414,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
     cambiosCli.direccion = s(a.direccion); if (barrio) cambiosCli.barrio = barrio;
     if (s(a.nombre_retira)) cambiosCli.nombreEnvio = s(a.nombre_retira);
     // 26/11 (caso #17): la ficha no queda mezclada. La agencia de antes pasa a agenciaAnterior (no se pierde) y se vacía.
-    { const f0 = ctx.clienta?.datos || {}; if (s(f0.agencia) || s(f0.ciudad)) { extraCli.agenciaAnterior = { agencia: s(f0.agencia), ciudad: s(f0.ciudad), depto: s(f0.depto) }; cambiosCli.agencia = ''; cambiosCli.ciudad = ''; cambiosCli.depto = ''; } }
+    { const f0 = ctx.clienta?.datos || {}; if (s(f0.agencia) || s(f0.ciudad)) { extraCli.agenciaAnterior = { agencia: s(f0.agencia), ciudad: s(f0.ciudad), depto: s(f0.depto), ...(f0.agenciaModo === 'domicilio' ? { agenciaModo: 'domicilio', direccion: s(f0.direccion), refEnvio: s(f0.refEnvio) } : {}) }; cambiosCli.agencia = ''; cambiosCli.ciudad = ''; cambiosCli.depto = ''; cambiosCli.agenciaModo = ''; cambiosCli.refEnvio = ''; } }
     // 24/11 (caso #85): la nota del cadete es solo lo fijo (timbre, portón, apto). Si Mabel reenvía lo que ya está en la ficha
     // (o el horario guardado), no se toca: el horario va aparte y nunca sale solo.
     const fichaC = ctx.clienta?.datos || {}, nc = s(a.nota_cadete);
@@ -1423,7 +1427,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
     const fichaV = ctx.clienta?.datos || {};
     const rA = resolverAgencia(a, fichaV);
     if ('error' in rA) return rA;
-    a = { ...a, ciudad: rA.ciudad, departamento: rA.depto };
+    a = { ...a, ciudad: rA.ciudad, departamento: rA.depto, direccion: rA.direccion, referencia: rA.referencia };
     modoAg = rA.modo; if (rA.deducido) hint.departamento = rA.depto;
     const mismaCiudad = normD(fichaV.ciudad) === normD(a.ciudad);
     cambiosCli.agencia = s(a.agencia); cambiosCli.ciudad = s(a.ciudad);

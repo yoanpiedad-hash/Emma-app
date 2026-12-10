@@ -23,8 +23,7 @@
        1) dirección y referencia a la izquierda, desde donde arranca el texto del pin hasta el borde derecho, todo el ancho; 2) dirección hasta 3
        líneas, referencia debajo más chica hasta 2; 3) letra que se ajusta al largo, "…" solo como último recurso; se puede achicar un poco el logo o
        los espacios, siempre 10×15; 4) caja de abajo "DAC · A DOMICILIO" o "DAC"; 5) domicilio sin dirección → "________" para completar a mano.
-       Probar con "José Rafo esq. Victoria de Carrasco y Garcías Lago, manzana 72 solar 8 (Ruta 102)", ref "Atrás del Aeropuerto de Carrasco, a 2
-       cuadras del cementerio Martinelli", en A4 y térmica 10×15, y con un nombre de 2 líneas.
+       Probar con "Los Aromos esq. Las Acacias y Los Ceibos, manzana 15 solar 3 (Ruta 101)", ref "Atrás de la escuela, a 2 cuadras de la plaza principal", en A4 y térmica 10×15, y con un nombre de 2 líneas.
    - PRUEBAS: DAC a mi casa en el interior (domicilio); solo "por DAC" + dirección del interior (pregunta casa o agencia); "DAC agencia de Sauce"
      (agencia); Montevideo "DAC a mi casa" (ofrece cadetería); agencia + calle y número de Montevideo (pregunta cadete o agencia); "DAC Portones Av
      Italia" (agencia sin preguntar); Piriápolis y Las Piedras (departamento solo).
