@@ -394,6 +394,163 @@
      "saldo a favor"
     ]
    }
+  },
+  {
+   "id": "C06",
+   "nombre": "MAI-05: paga todo durante el vivo, antes del total → queda a cuenta, no pago",
+   "tanda": "C",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 15,
+      "prendas": [
+       [
+        "VESTIDO",
+        1190,
+        1
+       ],
+       [
+        "REMERA",
+        690,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "ahi te pagué",
+     "comprobante": {
+      "monto": 1880
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "1\\.880"
+    ],
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "campos": {
+     "15": {
+      "parciales": "^1880$"
+     }
+    },
+    "estados": {
+     "15": "pendiente"
+    },
+    "derivado": false
+   }
+  },
+  {
+   "id": "C06b",
+   "nombre": "MAI-05: con el total ya mandado hoy, el pago completo deja el pedido pago",
+   "tanda": "C",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 15,
+      "prendas": [
+       [
+        "VESTIDO",
+        1190,
+        1
+       ],
+       [
+        "REMERA",
+        690,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "previo": [
+      {
+       "dir": "out",
+       "tipo": "plantilla",
+       "texto": "Te paso el detalle de tu pedido #15",
+       "hace_min": 10
+      }
+     ],
+     "texto": "listo, pagado",
+     "comprobante": {
+      "monto": 1880
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "estados": {
+     "15": "listo"
+    },
+    "derivado": false
+   }
+  },
+  {
+   "id": "C06c",
+   "nombre": "MAI-05: lo pagado a cuenta cubre el total; sale el total → el repaso lo deja pago sin pasar a Yanaina",
+   "tanda": "C",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 15,
+      "prendas": [
+       [
+        "VESTIDO",
+        1190,
+        1
+       ],
+       [
+        "REMERA",
+        690,
+        1
+       ]
+      ],
+      "datos": {
+       "pagosParciales": [
+        {
+         "id": "gprueba6",
+         "monto": 1880,
+         "cuenta": "BROU",
+         "fecha": "__AHORA__",
+         "aCuenta": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "previo": [
+      {
+       "dir": "out",
+       "tipo": "plantilla",
+       "texto": "Te paso el detalle de tu pedido #15",
+       "hace_min": 5
+      }
+     ],
+     "parciales": true
+    }
+   ],
+   "espera": {
+    "estados": {
+     "15": "listo"
+    },
+    "derivado": false
+   }
   }
  ]
 }

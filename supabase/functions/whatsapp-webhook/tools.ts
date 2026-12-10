@@ -899,10 +899,24 @@ async function sumarSaldo(ctx: Ctx, x: number) {
   await conReintento(async () => { const { data } = await sb.from('clientas').select('*').eq('id', ctx.clienta.id).single(); await guardarClienta(data, { ...data.datos, saldoFavor: num(data.datos.saldoFavor) + x }); });
 }
 /** Pago que no llega al total: queda como pago parcial (fila de pagos con parcial: true y p.pagosParciales). El pedido sigue sin pagar. */
-async function registrarParcial(ctx: Ctx, objetivo: any[], o: { cuenta: string; monto: number; esperado: number; ya: number; nota?: string; lectura: any; lives: Map<string, any> }) {
+/** 10/12 (MAI-05): ¿al pedido todavía no le salió el total? Pendiente de un vivo de hoy o de ayer (no Ventas · mes, no web),
+ *  sin total por la API (p.totalAPI) y sin mensaje del total a este número desde el día del vivo. */
+async function antesDelTotal(ctx: Ctx, objetivo: any[], lives: Map<string, any>): Promise<boolean> {
+  const ayer = new Date(Date.now() - 30 * 3600e3).toISOString().slice(0, 10);
+  const rs = objetivo.filter((r) => {
+    const p = r.datos || {}, l = lives.get(r.live_id);
+    return r.estado === 'pendiente' && !p.web && !p.cambio && !p.totalAPI && l && l.datos?.tipo !== 'ventas' && String(l.fecha || '').slice(0, 10) >= ayer;
+  });
+  if (!rs.length) return false;
+  const tot = await totalEnviadoEn(ctx.telKey);
+  const desde = rs.map((r) => String(lives.get(r.live_id).fecha).slice(0, 10)).sort()[0];
+  return !tot || tot < new Date(desde + 'T00:00:00-03:00').toISOString();
+}
+async function registrarParcial(ctx: Ctx, objetivo: any[], o: { cuenta: string; monto: number; esperado: number; ya: number; nota?: string; lectura: any; lives: Map<string, any>; aCuenta?: boolean }) {
   const r0 = [...objetivo].sort(porCreado).pop();
   const ahora = new Date().toISOString();
   const g: any = { id: uid('g'), cuenta: o.cuenta, medio: medioDe(o.cuenta), monto: o.monto, fecha: ahora, origen: 'mabel', parcial: true, lectura: o.lectura, esperado: o.esperado };
+  if (o.aCuenta) g.aCuenta = true; // 10/12 (MAI-05): antes del total
   if (o.nota) g.nota = String(o.nota).slice(0, 200);
   if (ctx.media) { g.comprobante = ctx.media.path; g.sha256 = ctx.media.sha256; }
   const num0 = await conReintento(async () => {
@@ -910,7 +924,7 @@ async function registrarParcial(ctx: Ctx, objetivo: any[], o: { cuenta: string; 
     const p = JSON.parse(JSON.stringify(r.datos));
     if (pagado(p)) throw new Error('El pedido #' + p.num + ' ya figura pagado');
     g.pedidoId = p.id; g.clienteId = p.clienteId; g.antes = p.estado;
-    p.pagosParciales = [...(Array.isArray(p.pagosParciales) ? p.pagosParciales : []), { id: g.id, monto: o.monto, cuenta: o.cuenta, fecha: ahora }];
+    p.pagosParciales = [...(Array.isArray(p.pagosParciales) ? p.pagosParciales : []), { id: g.id, monto: o.monto, cuenta: o.cuenta, fecha: ahora, ...(o.aCuenta ? { aCuenta: true } : {}) }];
     delete p.parcialDerivado;
     await guardarPedido(r, p);
     return p.num;
@@ -920,10 +934,11 @@ async function registrarParcial(ctx: Ctx, objetivo: any[], o: { cuenta: string; 
   if (ctx.media) (ctx.usados = ctx.usados || []).push(ctx.media.path);
   const pagadoYa = o.ya + o.monto, faltan = Math.max(0, o.esperado - pagadoYa);
   const tot = await totalEnviadoEn(ctx.telKey);
-  const sinTotal = !!ctx.vivo && !tot;
+  const sinTotal = !!o.aCuenta || (!!ctx.vivo && !tot);
   const f$ = (n: number) => '$' + n.toLocaleString('es-UY');
   return { ok: true, pago_parcial_registrado: true, pedido: num0, recibido: o.monto, pagado_hasta_ahora: pagadoYa, total: o.esperado, faltan,
-    que_hacer: sinTotal ? `Quedó anotado como parte del pago. Decile "Recibido ${f$(o.monto)} ✅ Cuando termine el vivo te pasamos el total con esto ya descontado". No la pases a Yanaina.`
+    ...(o.aCuenta ? { a_cuenta: true } : {}),
+    que_hacer: sinTotal ? `Quedó anotado como pago a cuenta (todavía no salió el total: se pueden sumar prendas). Decile "Recibido ${f$(o.monto)} ✅ Cuando termine el vivo te pasamos el total con esto ya descontado". No le digas que quedó pago ni que falta plata, y no la pases a Yanaina.`
       : `Quedó registrado como pago parcial (el pedido todavía no está pago). Decile "Recibido ${f$(o.monto)} ✅ Te faltan ${f$(faltan)}" y esperá el resto. Si manda otro comprobante, registralo igual con marcar_pagado (se suma). No la pases a Yanaina por esto. Solo si dice que ya pagó todo y no te figura otro comprobante, pasala a Yanaina (pago).` };
 }
 /** Repaso: aplica los pagos y la entrega que quedaron en espera cuando ya tiene el pedido con el total. Devuelve el mensaje para la clienta (o null). */
@@ -964,6 +979,23 @@ export async function aplicarEspera(telKey: string): Promise<{ hecho: string; me
   return { hecho, mensaje: msg };
 }
 /** Repaso: pagos en partes que no se completaron 2 horas después de mandado el total (durante el vivo no cuenta) → a Yanaina, una vez. */
+/** Lo pagado en partes (o a cuenta) ya cubre el total: las filas dejan de ser parciales y el pedido queda pago (igual que completarACuenta de la app). */
+async function completarParciales(r0: any) {
+  await conReintento(async () => {
+    const { data: r } = await sb.from('pedidos').select('*').eq('id', r0.id).single();
+    const p = JSON.parse(JSON.stringify(r.datos));
+    if (pagado(p) || !Array.isArray(p.pagosParciales) || !p.pagosParciales.length) return;
+    const ids = p.pagosParciales.map((x: any) => x.id);
+    const { data: gs } = await sb.from('pagos').select('*').in('id', ids).eq('borrado', false);
+    if (!gs?.length) return;
+    for (const g of gs) { const { error } = await sb.from('pagos').update({ datos: { ...g.datos, parcial: false } }).eq('id', g.id); if (error) throw new Error(error.message); }
+    const u = [...gs].sort((a: any, b: any) => String(a.fecha).localeCompare(String(b.fecha))).pop();
+    p.pago = { id: u.id, cuenta: [...new Set(gs.map((g: any) => g.cuenta))].join(' + '), fecha: u.fecha };
+    delete p.pagosParciales;
+    if (p.estado === 'pendiente') { p.estado = 'listo'; p.fechas = { ...(p.fechas || {}), listo: hoyUY() }; }
+    await guardarPedido(r, p);
+  });
+}
 export async function revisarParciales(soloClienta = ''): Promise<any[]> {
   let q = sb.from('pedidos').select('*').eq('borrado', false).eq('estado', 'pendiente').not('datos->pagosParciales', 'is', null);
   if (soloClienta) q = q.eq('clienta_id', soloClienta); // modo prueba
@@ -973,10 +1005,13 @@ export async function revisarParciales(soloClienta = ''): Promise<any[]> {
     try {
       const { data: c } = await sb.from('clientas').select('*').eq('id', r.clienta_id).maybeSingle();
       const tk = String(c?.tel_key || ''); if (!tk) continue;
-      const tot = await totalEnviadoEn(tk); if (!tot || Date.now() - new Date(tot).getTime() < 2 * 3600e3) continue;
+      const tot = await totalEnviadoEn(tk); if (!tot && !r.datos.totalAPI) continue;
       await cargarModelos([r]);
       const { data: l } = await sb.from('lives').select('id,nombre,fecha,datos').eq('id', r.live_id).maybeSingle();
       const total = calcTotal(r.datos, l), ya = parcialDe(r.datos);
+      if (ya >= total - 2) { await completarParciales(r); out.push({ tel: tk, a_cuenta_completo: r.datos.num }); continue; } // 10/12 (MAI-05)
+      const desdeTot = tot || r.datos.totalAPI;
+      if (Date.now() - new Date(desdeTot).getTime() < 2 * 3600e3) continue;
       await registrarDerivado(tk, c, `Pagó $${ya} de $${total} del pedido #${r.datos.num} (faltan $${total - ya}) y no completó en 2 horas desde el total`, 'pago', true, 'repaso');
       await conReintento(async () => { const { data: f } = await sb.from('pedidos').select('*').eq('id', r.id).single(); await guardarPedido(f, { ...f.datos, parcialDerivado: new Date().toISOString() }); });
       out.push({ tel: tk, parcial_a_yanaina: r.datos.num });
@@ -1118,6 +1153,7 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
   }
   // 10/12 (caso #15): pagos en partes. Lo que ya pagó en partes se descuenta; si con este no llega, queda como otro pago parcial.
   const ya = parcial ? 0 : objetivo.reduce((s, r) => s + parcialDe(r.datos), 0);
+  if (!parcial && !cobro && !envCobro && await antesDelTotal(ctx, objetivo, lives)) return registrarParcial(ctx, objetivo, { cuenta, monto, esperado: esp.total, ya, nota: a.nota, lectura: lecE(), lives, aCuenta: true }); // 10/12 (MAI-05)
   if (!parcial) { if (monto < esp.total - ya - 2) return registrarParcial(ctx, objetivo, { cuenta, monto, esperado: esp.total, ya, nota: a.nota, lectura: lecE(), lives }); }
   else if (monto < esp.total) return enRevision(`Transfirió de menos (faltan $${esp.total - monto}) · esperado $${esp.total}, transfirió $${monto} por ${cuenta}`);
 

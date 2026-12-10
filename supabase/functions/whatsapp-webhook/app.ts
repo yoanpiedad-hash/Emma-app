@@ -1242,6 +1242,8 @@ Deno.serve(async (req) => {
           const { error: ePd } = await sb.from('pedidos').upsert({ id: pid, live_id: lidQ, clienta_id: cid, num, codigo: pd.codigo, estado, entrega, datos: pd, borrado: false, actualizado: ahoraIso });
           if (ePd) return Response.json({ error: 'fixture pedido: ' + ePd.message }, { status: 500 });
           if (q.pagado) await sb.from('pagos').upsert({ id: pd.pago.id, pedido_id: pid, cuenta: pd.pago.cuenta, monto: q.pagado.monto || 500, fecha: pd.pago.fecha, comprobante: null, datos: { id: pd.pago.id, pedidoId: pid, clienteId: cid, cuenta: pd.pago.cuenta, monto: q.pagado.monto || 500, fecha: pd.pago.fecha, origen: 'prueba', ajuste: 0 }, borrado: false, actualizado: ahoraIso });
+          for (const x of Array.isArray(pd.pagosParciales) ? pd.pagosParciales : []) // 10/12: pagos en partes / a cuenta de prueba (con su fila en pagos)
+            await sb.from('pagos').upsert({ id: x.id, pedido_id: pid, cuenta: x.cuenta || 'BROU', monto: x.monto, fecha: x.fecha, comprobante: null, datos: { id: x.id, pedidoId: pid, clienteId: cid, cuenta: x.cuenta || 'BROU', monto: x.monto, fecha: x.fecha, origen: 'prueba', parcial: true, ...(x.aCuenta ? { aCuenta: true } : {}) }, borrado: false, actualizado: ahoraIso });
         }
         if (fx.paquete) { // 26/11: paquete armado hoy con el pedido N (fx.paquete = número de orden en fixture.pedidos, desde 1)
           const pidK = 'pb' + telKey + '-' + (+fx.paquete || 1), kid = 'kb' + telKey, f0 = new Date().toISOString();
