@@ -1124,8 +1124,51 @@ function renderCarga() {
     ${p.prendas.length ? `<div class="mt">${p.prendas.map((pr, i) => `<div class="pr"><div class="pr-n">${esc(pr.nombre)}${pr.codigo ? '<small>' + esc(pr.codigo) + '</small>' : ''}</div><span class="qty"><button class="b sm" data-act="qty" data-id="${p.id}" data-i="${i}" data-d="-1">−</button><span>${pr.qty}</span><button class="b sm" data-act="qty" data-id="${p.id}" data-i="${i}" data-d="1">+</button></span><div class="pr-p">${precioHTML(pr)}</div></div>`).join('')}</div>` : ''}
     <div class="ql-fb" id="cr-fb"></div>`;
 }
+// ── 💳 Pago en el momento (v135, 10/12): la misma cuenta que marcaPago de Mabel (whatsapp-webhook/liberar.ts) ──
+// c.liberaciones = [{pid, num, fecha, ts, motivo, detalle, por}] desde el 10/12. Cada día con liberaciones suma 1; "venció sin responder" suma 2.
+// Con 2 queda la marca; se va sola a los 3 meses de la última. "Error del equipo" no cuenta. c.pagoMomentoQuitado = {ts, por}: el equipo la sacó.
+const LIB_DESDE = '2026-12-10';
+const MOTIVOS_LIB = { pidio: 'Pidió liberar', vencio_pago: 'Venció sin pagar', vencio_sin_respuesta: 'Venció sin responder', error: 'Error del equipo' };
+function marcaPago(c, hoy) {
+  hoy = hoy || hoyISO();
+  const q = String((c && c.pagoMomentoQuitado && c.pagoMomentoQuitado.ts) || '');
+  const ev = ((c && c.liberaciones) || []).filter(x => x && x.motivo !== 'error' && String(x.fecha || '') >= LIB_DESDE && (!q || String(x.ts || x.fecha) > q));
+  const dias = new Map();
+  for (const x of ev) dias.set(x.fecha, Math.max(dias.get(x.fecha) || 0, x.motivo === 'vencio_sin_respuesta' ? 2 : 1));
+  let puntos = 0, desde = '', motivo = '', ultima = '';
+  for (const [f, w] of [...dias.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const antes = puntos; puntos += w; ultima = f;
+    if (!desde && puntos >= 2) { desde = f; motivo = w === 2 && antes === 0 ? 'liberó sin responder' : 'liberó 2 veces'; }
+  }
+  let vence = '';
+  if (ultima) { const d = new Date(ultima + 'T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 3); vence = d.toISOString().slice(0, 10); }
+  return { activa: !!desde && hoy < vence, desde, motivo, vence, puntos };
+}
+const avisoPagoMomento = m => `💳 Pago en el momento: ${m.motivo}. Apartar solo con el pago hecho.`;
+function liberacionesHTML(c) {
+  const l = (c.liberaciones || []).slice().sort((a, b) => String(b.ts || b.fecha).localeCompare(String(a.ts || a.fecha)));
+  const m = marcaPago(c);
+  if (!l.length && !m.activa) return '';
+  return `<div class="box mt"><b>Liberaciones</b>${m.activa ? ` <span class="chip li">💳 Pago en el momento</span> <button class="b sm gh" data-act="libQuitarMarca" data-cid="${c.id}">Sacar marca</button><div class="small muted">Desde el ${fechaUY(m.desde)} · ${esc(m.motivo)} · se va sola el ${fechaUY(m.vence)} si no libera otro</div>` : ''}
+    ${l.map(x => `<div class="small row" style="gap:6px;align-items:center;margin-top:4px"><span>#${x.num} · ${fechaUY(x.fecha)} · <b>${esc(MOTIVOS_LIB[x.motivo] || x.motivo)}</b>${x.detalle ? ' — ' + esc(x.detalle) : ''}</span>${x.motivo !== 'error' ? `<button class="b sm gh" data-act="libErrorCli" data-cid="${c.id}" data-pid="${x.pid}" title="No cuenta para la marca">Fue error del equipo</button>` : ''}</div>`).join('')}</div>`;
+}
+/** Pedido liberado desde el 10/12: motivo y "Fue error del equipo" (no cuenta para la marca 💳 y, si no se avisó, Mabel no le escribe). */
+function libExtraHTML(p, c) {
+  if (p.estado !== 'liberado' || p.cambio || !((p.fechas && p.fechas.liberado) >= LIB_DESDE)) return '';
+  const e = ((c && c.liberaciones) || []).find(x => x && x.pid === p.id) || null;
+  const mot = e && !(e.motivo === 'error' && p.libError) ? '<b>' + esc(MOTIVOS_LIB[e.motivo] || e.motivo) + '</b>' + (e.detalle ? ' — ' + esc(e.detalle) : '') : p.libInfo && p.libInfo.motivo === 'pidio' ? '<b>Pidió liberar</b>' : '';
+  return `<div class="small mt">❌ Liberado el ${fechaUY(p.fechas.liberado)}${mot ? ' · ' + mot : ''}${p.libError ? ' · <b>Error del equipo</b>' : ` <button class="b sm gh" data-act="libErrorPed" data-id="${p.id}">Fue error del equipo</button>`}</div>`;
+}
+function marcarLibError(c, pid) {
+  const quien = (typeof NUBE !== 'undefined' && NUBE.user && (NUBE.user.email || NUBE.user.id)) || '';
+  const p = pedById(pid);
+  if (p) { p.libError = { ts: ahoraISO(), por: quien }; }
+  if (c) (c.liberaciones || []).forEach(x => { if (x && x.pid === pid && x.motivo !== 'error') { x.motivoAntes = x.motivo; x.motivo = 'error'; x.errorPor = quien; } });
+  guardar(); render(); toast('✓ Marcado como error del equipo: no cuenta');
+}
 function alertasHTML(c, p, h) {
   const a = [];
+  { const m = marcaPago(c); if (m.activa && !p.cambio) a.push(`<div class="alert li"><b>${esc(avisoPagoMomento(m))}</b></div>`); }
   if (h.deudas.length) { const d = h.deudas[h.deudas.length - 1]; a.push(`<div class="alert li">⚠️ DEUDORA: pedido sin pagar del ${fechaUY(d.fecha)} por ${fmt(d.total)}${h.deudas.length > 1 ? ' (+' + (h.deudas.length - 1) + ' más)' : ''}</div>`); }
   const g = h.guardados.filter(x => x.id !== p.id);
   if (g.length) a.push(`<div class="alert gu">📦 Tiene ${g.length > 1 ? g.length + ' pedidos guardados' : 'un pedido guardado'}: ${g.map(x => `<a href="#" data-act="irPedido" data-id="${x.id}">#${x.num} (${fechaUY(x.fechas.guardado, 1)}, ${fmt(calc(x).total)})</a>`).join(' · ')}</div>`);
@@ -1180,6 +1223,7 @@ function cardPedido(p, live, m) {
   if (h.deudas.length) marcas.push('<span class="chip li">⚠️ deudora</span>');
   if (h.guardados.some(x => x.id !== p.id)) marcas.push('<span class="chip gu">📦 guardado</span>');
   if (c.saldoFavor > 0) marcas.push(`<span class="chip ok">💰 ${fmt(c.saldoFavor)}</span>`);
+  if (!p.cambio && marcaPago(c).activa) marcas.push('<span class="chip li">💳 pago en el momento</span>');
   if (!c.tel) marcas.push('<span class="chip pe">sin tel</span>');
   if (entregaEf(p) === 'cadeteria' && sinSalir(p) && !(c.direccion || '').trim()) marcas.push('<span class="chip li">⚠️ cadetería sin dirección</span>');
   if (p.cambio) marcas.unshift('<span class="chip ac">🔄 Cambio</span>');
@@ -1210,6 +1254,7 @@ function cuerpoPedido(p, c, live, t, h) {
   else if (saldoDisp > 0 && p.estado === 'pendiente') saldoLinea = `<div class="tot-l"><span class="muted">💰 Tiene ${fmt(saldoDisp)} a favor</span><button class="b sm" data-act="aplicarSaldo" data-id="${id}">Aplicar</button></div>`;
   const est = ['pendiente', 'listo', 'guardado', 'liberado'].map(e => `<button class="b sm est e-${e}${p.estado === e ? ' on' : ''}" data-act="estado" data-id="${id}" data-e="${e}">${{ pendiente: '🟠 Pendiente', listo: '✅ Listo', guardado: '📦 Guardado', liberado: '❌ Liberado' }[e]}</button>`).join('');
   const estExtra = (p.estado === 'enviado' || p.estado === 'abandonado') ? `<div class="alert ${p.estado === 'enviado' ? 'ok' : 'li'}">${p.estado === 'enviado' ? '🚚 Enviado el ' + fechaUY(p.fechas.enviado) : '🗑️ Abandonado el ' + fechaUY(p.fechas.abandonado) + ' (la ropa volvió al stock)'}</div>` : '';
+  const libExtra = libExtraHTML(p, c);
   const segs = segsEntrega(p, ent);
   let detEnt = '';
   if (ent === 'agencia') detEnt = `<div class="box mt"><div class="grid2">
@@ -1238,7 +1283,7 @@ function cuerpoPedido(p, c, live, t, h) {
         <div class="tot-l big"><span>Total</span><span>${fmt(t.total)}</span></div>
       </div>
     </div>
-    <div class="sec"><div class="sec-t">Estado</div><div class="row">${est}</div>${estExtra}</div>
+    <div class="sec"><div class="sec-t">Estado</div><div class="row">${est}</div>${estExtra}${libExtra}</div>
     <div class="sec"><div class="sec-t">Entrega</div><div class="row">${segs}</div>${UI.cadDraft[id] ? cadDraftHTML(p) : detEnt}</div>
     <div class="sec row">
       <button class="b wa" data-act="waPedido" data-id="${id}">💬 WhatsApp</button>
@@ -1477,6 +1522,7 @@ function itemClienta(c, h) {
         <div class="ci-n">${nomAlias(c)} ${histHTML(h)}</div>
         <div class="ci-t">${c.tel ? esc(c.tel) : '<span class="chip pe">⚠️ sin tel</span>'}
           ${deuda ? ' <span class="chip li">⚠️ DEUDORA</span>' : ''}
+          ${marcaPago(c).activa ? ' <span class="chip li">💳 Pago en el momento</span>' : ''}
           ${c.saldoFavor > 0 ? ` <span class="chip ok">💰 ${fmt(c.saldoFavor)}</span>` : ''}
           ${envio ? ` <span class="chip">📦 ${c.agencia ? esc(c.agencia) : 'datos de envío'}</span>` : ''}</div>
       </div>
@@ -1487,7 +1533,7 @@ function itemClienta(c, h) {
       ${deuda ? `<button class="b sm dan" data-act="saldar" data-cid="${c.id}">✓ Saldar deuda</button>` : ''}
       ${c.tel ? `<button class="b sm" data-act="waCli" data-cid="${c.id}">💬</button>` : ''}
     </div>
-    ${UI.clHist.has(c.id) ? historialHTML(c, h) : ''}
+    ${UI.clHist.has(c.id) ? liberacionesHTML(c) + historialHTML(c, h) : ''}
     ${UI.clEdit.has(c.id) ? fichaEditHTML(c) : ''}
   </div>`;
 }
@@ -2158,6 +2204,7 @@ function montarComponentes() {
       if (!ya && !puedoAgregar()) return;
       const p = ya || crearPedido(live, c);
       if (ya) toast(`${c.nombre} ya tiene el #${ya.num} en este live`);
+      else { const m = marcaPago(c); if (m.activa) toast(avisoPagoMomento(m), 6000); }
       abrirCarga(p.id);
     }
   });
@@ -2200,6 +2247,12 @@ function iniciarApp() {
 }
 init();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// v135 (10/12): botones de liberaciones (van después de ACT)
+Object.assign(ACT, {
+  libQuitarMarca: el => { const c = cliById(el.dataset.cid); if (!c || !confirm('¿Sacar la marca 💳 Pago en el momento?\n\nCuentan solo las liberaciones de ahora en adelante.')) return; c.pagoMomentoQuitado = { ts: ahoraISO(), por: (typeof NUBE !== 'undefined' && NUBE.user && (NUBE.user.email || NUBE.user.id)) || '' }; guardar(); render(); toast('✓ Marca sacada'); },
+  libErrorCli: el => { const c = cliById(el.dataset.cid); if (!confirm('¿Fue un error del equipo? Esta liberación no va a contar para la marca.')) return; marcarLibError(c, el.dataset.pid); },
+  libErrorPed: el => { const p = pedById(el.dataset.id); if (!p || !confirm('¿Fue un error del equipo?\n\nNo cuenta para la marca y, si todavía no se le avisó, Mabel no le escribe.')) return; marcarLibError(cliById(p.clienteId), p.id); },
+});
 </script>
 <script src="despacho.js"></script>
 <script src="pagos.js"></script>

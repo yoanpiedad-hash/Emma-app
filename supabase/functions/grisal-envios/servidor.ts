@@ -23,6 +23,9 @@ const EJEMPLOS: Record<string, string[]> = {
   envio_recordatorio: ['Ana', 'hoy jueves 10/12'],
   emma_aviso_grisal: ['Ana Pérez', '099 000 000 – orden AB12', 'la clienta confirma que lo reciban mañana en la misma dirección'],
   emma_aviso_equipo: ['Ana Pérez no contestó por su envío no entregado'],
+  emma_liberado_1: ['el pedido #27'],
+  emma_liberado_2: ['el pedido #27'],
+  emma_liberado_sin_respuesta: ['el pedido #27'],
 };
 async function plantillas(A: Record<string, string>, modo: string, solo: string[] = []) {
   const E = (k: string) => Deno.env.get(k) || A[k] || '';

@@ -10,6 +10,7 @@ import { resolverPendientes } from './tools.ts';
 import { sb, cargarClienta, hoyUY, ahoraTxtUY, uid, telKeyDe, leerConfig, conCfgPrueba, novedadesVigentes, horariosRetiroTexto, tarifaDe, mpDe, buscarPedido, ejecutar, HERRAMIENTAS, pasarAYanaina, sinSalida, pausaTexto, salidaPrevista, FRASE_PASE_AUSENTE, registrarDerivado, resolverPorEquipo, FRASE_PASE, RE_PASE, categoriaDe, esAck, esPregunta, vincularPedido, confirmarPedido, revisarEsperas, marcarPregunta, cerrarSolos, vivoEnCurso, pareceCatalogo, vencerPedidosWeb, aplicarEspera, revisarParciales, conservarEspera, type Ctx } from './tools.ts';
 import { SYSTEM_BASE } from './prompt.ts';
 import { proximosVivosTexto, respuestaStockTexto } from './vivo.ts';
+import { HERR_LIBERAR, liberarPedido, revisarLiberados, liberacionContexto, limpiarRegPrueba } from './liberar.ts';
 import { casosTexto, HERR_NOVEDAD_ENVIO, novedadEnvio, grisalTk, mensajeDeGrisal } from './envios.ts';
 import { enDiciembre } from './grisal.ts';
 import { miembroEquipo, atenderEquipo, telKeysEquipo } from './equipo.ts';
@@ -286,7 +287,7 @@ async function claude(system: any[], messages: any[], tk = '') {
       else {
         const r = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST', headers: { 'x-api-key': ENV('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-          body: JSON.stringify({ model: MODELO, max_tokens: 1500, system, tools: [...HERRAMIENTAS, HERR_NOVEDAD_ENVIO], messages }),
+          body: JSON.stringify({ model: MODELO, max_tokens: 1500, system, tools: [...HERRAMIENTAS, HERR_NOVEDAD_ENVIO, HERR_LIBERAR], messages }),
         });
         status = r.status; j = await r.json().catch(() => ({}));
         if (r.ok) { apiOk(esTelPrueba(tk)).catch((e) => console.error('apiOk:', (e as Error).message)); return j; }
@@ -378,6 +379,8 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
   const liveActivo = await vivoEnCurso(null, cfg);
   ctx.vivoFecha = liveActivo;
   ctx.vivo = !!liveActivo; // 20/11 (D-9): el pase durante el vivo usa otra frase
+  // 10/12 (v135): pago pendiente primero, tono serio si se le liberó un pedido por no pagar, marca 💳 Pago en el momento (liberar.ts)
+  const libCtx = repaso ? { lineas: [] as string[], serio: false, intro: false, pendiente: false } : await liberacionContexto(ctx, cfg, liveActivo, !!salientes).catch((e) => { console.error('liberaciones (contexto):', (e as Error).message || e); return { lineas: [] as string[], serio: false, intro: false, pendiente: false }; });
   // 23/11 (Paso 2): ¿el mensaje viene del catálogo web? Es la única excepción a "vendemos solo en los vivos".
   ctx.textos = lote.map((m: any) => String(m.texto || '')); ctx.mensajeIds = lote.map((m: any) => String(m.id || ''));
   const delCatalogo = !repaso && ctx.textos.some(pareceCatalogo);
@@ -407,12 +410,13 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
   const dinamico = [
     `HOY: ${ahoraTxtUY()} (hora de Uruguay, ${hoyUY()}).`,
     ausenteTxt,
-    salientes ? 'Ya te presentaste hoy con esta clienta: no vuelvas a presentarte.' : 'Es tu primer mensaje de hoy con esta clienta (aunque ya hayan hablado otro día): arrancá presentándote como indican las instrucciones ("Hola bella, soy Mabel, la asistente virtual de Emma") y después seguí con lo que corresponde.',
+    salientes ? 'Ya te presentaste hoy con esta clienta: no vuelvas a presentarte.' : libCtx.serio ? 'Es tu primer mensaje de hoy con esta clienta: presentate sin "bella": "Hola, soy Mabel, la asistente virtual de Emma." (ver TONO SERIO).' : 'Es tu primer mensaje de hoy con esta clienta (aunque ya hayan hablado otro día): arrancá presentándote como indican las instrucciones ("Hola bella, soy Mabel, la asistente virtual de Emma") y después seguí con lo que corresponde.',
+    ...libCtx.lineas,
     horariosRetiroTexto(cfg),
     retiroAhoraTexto(cfg),
     horaUYn < 6 ? `MADRUGADA: son entre las 00:00 y las 06:00. Si la clienta dice "mañana", se refiere al día que ya empezó: HOY ${diaConNombre(hoyF)} (no al día siguiente). Ejemplo: a las 00:22 del sábado 14/11, "pago mañana" es el sábado 14/11. Decí siempre el día con nombre y fecha.` : '',
     proximosVivosTexto(cfg, hoyF), // 25/11: calendario de próximos vivos (Mabel → Ajustes)
-    respuestaStockTexto(cfg, hoyF, new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Montevideo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()), !!salientes), // 10/12: consulta de stock
+    respuestaStockTexto(cfg, hoyF, new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Montevideo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()), !!salientes || libCtx.pendiente, libCtx.serio), // 10/12: consulta de stock (v135: sin saludo si antes va el pago pendiente; sin "bella" con tono serio)
     nov ? `NOVEDADES DE HOY (vigentes hasta ${nov.vence || 'sin fecha'}): ${nov.texto}` : 'NOVEDADES DE HOY: no hay novedades vigentes.',
     `CADETERÍA: $${tarifaDe(cfg)} · RECARGO MERCADO PAGO: ${mpDe(cfg)}%`,
     cadeteriaDicTexto(hoyF),
@@ -492,7 +496,7 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
     }
     const res: any[] = [];
     for (const u of usos) {
-      let out: any; try { out = u.name === 'novedad_envio' ? (ctx.llamadas.push(u.name), await novedadEnvio(telKey, ctx.clienta, u.input || {})) : await ejecutar(u.name, u.input, ctx); } catch (e) { out = { error: String((e as Error).message || e) }; }
+      let out: any; try { out = u.name === 'novedad_envio' ? (ctx.llamadas.push(u.name), await novedadEnvio(telKey, ctx.clienta, u.input || {})) : u.name === 'liberar_pedido' ? (ctx.llamadas.push(u.name), await liberarPedido(ctx, u.input || {})) : await ejecutar(u.name, u.input, ctx); } catch (e) { out = { error: String((e as Error).message || e) }; }
       tr.herr.push({ nombre: u.name, datos: u.input, resultado: corto(out) });
       res.push({ type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(out) });
     }
@@ -892,6 +896,8 @@ async function repasarPendientes(soloTel = '', dry = false) {
   const ignorar: string[] = Array.isArray(cfg.mabelIgnorar) ? cfg.mabelIgnorar.map((x: any) => telKeyDe(String(x && typeof x === 'object' ? x.tel : x))).filter(Boolean) : []; // 7/11: proveedores, mayoristas, contactos personales: Mabel nunca les contesta ni los repasa
   const equipo = [...ENV('MABEL_EQUIPO').split(',').map((x) => telKeyDe(x.trim())).filter(Boolean), ...ignorar, ...[await grisalTk()].filter(Boolean), ...telKeysEquipo(cfg)]; // 9/12: Grisal tampoco se repasa. 10/12: ni los números del equipo (chat madre)
   // 23/11 (Paso 2): pedidos del catálogo web sin pagar con el plazo vencido: quedan marcados "para liberar" (aviso + bandeja)
+  // 10/12 (v135): pedidos sin pagar que liberó el equipo: aviso a la clienta (10 min después, nunca entre las 23 y las 8) y marca 💳
+  if (!soloTel && !dry) { try { const hl = await revisarLiberados(); if (hl.length) hechos.push({ liberados: hl }); } catch (e) { hechos.push({ liberados: 'error ' + String((e as Error).message || e).slice(0, 120) }); } }
   if (!soloTel && !dry) { try { const n = await vencerPedidosWeb(); if (n) hechos.push({ pedidos_web_vencidos: n }); } catch (e) { hechos.push({ pedidos_web_vencidos: 'error ' + String((e as Error).message || e).slice(0, 120) }); } }
   // 25/11: antes traía las primeras 500 de todas (ya había 486): ahora solo las que el repaso puede necesitar
   const qc = sb.from('conversaciones').select('id,datos').eq('borrado', false);
@@ -1219,6 +1225,7 @@ Deno.serve(async (req) => {
         await sb.from('modelos').delete().like('id', 'mdb' + telKey + '-%');
       }
       if (b.borrar_live_banco) { await sb.from('pagos').delete().like('pedido_id', 'pb99000%'); await sb.from('pedidos').delete().like('live_id', 'lbanco-%'); await sb.from('clientas').delete().like('id', 'cb99000%'); await sb.from('lives').delete().like('id', 'lbanco-%'); await sb.from('lives').delete().like('id', 'lbventas-99000%'); await sb.from('cobros').delete().like('datos->>clienteId', 'cb99000%'); await sb.from('pedidos').delete().like('id', 'pw99000%'); await sb.from('movimientos').delete().like('stock_id', 'sb99000%'); await sb.from('stock').delete().like('id', 'sb99000%'); await sb.from('modelos').delete().like('id', 'mdb99000%'); }
+      if (b.limpiar) await limpiarRegPrueba(telKey).catch(() => {}); // 10/12 (v135): registro de avisos de liberación de prueba
       if (b.solo_limpiar) return Response.json({ ok: true, limpio: telKey });
       if (b.fixture && typeof b.fixture === 'object') { // 19/11: ficha y pedidos de prueba en un live "BANCO MABEL (prueba, no tocar)" propio de ese número (el número de pedido es único por live)
         const fx = b.fixture, ahoraIso = new Date().toISOString(), lf = String(fx.live_fecha || '2026-11-13');
@@ -1291,6 +1298,14 @@ Deno.serve(async (req) => {
       // 26/11 (banco): pasos que corren el repaso de esperas (Parte A) o el cierre solo (Parte B) de esta clienta, sin Claude
       const verPedidos = async () => { const { data: pp } = await sb.from('pedidos').select('num,estado,datos').eq('clienta_id', 'cb' + telKey).eq('borrado', false); const { data: cf } = await sb.from('clientas').select('datos').eq('id', 'cb' + telKey).maybeSingle(); const fi = cf?.datos || {}; const ficha = Object.fromEntries(['agencia', 'ciudad', 'depto', 'direccion', 'agenciaModo', 'refEnvio', 'nombreEnvio'].map((k) => ['ficha_' + k, fi[k] ?? null])); return (pp || []).map((x: any) => ({ ...ficha, num: x.num, estado: x.estado, parciales: (x.datos?.pagosParciales || []).reduce((a: number, y: any) => a + (+y.monto || 0), 0) || null, pagado: !!x.datos?.pago, esperaPedido: x.datos?.esperaPedido || null, preguntaEnvio: x.datos?.preguntaEnvio || null, entrega: x.datos?.entrega, avisoDespacho: x.datos?.avisoDespacho || null, horarioEnvio: x.datos?.horarioEnvio || null })); };
       const verDv = async () => { const { data: dv } = await sb.from('derivados').select('datos').eq('datos->>telKey', telKey).eq('borrado', false); return (dv || []).map((x: any) => x.datos); };
+      if (b.liberados) { // 10/12 (v135, banco): corre el aviso de liberaciones de esta clienta sin esperar los 10 min y sin mandar nada
+        const cpL: Record<string, any> = b.cfg && typeof b.cfg === 'object' ? { ...b.cfg } : {};
+        if (b.liberados && typeof b.liberados === 'object' && b.liberados.ahora) cpL.ahoraPrueba = b.liberados.ahora;
+        const hechos = await conCfgPrueba(cpL, () => revisarLiberados({ soloClienta: 'cb' + telKey, simular: true, sinEspera: true }));
+        const { data: fc } = await sb.from('clientas').select('datos').eq('id', 'cb' + telKey).maybeSingle();
+        const dt = await verDv();
+        return Response.json({ respuesta: hechos.map((x: any) => x.texto).filter(Boolean).join('\n') || null, motivo: JSON.stringify(hechos).slice(0, 400), hechos, ficha: fc?.datos || null, pedidos: await verPedidos(), derivados: dt.filter((d: any) => !d.resuelto), derivados_todos: dt });
+      }
       if (b.esperas || b.cerrar_solos) {
         const hechos = b.esperas ? await revisarEsperas(['cb' + telKey]) : await cerrarSolos([telKey], { desde: '' });
         const dt = await verDv();
@@ -1327,7 +1342,7 @@ Deno.serve(async (req) => {
         if (b.detalle) { // herramientas del turno y pendientes abiertos, para el banco de casos
           const { data: rg } = await sb.from('mabel_registro').select('resultado,motivo,herramientas').eq('tel_key', telKey).order('creado', { ascending: false }).limit(1);
           const { data: dv } = await sb.from('derivados').select('datos').eq('datos->>telKey', telKey).eq('borrado', false);
-          r.registro = rg?.[0] || null; r.derivados = (dv || []).map((x: any) => x.datos); r.derivados_todos = (dv || []).map((x: any) => x.datos); r.pedidos = await verPedidos();
+          r.registro = rg?.[0] || null; r.derivados = (dv || []).map((x: any) => x.datos); r.derivados_todos = (dv || []).map((x: any) => x.datos); r.pedidos = await verPedidos(); r.ficha = (await sb.from('clientas').select('datos').eq('id', 'cb' + telKey).maybeSingle()).data?.datos || null;
         }
         return Response.json(r);
       });

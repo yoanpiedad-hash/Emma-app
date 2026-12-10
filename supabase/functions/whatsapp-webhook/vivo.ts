@@ -45,16 +45,21 @@ export function proximosVivosTexto(cfg: Record<string, any>, hoy: string): strin
 
 // 10/12: respuesta fija a las consultas de stock o disponibilidad (sin vivo en curso). El próximo vivo sale de los cargados
 // (Mabel → Ajustes, proximosVivos); uno de hoy que ya terminó no cuenta. Sin ninguno, la frase del próximo vivo no va.
-export function respuestaStockTexto(cfg: Record<string, any>, hoy: string, ahoraHM: string, presentada: boolean): string {
+/** Próximo vivo cargado que todavía no terminó: "hoy jueves 10/12 a las 18 hs" / "el sábado 12/12 a las 18 hs" (o '' si no hay). */
+export function proximoVivoTxt(cfg: Record<string, any>, hoy: string, ahoraHM: string): string {
   const h = (s: string) => String(s || '').replace(/^0(\d)/, '$1').replace(/:00$/, '');
   const v = (Array.isArray(cfg?.proximosVivos) ? cfg.proximosVivos : [])
     .filter((x: any) => x && /^\d{4}-\d{2}-\d{2}$/.test(String(x.fecha)) && x.fecha >= hoy && !(x.fecha === hoy && String(x.hasta || x.desde || '99') <= ahoraHM))
     .sort((a: any, b: any) => String(a.fecha + (a.desde || '')).localeCompare(String(b.fecha + (b.desde || ''))))[0];
-  let vivo = '';
-  if (v) {
-    const d = new Date(v.fecha + 'T12:00:00Z');
-    vivo = ` Nuestro próximo vivo es ${v.fecha === hoy ? 'hoy' : 'el'} ${DIAS[d.getUTCDay()]} ${d.getUTCDate()}/${d.getUTCMonth() + 1}${v.desde ? ' a las ' + h(v.desde) + ' hs' : ''} en @emma_indumentaria.`;
-  }
-  const inicio = presentada ? 'Bella, por el momento' : 'Hola bella, soy Mabel, la asistente virtual de Emma 💕 Por el momento';
-  return `RESPUESTA DE STOCK (si pregunta por stock o disponibilidad de una prenda y no hay vivo en curso, mandá esto tal cual): "${inicio} vendemos solo por TikTok, en nuestros vivos, o en la tienda en Cabarí 4153 bis, con cita previa.${vivo} Si querés venir a la tienda, decime qué día y hora te queda bien y lo coordinamos 🫶"`;
+  if (!v) return '';
+  const d = new Date(v.fecha + 'T12:00:00Z');
+  return `${v.fecha === hoy ? 'hoy' : 'el'} ${DIAS[d.getUTCDay()]} ${d.getUTCDate()}/${d.getUTCMonth() + 1}${v.desde ? ' a las ' + h(v.desde) + ' hs' : ''}`;
+}
+// 10/12 (v135): serio = la clienta tiene un pedido liberado por no pagar en los últimos 30 días (sin "bella" ni emojis).
+export function respuestaStockTexto(cfg: Record<string, any>, hoy: string, ahoraHM: string, presentada: boolean, serio = false): string {
+  const pv = proximoVivoTxt(cfg, hoy, ahoraHM);
+  const vivo = pv ? ` Nuestro próximo vivo es ${pv} en @emma_indumentaria.` : '';
+  const inicio = serio ? 'Por el momento' : presentada ? 'Bella, por el momento' : 'Hola bella, soy Mabel, la asistente virtual de Emma 💕 Por el momento';
+  const fin = serio ? ' Si querés venir a la tienda, decime qué día y hora te queda bien y lo coordinamos.' : ' Si querés venir a la tienda, decime qué día y hora te queda bien y lo coordinamos 🫶';
+  return `RESPUESTA DE STOCK (si pregunta por stock o disponibilidad de una prenda y no hay vivo en curso, mandá esto tal cual): "${inicio} vendemos solo por TikTok, en nuestros vivos, o en la tienda en Cabarí 4153 bis, con cita previa.${vivo}${fin}"`;
 }

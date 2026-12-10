@@ -107,7 +107,7 @@ def correr_caso(c, tel, url, key, ausente):
             cfg.update({k: (dias_viaje() if v == '__viaje__' else vivo_ahora() if v == '__vivo__' else poner(v, tel)) for k, v in (p.get('cfg') or {}).items()})
             body = {'tel': tel, 'texto': poner(p.get('texto', ''), tel), 'detalle': True, 'cfg': cfg}
             if p.get('ausente'): body['ausente'] = ausente; cfg.pop('mabelAusente', None)
-            for k in ('previo', 'conv', 'imagen_base64', 'mime', 'derivado', 'repaso', 'esperas', 'cerrar_solos', 'parciales'):
+            for k in ('previo', 'conv', 'imagen_base64', 'mime', 'derivado', 'repaso', 'esperas', 'cerrar_solos', 'parciales', 'liberados'):
                 if k in p: body[k] = p[k]
             if p.get('fixture'): body['fixture'] = poner(p['fixture'], tel)  # 10/12: fixture en un paso que no es el primero (el pedido aparece después)
             if p.get('mensajes'):  # 10/12: varios mensajes seguidos en el mismo turno (comprobante = {monto, oper?, min?})
@@ -151,6 +151,11 @@ def revisar(c, r, pasos):
         for k, pat in cs.items():
             v = str((peds.get(n) or {}).get(k) or '')
             if (pat == '' and v) or (pat and not re.search(pat, v, re.I)): fallas.append(f'#{n}.{k} = {v!r} (esperaba /{pat}/)')
+    fj = json.dumps(r.get('ficha') or {}, ensure_ascii=False)  # 10/12 (v135): ficha de la clienta (liberaciones)
+    for pat in e.get('ficha', []):
+        if not re.search(pat, fj, re.I | re.S): fallas.append(f'la ficha no tiene /{pat}/')
+    for pat in e.get('ficha_no', []):
+        if re.search(pat, fj, re.I | re.S): fallas.append(f'la ficha no debía tener /{pat}/')
     if 'cerrado_solo' in e:
         hay = any(d.get('cerradoSolo') for d in (r.get('derivados_todos') or []))
         if hay != e['cerrado_solo']: fallas.append('se cerró solo y no tenía' if hay else 'no se cerró solo')

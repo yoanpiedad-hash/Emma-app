@@ -47,6 +47,7 @@ cardPedido = function (p, live, m) {
   if (h.deudas.length) marcas.push('<span class="chip li">⚠️ deudora</span>');
   if (h.guardados.some(x => x.id !== p.id)) marcas.push('<span class="chip gu">📦 guardado</span>');
   if (c.saldoFavor > 0) marcas.push(`<span class="chip ok">💰 ${fmt(c.saldoFavor)}</span>`);
+  if (!p.cambio && typeof marcaPago === 'function' && marcaPago(c).activa) marcas.push('<span class="chip li">💳 pago en el momento</span>'); // v135
   if (!c.tel) marcas.push('<span class="chip pe">sin tel</span>');
   if (p.cambio) marcas.unshift('<span class="chip ac">🔄 Cambio</span>');
   return `<div class="pc est-${p.estado}" id="pc-${p.id}">
@@ -100,7 +101,7 @@ cuerpoPedido = function (p, c, live, t, h) {
         <div class="tot-l big"><span>Total</span><span>${fmt(t.total)}</span></div>
       </div>
     </div>
-    <div class="small muted mt">${salida}</div>
+    <div class="small muted mt">${salida}</div>${typeof libExtraHTML === 'function' ? libExtraHTML(p, c) : ''}
     <div class="sec row">
       <button class="b wa" data-act="waPedido" data-id="${id}">💬 WhatsApp</button>
       <button class="b" data-act="waCli" data-cid="${c.id}" title="Abrir el chat vacío, sin mensaje">💬 Chat</button>

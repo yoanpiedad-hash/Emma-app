@@ -19,6 +19,10 @@ export const PLANTILLAS_ENVIOS: Record<string, Plantilla> = {
   emma_aviso_grisal: { nombre: 'emma_aviso_grisal', n: 3, texto: (v) => `Hola, les escribe Emma Indumentaria. Envío de ${v[0]}, tel ${v[1]}: ${v[2]}. Gracias!` },
   // Aviso al equipo (número de Yoan) cuando no hay ventana de 24 h: {{1}} el aviso
   emma_aviso_equipo: { nombre: 'emma_aviso_equipo', n: 1, texto: (v) => `Aviso de Emma Indumentaria para el equipo: ${v[0]}. Los detalles están en la pestaña Mabel de la app.` },
+  // 10/12 (v135) Liberaciones: {{1}} "el pedido #27" o "los pedidos #27 y #28". Las manda el repaso cuando el equipo libera un pedido sin pagar.
+  emma_liberado_1: { nombre: 'emma_liberado_1', n: 1, texto: (v) => `Hola, te escribimos de Emma Indumentaria. Te liberamos ${v[0]} porque venció el plazo de pago. Te contamos, con cariño: cada prenda que se aparta en el vivo es una venta que otra clienta no pudo hacer, y para nosotras es trabajo. Para la próxima, te pedimos que pidas solo lo que vas a poder abonar 🙏` },
+  emma_liberado_2: { nombre: 'emma_liberado_2', n: 1, texto: (v) => `Hola, te escribimos de Emma Indumentaria. Te liberamos ${v[0]}. Como no es la primera vez, a partir de ahora, para apartarte prendas en el vivo vamos a necesitar que las abones en el momento.` },
+  emma_liberado_sin_respuesta: { nombre: 'emma_liberado_sin_respuesta', n: 1, texto: (v) => `Hola, te escribimos de Emma Indumentaria. Te liberamos ${v[0]} porque no recibimos respuesta ni pago. A partir de ahora, para apartarte prendas en el vivo vamos a necesitar que las abones en el momento.` },
 };
 /** Variable apta para Meta: sin saltos de línea, sin tabulaciones ni 4 espacios seguidos, y no vacía. */
 export const varOk = (s: unknown) => String(s ?? '').replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim();

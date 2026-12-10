@@ -559,7 +559,7 @@ export async function guardarPedido(row: any, datos: any) {
   if (error) throw new Error('No se pudo guardar el pedido: ' + error.message);
   if (!data?.length) throw new Error('conflicto: el pedido cambió mientras se guardaba');
 }
-async function guardarClienta(row: any, datos: any) {
+export async function guardarClienta(row: any, datos: any) {
   const { data, error } = await sb.from('clientas').update({ datos, actualizado: new Date().toISOString() }).eq('id', row.id).eq('actualizado', row.actualizado).select('id');
   if (error) throw new Error('No se pudo guardar la clienta: ' + error.message);
   if (!data?.length) throw new Error('conflicto: la ficha cambió mientras se guardaba');
@@ -952,7 +952,7 @@ async function sumarSaldo(ctx: Ctx, x: number) {
 /** Pago que no llega al total: queda como pago parcial (fila de pagos con parcial: true y p.pagosParciales). El pedido sigue sin pagar. */
 /** 10/12 (MAI-05): ¿al pedido todavía no le salió el total? Pendiente de un vivo de hoy o de ayer (no Ventas · mes, no web),
  *  sin total por la API (p.totalAPI) y sin mensaje del total a este número desde el día del vivo. */
-async function antesDelTotal(ctx: Ctx, objetivo: any[], lives: Map<string, any>): Promise<boolean> {
+export async function antesDelTotal(ctx: Ctx, objetivo: any[], lives: Map<string, any>): Promise<boolean> {
   const ayer = new Date(Date.now() - 30 * 3600e3).toISOString().slice(0, 10);
   const rs = objetivo.filter((r) => {
     const p = r.datos || {}, l = lives.get(r.live_id);
@@ -1868,7 +1868,7 @@ async function registroVentas(telKey: string) {
   if (error) throw new Error('No se pudo crear el registro de ventas: ' + error.message);
   return await buscar();
 }
-async function moverUno(stockId: string, cantidad: number, motivo: string, ref: string) {
+export async function moverUno(stockId: string, cantidad: number, motivo: string, ref: string) {
   const { error } = await sb.rpc('mover_stock', { p_stock: stockId, p_cantidad: cantidad, p_motivo: motivo, p_ref: ref });
   if (error) throw new Error('mover_stock: ' + error.message);
 }
