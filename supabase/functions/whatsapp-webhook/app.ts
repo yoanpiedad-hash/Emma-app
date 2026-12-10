@@ -9,7 +9,7 @@
 import { resolverPendientes } from './tools.ts';
 import { sb, cargarClienta, hoyUY, ahoraTxtUY, uid, telKeyDe, leerConfig, conCfgPrueba, novedadesVigentes, horariosRetiroTexto, tarifaDe, mpDe, buscarPedido, ejecutar, HERRAMIENTAS, pasarAYanaina, sinSalida, pausaTexto, salidaPrevista, FRASE_PASE_AUSENTE, registrarDerivado, resolverPorEquipo, FRASE_PASE, RE_PASE, categoriaDe, esAck, esPregunta, vincularPedido, confirmarPedido, revisarEsperas, marcarPregunta, cerrarSolos, vivoEnCurso, pareceCatalogo, vencerPedidosWeb, aplicarEspera, revisarParciales, conservarEspera, type Ctx } from './tools.ts';
 import { SYSTEM_BASE } from './prompt.ts';
-import { proximosVivosTexto } from './vivo.ts';
+import { proximosVivosTexto, respuestaStockTexto } from './vivo.ts';
 import { casosTexto, HERR_NOVEDAD_ENVIO, novedadEnvio, grisalTk, mensajeDeGrisal } from './envios.ts';
 import { enDiciembre } from './grisal.ts';
 import { miembroEquipo, atenderEquipo, telKeysEquipo } from './equipo.ts';
@@ -412,6 +412,7 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
     retiroAhoraTexto(cfg),
     horaUYn < 6 ? `MADRUGADA: son entre las 00:00 y las 06:00. Si la clienta dice "mañana", se refiere al día que ya empezó: HOY ${diaConNombre(hoyF)} (no al día siguiente). Ejemplo: a las 00:22 del sábado 14/11, "pago mañana" es el sábado 14/11. Decí siempre el día con nombre y fecha.` : '',
     proximosVivosTexto(cfg, hoyF), // 25/11: calendario de próximos vivos (Mabel → Ajustes)
+    respuestaStockTexto(cfg, hoyF, new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Montevideo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()), !!salientes), // 10/12: consulta de stock
     nov ? `NOVEDADES DE HOY (vigentes hasta ${nov.vence || 'sin fecha'}): ${nov.texto}` : 'NOVEDADES DE HOY: no hay novedades vigentes.',
     `CADETERÍA: $${tarifaDe(cfg)} · RECARGO MERCADO PAGO: ${mpDe(cfg)}%`,
     cadeteriaDicTexto(hoyF),

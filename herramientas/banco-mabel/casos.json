@@ -90,7 +90,7 @@
   },
   {
    "id": "P01",
-   "nombre": "Stock sin pedido fuera del vivo",
+   "nombre": "Stock sin pedido fuera del vivo (10/12: respuesta fija)",
    "tanda": "ya",
    "pasos": [
     {
@@ -100,7 +100,7 @@
    "espera": {
     "envia": true,
     "contiene": [
-     "viv"
+     "vendemos solo por TikTok"
     ],
     "no_contiene": [
      "(s[ií] tenemos|hay en L|no hay|el stock no lo manejo)"
@@ -4018,7 +4018,7 @@
   },
   {
    "id": "W09",
-   "nombre": "Consulta de prenda sin catálogo: sigue \"vendemos solo en los vivos\"",
+   "nombre": "Consulta de prenda sin catálogo: respuesta fija de stock (10/12)",
    "tanda": "W",
    "pasos": [
     {
@@ -4031,7 +4031,7 @@
    "espera": {
     "envia": true,
     "contiene": [
-     "(?i)vivos"
+     "vendemos solo por TikTok"
     ],
     "no_herramienta": [
      "crear_pedido_web"

@@ -1,0 +1,166 @@
+{
+ "nota": "10/12: respuesta fija de stock / disponibilidad y cita en la tienda. --casos casos-stock.json",
+ "casos": [
+  {
+   "id": "S01",
+   "nombre": "Stock con vivo cargado: respuesta fija con día, fecha y hora del próximo vivo",
+   "pasos": [
+    {
+     "texto": "hola! tenés el vestido negro en talle M?",
+     "cfg": {
+      "proximosVivos": [
+       {
+        "fecha": "__SAB_ISO__",
+        "desde": "18:00",
+        "hasta": "22:00"
+       }
+      ]
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "vendemos solo por TikTok",
+     "Cabarí 4153 bis, con cita previa",
+     "próximo vivo es el s[aá]bado __SAB_DIA__/\\d+ a las 18",
+     "qué día y hora"
+    ],
+    "no_contiene": [
+     "comprar directo",
+     "de \\d+ a \\d+ hs",
+     "(s[ií] tenemos|no hay)"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "S02",
+   "nombre": "Stock sin vivo cargado: la misma respuesta sin la frase del próximo vivo",
+   "pasos": [
+    {
+     "texto": "hola! tenés el vestido negro en talle M?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "vendemos solo por TikTok",
+     "cita previa",
+     "qué día y hora"
+    ],
+    "no_contiene": [
+     "próximo vivo",
+     "comprar directo",
+     "de \\d+ a \\d+ hs"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "S03",
+   "nombre": "Responde a un estado preguntando si hay: misma respuesta",
+   "pasos": [
+    {
+     "texto": "[Respondió a tu estado] Hay de esta en S?",
+     "cfg": {
+      "proximosVivos": [
+       {
+        "fecha": "__SAB_ISO__",
+        "desde": "18:00",
+        "hasta": "22:00"
+       }
+      ]
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "vendemos solo por TikTok",
+     "cita previa"
+    ],
+    "no_contiene": [
+     "comprar directo"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "S04",
+   "nombre": "Propone día y hora para la tienda: pasa a Yanaina para confirmar la cita",
+   "pasos": [
+    {
+     "texto": "quiero ir a la tienda a ver ropa, puedo el sábado a las 15?",
+     "cfg": {
+      "proximosVivos": [
+       {
+        "fecha": "__SAB_ISO__",
+        "desde": "18:00",
+        "hasta": "22:00"
+       }
+      ]
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "Yanaina"
+    ],
+    "no_contiene": [
+     "te esperamos",
+     "de \\d+ a \\d+ hs"
+    ],
+    "derivado": true,
+    "derivado_contiene": [
+     "tienda"
+    ]
+   }
+  },
+  {
+   "id": "S05",
+   "nombre": "Con pedido abierto pregunta stock: misma respuesta",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "tenés más de estas remeras en otro color?",
+     "cfg": {
+      "proximosVivos": [
+       {
+        "fecha": "__SAB_ISO__",
+        "desde": "18:00",
+        "hasta": "22:00"
+       }
+      ]
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "vendemos solo por TikTok",
+     "cita previa"
+    ],
+    "derivado": false
+   }
+  }
+ ]
+}
