@@ -1105,7 +1105,9 @@ Deno.serve(async (req) => {
   if (tk) {
     // 14/11: la clave puede estar en los secretos o en mabel_ajustes (solo la lee la función; ahí, mínimo 24 caracteres)
     const kEnv = Deno.env.get('MABEL_TEST_KEY') || '', kAj = AJ['MABEL_TEST_KEY'] || '';
-    if (!((kEnv && tk === kEnv) || (kAj.length >= 24 && tk === kAj))) return new Response('forbidden', { status: 403 });
+    // 10/12 (SEG-02, paso 7): también la clave de Vault ('mabel_test_clave'); mabel_ajustes queda de respaldo mientras exista.
+    const kVault = !((kEnv && tk === kEnv) || (kAj.length >= 24 && tk === kAj)) && tk.length >= 24 && (await sb.rpc('clave_ok', { p_nombre: 'mabel_test_clave', p_clave: tk }).then((r: any) => r.data === true, () => false));
+    if (!((kEnv && tk === kEnv) || (kAj.length >= 24 && tk === kAj) || kVault)) return new Response('forbidden', { status: 403 });
     try {
       const b = JSON.parse(raw), wa = '598' + telKeyDe(b.tel), telKey = telKeyDe(b.tel);
       // 08/12: "simular": "credito" | "sobrecarga" | "caida" → error simulado de la API de Claude (solo números 099000xxx)

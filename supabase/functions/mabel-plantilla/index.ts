@@ -1,5 +1,5 @@
 // Plantilla de WhatsApp del aviso de Mabel caída (08/12). Crea o consulta emma_aviso_mabel en la cuenta de WhatsApp.
-// Se llama solo con la cabecera x-recordatorios-clave = mabel_ajustes.RECORDATORIOS_CLAVE (desde SQL con net.http_post).
+// Se llama solo con la cabecera x-recordatorios-clave = Vault 'recordatorios_clave' (desde SQL con net.http_post).
 // Body: {"accion":"crear"} o {"accion":"estado"}. Devuelve la respuesta de la API (sin claves). verify_jwt apagado.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -10,7 +10,10 @@ Deno.serve(async (req) => {
   const A: Record<string, string> = {}; for (const r of data || []) A[r.clave] = String(r.valor || '');
   const E = (k: string) => Deno.env.get(k) || A[k] || '';
   const clave = req.headers.get('x-recordatorios-clave') || '';
-  if (!A.RECORDATORIOS_CLAVE || A.RECORDATORIOS_CLAVE.length < 24 || clave !== A.RECORDATORIOS_CLAVE) return new Response('no', { status: 401 });
+  // 10/12 (SEG-02, paso 7): la clave vive en Vault ('recordatorios_clave'); mabel_ajustes queda de respaldo mientras exista.
+  const okAj = !!A.RECORDATORIOS_CLAVE && A.RECORDATORIOS_CLAVE.length >= 24 && clave === A.RECORDATORIOS_CLAVE;
+  const okVault = !okAj && clave.length >= 24 && (await sb.rpc('clave_ok', { p_nombre: 'recordatorios_clave', p_clave: clave }).then((r: any) => r.data === true, () => false));
+  if (!okAj && !okVault) return new Response('no', { status: 401 });
   const body = await req.json().catch(() => ({}));
   const base = (E('WHATSAPP_API_BASE') || 'https://graph.facebook.com/v21.0').replace(/\/+$/, '');
   const url = `${base}/${E('WHATSAPP_WABA_ID')}/message_templates`;

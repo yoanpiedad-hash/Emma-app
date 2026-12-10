@@ -1,5 +1,5 @@
 // grisal-envios (09/12/2026): envíos de cadetería no entregados. La lógica está en whatsapp-webhook/envios.ts (la comparte Mabel).
-// Llamadas (cabecera x-grisal-clave = mabel_ajustes.GRISAL_CORREO_CLAVE):
+// Llamadas (cabecera x-grisal-clave = Vault 'grisal_clave'; antes mabel_ajustes.GRISAL_CORREO_CLAVE):
 //   · Apps Script del Gmail de Emma, cada 10 min: {accion:'correo', id, asunto, de, recibido, html} → lee el correo y actúa.
 //   · pg_cron cada 5 min: {accion:'tic'} → mensajes de las 8:00, recordatorio de las 10:30, alertas de las 11:30.
 //   · Prueba sin guardar: {accion:'leer', html, asunto} → cómo lee el correo (no toca nada).
@@ -46,7 +46,10 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({}));
   const ck = req.headers.get('x-grisal-clave');
   if (ck) {
-    if (!A.GRISAL_CORREO_CLAVE || A.GRISAL_CORREO_CLAVE.length < 24 || ck !== A.GRISAL_CORREO_CLAVE) return j({ ok: false, error: 'clave' }, 403);
+    // 10/12 (SEG-02, paso 7): la clave vive en Vault ('grisal_clave', mismo valor que tiene el Apps Script); mabel_ajustes queda de respaldo mientras exista.
+    const okAj = !!A.GRISAL_CORREO_CLAVE && A.GRISAL_CORREO_CLAVE.length >= 24 && ck === A.GRISAL_CORREO_CLAVE;
+    const okVault = !okAj && ck.length >= 24 && (await sb.rpc('clave_ok', { p_nombre: 'grisal_clave', p_clave: ck }).then((r: any) => r.data === true, () => false));
+    if (!okAj && !okVault) return j({ ok: false, error: 'clave' }, 403);
     try {
       if (body.accion === 'leer') { const c = leerCorreo(String(body.html || ''), String(body.asunto || '')); return j({ ok: true, fecha: c.fecha, vacio: c.vacio, bloques: c.bloques }); }
       if (body.accion === 'correo') {

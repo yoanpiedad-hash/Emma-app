@@ -2,7 +2,7 @@
 // - La lista de a quién le llega la arma colaRecordatorio() y es LA MISMA para la vista previa del botón de la app y para el envío
 //   automático (así no hay dos criterios).
 // - App (sesión de alguien del equipo): {accion:'cola', t} → la lista sin mandar nada · {accion:'enviar', t, tks} → manda a esas clientas.
-// - pg_cron cada 5 minutos (cabecera x-recordatorios-clave = mabel_ajustes.RECORDATORIOS_CLAVE): {accion:'auto'} → si pasó la hora
+// - pg_cron cada 5 minutos (cabecera x-recordatorios-clave = Vault 'recordatorios_clave'; antes mabel_ajustes.RECORDATORIOS_CLAVE): {accion:'auto'} → si pasó la hora
 //   automática y quedan clientas sin recR1/recR2, manda solo.
 // Config recordatorios = { r1:{aviso:'17:00', auto:'17:30'}, r2:{aviso:'10:00', auto:'10:30'}, activo } (pestaña Mabel → Ajustes).
 // Sin la clave en Config, o con activo:false, el automático NO manda (la app igual muestra el cartel).
@@ -202,7 +202,10 @@ Deno.serve(async (req) => {
   // pg_cron
   const ck = req.headers.get('x-recordatorios-clave');
   if (ck) {
-    if (!A.RECORDATORIOS_CLAVE || A.RECORDATORIOS_CLAVE.length < 24 || ck !== A.RECORDATORIOS_CLAVE) return j({ ok: false, error: 'clave' }, 403);
+    // 10/12 (SEG-02, paso 7): la clave vive en Vault ('recordatorios_clave'); la base solo responde sí/no. mabel_ajustes queda de respaldo mientras exista.
+    const okAj = !!A.RECORDATORIOS_CLAVE && A.RECORDATORIOS_CLAVE.length >= 24 && ck === A.RECORDATORIOS_CLAVE;
+    const okVault = !okAj && ck.length >= 24 && (await sb.rpc('clave_ok', { p_nombre: 'recordatorios_clave', p_clave: ck }).then((r: any) => r.data === true, () => false));
+    if (!okAj && !okVault) return j({ ok: false, error: 'clave' }, 403);
     // {accion:'cola', t}: la lista de hoy SIN mandar nada (para revisarla desde la base, ej. con net.http_post)
     if (body.accion === 'cola') { try { const t = +body.t === 2 ? 2 : 1; return j({ ok: true, cola: await colaRecordatorio(t, A), hora: horaUY(), ventana: recVentana(t, horaUY()) }); } catch (e) { return j({ ok: false, error: String((e as Error).message || e) }, 500); } }
     try { return j({ ok: true, hechos: await correrAuto(A) }); } catch (e) { return j({ ok: false, error: String((e as Error).message || e) }, 500); }
