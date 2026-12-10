@@ -907,7 +907,7 @@ async function antesDelTotal(ctx: Ctx, objetivo: any[], lives: Map<string, any>)
     const p = r.datos || {}, l = lives.get(r.live_id);
     return r.estado === 'pendiente' && !p.web && !p.cambio && !p.totalAPI && l && l.datos?.tipo !== 'ventas' && String(l.fecha || '').slice(0, 10) >= ayer;
   });
-  if (!rs.length) return false;
+  if (!rs.length || rs.length < objetivo.length) return false; // con pedidos que ya tienen el total, sigue el camino de siempre
   const tot = await totalEnviadoEn(ctx.telKey);
   const desde = rs.map((r) => String(lives.get(r.live_id).fecha).slice(0, 10)).sort()[0];
   return !tot || tot < new Date(desde + 'T00:00:00-03:00').toISOString();

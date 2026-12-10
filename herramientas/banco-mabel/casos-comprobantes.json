@@ -87,7 +87,6 @@
    "tanda": "C",
    "fixture": {
     "live_fecha": "__HOY_ISO__",
-    "total_mandado": true,
     "pedidos": [
      {
       "num": 15,
@@ -121,7 +120,15 @@
      "texto": "te mando los 690",
      "comprobante": {
       "monto": 690
-     }
+     },
+     "previo": [
+      {
+       "dir": "out",
+       "tipo": "plantilla",
+       "texto": "Te paso el detalle de tu pedido #15",
+       "hace_min": 40
+      }
+     ]
     }
    ],
    "espera": {
