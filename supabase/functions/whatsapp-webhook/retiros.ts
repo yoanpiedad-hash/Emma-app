@@ -64,8 +64,27 @@ export async function limpiarRetirosPrueba(tk: string) {
   if (cambio) await guardarReg(true, reg);
 }
 
+// ─── Último vivo de cada clienta (10/12, caso del #21/#33) ─────────
+/** Fecha del último vivo (no "Ventas · mes") en que compró cada clienta, por todos sus pedidos. Un pedido sin pagar de un vivo
+ *  anterior puede haber salido sin marcarse: Mabel no lo reclama y el equipo lo revisa antes de liberar. */
+export async function ultimoVivoDe(cids: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const ids = [...new Set(cids.filter(Boolean))];
+  if (!ids.length) return out;
+  const filas: any[] = [];
+  for (let i = 0; i < ids.length; i += 200) { const { data } = await sb.from('pedidos').select('clienta_id,live_id').in('clienta_id', ids.slice(i, i + 200)).eq('borrado', false).limit(5000); filas.push(...(data || [])); }
+  const lids = [...new Set(filas.map((r) => r.live_id).filter(Boolean))];
+  const fl = new Map<string, string>();
+  for (let i = 0; i < lids.length; i += 200) { const { data } = await sb.from('lives').select('id,fecha,datos').in('id', lids.slice(i, i + 200)); (data || []).forEach((l: any) => { if (l.datos?.tipo !== 'ventas') fl.set(l.id, String(l.fecha || l.datos?.fecha || '').slice(0, 10)); }); }
+  for (const r of filas) { const f = fl.get(r.live_id) || ''; if (f && f > (out.get(r.clienta_id) || '')) out.set(r.clienta_id, f); }
+  return out;
+}
+/** ¿El pedido es de un vivo anterior al último de la clienta? */
+export const esViejo = (live: any, ultimo: string | undefined) => { const f = String(live?.fecha || live?.datos?.fecha || '').slice(0, 10); return !!f && !!ultimo && live?.datos?.tipo !== 'ventas' && f < ultimo; };
+export const MARCA_VIEJO = '⚠️ revisar: ¿salió sin marcar?';
+
 // ─── Lectura: retiros con el día pasado ───────────────────────────
-type Caso = { id: string; cid: string; num: number; dia: string; vence: string; total: number; pago: boolean; vencido: boolean; row: any; live: any };
+type Caso = { id: string; cid: string; num: number; dia: string; vence: string; total: number; pago: boolean; vencido: boolean; row: any; live: any; viejo?: boolean };
 async function casosRetiro(ms: number, soloClienta?: string): Promise<{ casos: Caso[]; cli: Map<string, any> }> {
   const hoy = fechaMs(ms);
   let q = sb.from('pedidos').select('*').eq('borrado', false).in('estado', ['pendiente', 'listo', 'guardado']);
@@ -93,6 +112,8 @@ async function casosRetiro(ms: number, soloClienta?: string): Promise<{ casos: C
     casos.push({ id: r.id, cid: r.clienta_id, num: +p.num || +r.num || 0, dia, vence: vencíaEl(p, l), total: calcTotal(p, l), pago, vencido: !pago && plazoVencido(p, l, ms), row: r, live: l });
   }
   const cids = [...new Set(casos.map((x) => x.cid).filter(Boolean))];
+  const ult = await ultimoVivoDe(cids);
+  for (const x of casos) x.viejo = esViejo(x.live, ult.get(x.cid));
   const cli = new Map<string, any>();
   for (let i = 0; i < cids.length; i += 200) { const { data: cs } = await sb.from('clientas').select('id,nombre,tel_key,datos').in('id', cids.slice(i, i + 200)); (cs || []).forEach((c: any) => cli.set(c.id, c)); }
   return { casos, cli };
@@ -100,7 +121,7 @@ async function casosRetiro(ms: number, soloClienta?: string): Promise<{ casos: C
 
 const textoNoVino = (dia: string, hoy: string, nums: number[]) =>
   `Te esperábamos ${dia === sumarDias(hoy, -1) ? 'ayer' : 'el ' + diaTxt(dia)} 🫶 Tu pedido ${nums.map((n) => '#' + n).join(', ')} queda guardado. ¿Qué día te queda bien pasar?`;
-const lineaImpago = (nom: string, xs: Caso[]) => `${nom} ${xs.map((x) => '#' + x.num).join(', ')}, ${pesos(xs.reduce((t, x) => t + x.total, 0))}, vencía el ${ddmm(xs.map((x) => x.vence).sort()[0])}`;
+const lineaImpago = (nom: string, xs: Caso[]) => `${nom} ${xs.map((x) => '#' + x.num + (x.viejo ? ' (' + MARCA_VIEJO + ')' : '')).join(', ')}, ${pesos(xs.reduce((t, x) => t + x.total, 0))}, vencía el ${ddmm(xs.map((x) => x.vence).sort()[0])}`;
 
 /**
  * La corrida de las 07:50 (una vez por día). opt.forzar: corre a cualquier hora (botón o banco). opt.primera: sin mensajes a clientas.
@@ -167,7 +188,7 @@ export async function tareasRetiros(opt: { soloClienta?: string; tk?: string; fo
   for (const [cid, xs] of porCliI) {
     const nom = nombreDe(cli.get(cid));
     lineas.push(lineaImpago(nom, xs));
-    pl.push([xs.map((x) => x.num).join(', #'), nom, `no vino a retirar ni pagó (${pesos(xs.reduce((t, x) => t + x.total, 0))}, vencía el ${ddmm(xs.map((x) => x.vence).sort()[0])}). ¿La liberamos?`]);
+    pl.push([xs.map((x) => x.num).join(', #'), nom, `no vino a retirar ni pagó (${pesos(xs.reduce((t, x) => t + x.total, 0))}, vencía el ${ddmm(xs.map((x) => x.vence).sort()[0])}). ${xs.some((x) => x.viejo) ? MARCA_VIEJO : '¿La liberamos?'}`]);
     hecho.impagos.push({ clienta: nom, nums: xs.map((x) => x.num), total: xs.reduce((t, x) => t + x.total, 0) });
   }
   if (lineas.length) {
@@ -202,7 +223,7 @@ export async function resumenRetiros(soloClienta?: string, tk?: string): Promise
   for (const [cid, xs] of porCli) {
     const nom = nombreDe(cli.get(cid));
     lineas.push('• ' + lineaImpago(nom, xs) + ': no vino ni pagó, ¿la liberamos?');
-    pl.push([xs.map((x) => x.num).join(', #'), nom, 'no vino a retirar ni pagó. ¿La liberamos?']);
+    pl.push([xs.map((x) => x.num).join(', #'), nom, 'no vino a retirar ni pagó. ' + (xs.some((x) => x.viejo) ? MARCA_VIEJO : '¿La liberamos?')]);
   }
   // pagos que pasaron a Guardado sin poder escribirle (charla cerrada) y que todavía no eligieron día
   let q = sb.from('pedidos').select('id,clienta_id,num,datos').eq('borrado', false).eq('estado', 'guardado').not('datos->noVino', 'is', null);

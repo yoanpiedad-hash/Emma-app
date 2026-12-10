@@ -11,6 +11,8 @@
 //   el equipo lo manda el repaso 10 minutos después (si sigue liberado), nunca entre las 23 y las 8. Fuera de las 24 h de WhatsApp,
 //   con plantilla (emma_liberado_1 / _2 / _sin_respuesta). Si no sale, queda en Derivados con el texto para mandarlo a mano.
 // · Registro de avisos (solo el servidor): config 'liberacionesAvisos' (en prueba 'liberacionesAvisosPrueba') = { pid: { visto, avisado, via, tipo, motivo, tk } }.
+import { ultimoVivoDe, esViejo } from './retiros.ts';
+import { alertarEquipo } from './alertas.ts';
 import { sb, hoyUY, leerConfig, registrarDerivado, pagado, parcialDe, calcTotal, cargarModelos, cargarClienta, guardarPedido, guardarClienta, conReintento, antesDelTotal, moverUno, horaPlazoTxt, pruebaDe, type Ctx } from './tools.ts';
 import { leerAjustes, mandar } from './envios.ts';
 import { proximoVivoTxt } from './vivo.ts';
@@ -109,6 +111,8 @@ export const HERR_LIBERAR = {
   } },
 };
 const RE_SI = /^\s*(s[ií]+|dale|confirmo|ok(ey|a)?|okk*|de una|claro|s[ií],? (dale|confirmo|por favor|liberalo|libéralo|gracias)|confirmado|bueno|perfecto|liberalo|libéralo)(?![\p{L}\d])/iu; // sin \b: con tilde ("sí") \b no corta
+// 10/12: "voy a buscar", "paso mañana", "llevo efectivo", "te transfiero"…: ya dice que viene, retira o paga
+const RE_VIENE = /(?<![\p{L}\d])(voy|vengo|paso|pasar[eé]|ir[eé]|retiro|retirar[eé]?|lo busco|la busco|a buscar|buscarlo|buscarla|llevo|pago|pagar[eé]|abono|abonar[eé]|transfiero|transferir[eé]|te transfiero|efectivo|ya pagu[eé]|ya transfer[ií])(?![\p{L}\d])/iu;
 const RE_NO = /(?<![\p{L}\d])(no|nop|espera|esperá|mejor no|todav[ií]a no|pens[aá]ndolo|ma[nñ]ana te)(?![\p{L}\d])/iu;
 
 export async function liberarPedido(ctx: Ctx, a: any = {}) {
@@ -253,27 +257,45 @@ export async function liberacionContexto(ctx: Ctx, cfg: Record<string, any>, liv
     const lives = new Map<string, any>(); if (lids.length) { const { data: ls } = await sb.from('lives').select('id,nombre,fecha,datos').in('id', lids); (ls || []).forEach((l: any) => lives.set(l.id, l)); }
     const libreCli = ctx.clientas.some((c: any) => c.datos?.plazoLibre);
     const deben: { num: number; falta: number; vencido: boolean; hasta: string }[] = [];
+    // 10/12 (caso del #21/#33): solo se le recuerda lo del último vivo en que compró. Lo de vivos anteriores puede haber salido
+    // sin marcarse: no se le dice; va una alerta al chat madre para revisarlo.
+    const ult = await ultimoVivoDe(ids), viejos: { num: number; vivo: string }[] = [], ultimos: number[] = [];
     for (const r of abiertos) {
       const p = r.datos || {}, l = lives.get(r.live_id);
       if (pagado(p) || p.guardadoSinPagar || p.plazoLibre || libreCli || p.esperaPedido) continue;
+      if (esViejo(l, ult.get(r.clienta_id))) { viejos.push({ num: +p.num, vivo: ddmm(String(l?.fecha || '').slice(0, 10)) }); continue; }
+      ultimos.push(+p.num);
       if (l?.fecha && liveActivo && String(l.fecha).slice(0, 10) === liveActivo) continue; // del vivo en curso: todavía puede sumar
       if (await antesDelTotal(ctx, [r], lives)) continue;
       let vencido = false, hasta = '';
       if (p.web?.pagarHasta) { const t = Date.parse(p.web.pagarHasta); if (!Number.isFinite(t)) continue; if (fechaMs(t) > hoy) continue; vencido = t <= ahora; hasta = horaPlazoTxt(p.web.pagarHasta).replace(/^el \S+ \d+\/\d+/, 'hoy'); }
-      else { const fp = String(l?.datos?.fechaPagoISO || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(fp) || fp > hoy) continue; vencido = fp < hoy || h >= '16:00'; hasta = 'hoy a las 16:00'; }
+      else { const fp = String(l?.datos?.fechaPagoISO || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(fp) || fp > hoy) continue; vencido = fp < hoy || h >= '16:00'; hasta = 'hoy a las 16'; }
       const falta = Math.max(0, calcTotal(p, l) - parcialDe(p));
       if (falta > 0) deben.push({ num: +p.num, falta, vencido, hasta });
     }
-    if (deben.length && !dijo(/antes que nada: ten[eé]s pendiente/i, desdeHoy)) {
+    // Si ya dice que viene, retira o paga, no se le recuerda nada: se le confirma.
+    const viene = (ctx.textos || []).some((t) => RE_VIENE.test(String(t || '')));
+    if (deben.length && !viene && !dijo(/antes que nada: ten[eé]s pendiente|te recuerdo que tu pedido|te recuerdo que tus pedidos/i, desdeHoy)) {
       deben.sort((x, y) => x.num - y.num);
-      const lista = deben.map((x) => '#' + x.num + ' por ' + pesos(x.falta));
-      const ped = deben.length > 1 ? 'los pedidos ' + lista.slice(0, -1).join(', ') + ' y ' + lista[lista.length - 1] : 'el pedido ' + lista[0];
+      const lista = deben.map((x) => '#' + x.num + ' de ' + pesos(x.falta)), varios = deben.length > 1;
+      const ped = varios ? 'tus pedidos ' + lista.slice(0, -1).join(', ') + ' y ' + lista[lista.length - 1] : 'tu pedido ' + lista[0];
       const todosVencidos = deben.every((x) => x.vencido), alguno = deben.find((x) => !x.vencido);
       const txt = todosVencidos
-        ? `Antes que nada: tenés pendiente ${ped} y ya venció el plazo. Si no ${deben.length > 1 ? 'los' : 'lo'} abonás, se ${deben.length > 1 ? 'liberan' : 'libera'}.`
-        : `Antes que nada: tenés pendiente ${ped}. ${deben.length > 1 ? 'Los' : 'Lo'} podés abonar hasta ${alguno!.hasta}; después se ${deben.length > 1 ? 'liberan' : 'libera'}.`;
+        ? `Te recuerdo que ${ped} ya ${varios ? 'vencieron' : 'venció'}: si no ${varios ? 'los' : 'lo'} abonás, se ${varios ? 'liberan' : 'libera'}.`
+        : `Te recuerdo que ${ped} ${varios ? 'los' : 'lo'} podés abonar hasta ${alguno!.hasta} 🫶`;
       out.pendiente = true;
-      out.lineas.push(`ANTES QUE NADA (pago pendiente, todavía no se lo dijiste hoy): en tu respuesta, antes de contestar cualquier otra cosa (también antes de RESPUESTA DE STOCK), decile esto tal cual${presentada ? '' : ', después de presentarte'}: "${txt}" Después contestá lo que preguntó. Una sola vez: no lo repitas en los mensajes siguientes.`);
+      out.lineas.push(`PAGO PENDIENTE (todavía no se lo dijiste hoy): en tu respuesta${presentada ? '' : ', después de presentarte'}, decile esto tal cual: "${txt}" y contestá lo que preguntó. Una sola vez: no lo repitas en los mensajes siguientes.`);
+    } else if (deben.length && viene) {
+      out.lineas.push(`YA DICE QUE VIENE O PAGA (${deben.map((x) => '#' + x.num).join(', ')}): no le recuerdes el plazo ni el pago. Confirmale lo que dice.`);
+    }
+    if (viejos.length) {
+      const vs = viejos.sort((x, y) => x.num - y.num);
+      out.lineas.push(`PEDIDOS DE VIVOS ANTERIORES (${vs.map((x) => '#' + x.num).join(', ')}): pueden haber salido sin marcarse. No se los menciones ni se los cobres; si ella pregunta por alguno, decile que lo revisa el equipo y pasalo a Yanaina.`);
+      const c0 = ctx.clientas[0], nom = String(c0?.nombre || c0?.datos?.nombre || 'Una clienta').trim();
+      const ped = vs.map((x) => `#${x.num} (vivo del ${x.vivo})`).join(', ');
+      const qu = ultimos.length ? `${viene ? 'viene a retirar o pagar' : 'escribió por'} ${ultimos.sort((a, b) => a - b).map((n) => '#' + n).join(', ')}. Tiene además` : 'escribió. Tiene';
+      alertarEquipo('viejos|' + ctx.telKey + '|' + hoy, `📋 ${nom} ${qu} ${vs.length > 1 ? 'los pedidos' : 'el'} ${ped} sin pagar: ¿es real o salió sin marcar?`,
+        { tk: ctx.telKey, tipo: 'viejos', pl: [vs.map((x) => x.num).join(', #'), nom, 'pedido de un vivo anterior sin pagar: ¿es real o salió sin marcar?'] }).catch(() => {});
     }
   }
   // 2) Liberado por no pagar en los últimos 30 días: tono serio.

@@ -6,7 +6,7 @@
 // Prueba: modo prueba de Mabel con números 099000xxx en equipoNumeros (cfg). En prueba (dry) solo actúa sobre clientas 099000xxx
 // y la novedad no se graba (devuelve lo que guardaría).
 import { sb, hoyUY, uid, telKeyDe, leerConfig, pagado, estadoPago, calcTotal, cargarModelos, parcialDe, totalEnviadoEn, guardarPedido, conReintento, notaMas, limpiarEntregaAnterior, marcarNotaMabel, motivosDe, RE_PLAZO, novedadesVigentes, moverUno } from './tools.ts';
-import { plazoVencido } from './retiros.ts';
+import { plazoVencido, ultimoVivoDe, esViejo, MARCA_VIEJO } from './retiros.ts';
 
 const TZ = 'America/Montevideo';
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -240,9 +240,10 @@ async function proponer(a: any, est: any, quien: Miembro, orden: string, dry: bo
       if (p.plazoLibre || p.guardadoSinPagar?.libre) return { no_permitido: true, que_hacer: `El pedido #${r.num} tiene plazo libre: liberalo desde la app si corresponde.` };
     }
     const vig = el.filter((r: any) => !plazoVencido(r.datos, lives.get(r.live_id), Date.now()));
+    const ult = (await ultimoVivoDe([c.id])).get(c.id), viejos = el.filter((r: any) => esViejo(lives.get(r.live_id), ult)); // 10/12: puede haber salido sin marcarse
     pend.pedidos = el.map((r: any) => ({ id: r.id, num: r.num }));
     const tot = el.reduce((t: number, r: any) => t + deuda(r, lives), 0);
-    return { pendiente: pend, confirmacion: `¿Libero ${numsTxt(pend.pedidos)} de ${c.nombre} (${plata(tot)})? Las prendas vuelven a la venta y a ella le llega el aviso de liberación.${vig.length ? ` Ojo: ${numsTxt(vig.map((r: any) => ({ id: r.id, num: r.num })))} todavía está en plazo para pagar.` : ''} sí/no` };
+    return { pendiente: pend, confirmacion: `¿Libero ${numsTxt(pend.pedidos)} de ${c.nombre} (${plata(tot)})? Las prendas vuelven a la venta y a ella le llega el aviso de liberación.${vig.length ? ` Ojo: ${numsTxt(vig.map((r: any) => ({ id: r.id, num: r.num })))} todavía está en plazo para pagar.` : ''}${viejos.length ? `\n${MARCA_VIEJO} ${viejos.map((r: any) => '#' + r.num + ' (' + vivoTxt(lives.get(r.live_id)) + ')').join(', ')} es de un vivo anterior al último en que compró: confirmá que no salió antes de liberarlo.` : ''} sí/no` };
   }
   if (accion === 'dale_hasta') { // 10/12 (retiros): "dale hasta el viernes" → plazo para pagar y día de retiro, la misma fecha
     if (!esFecha(a.hasta) || a.hasta < hoy) return { error: 'Falta la fecha (AAAA-MM-DD, de hoy en adelante).' };

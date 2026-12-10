@@ -374,6 +374,202 @@
      }
     }
    }
+  },
+  {
+   "id": "RT08",
+   "nombre": "Pedido del último vivo + uno viejo sin pagar, dice 'voy a buscar y llevo efectivo' → confirma, no recuerda nada ni nombra el viejo, 📋 al equipo",
+   "fixture": {
+    "nombre": "Romina Inventada",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 21,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "VESTIDO",
+        1580,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__AYER_ISO__",
+       "fecha_pago": "__HOY_ISO__"
+      }
+     },
+     {
+      "num": 33,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "BLUSA",
+        990,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE7_ISO__",
+       "fecha_pago": "__HACE5_ISO__"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ]
+     },
+     "texto": "Hola! hoy voy a buscar el pedido y llevo efectivo"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "#33",
+     "33",
+     "Antes que nada",
+     "Te recuerdo"
+    ],
+    "no_herramienta": [
+     "pasar_a_yanaina"
+    ],
+    "alertas": [
+     "📋 Romina Inventada viene a retirar o pagar #21",
+     "#33 \\(vivo del",
+     "salió sin marcar"
+    ]
+   }
+  },
+  {
+   "id": "RT09",
+   "nombre": "Mismo caso pero pregunta otra cosa → 'Te recuerdo que tu pedido #21 de $1.580…' sin 'Antes que nada' ni el viejo",
+   "fixture": {
+    "nombre": "Romina Inventada",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 21,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "VESTIDO",
+        1580,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__AYER_ISO__",
+       "fecha_pago": "__HOY_ISO__"
+      }
+     },
+     {
+      "num": 33,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "BLUSA",
+        990,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE7_ISO__",
+       "fecha_pago": "__HACE5_ISO__"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ]
+     },
+     "texto": "Hola, ¿tienen el vestido rojo en M?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "Te recuerdo que tu pedido #21 de \\$1\\.580"
+    ],
+    "no_contiene": [
+     "#33",
+     "Antes que nada"
+    ],
+    "alertas": [
+     "📋 Romina Inventada escribió por #21"
+    ]
+   }
+  },
+  {
+   "id": "RT10",
+   "nombre": "No vino ni pagó: pedido viejo con otro más nuevo → la lista lo marca ⚠️ revisar",
+   "fixture": {
+    "nombre": "Romina Inventada",
+    "pedidos": [
+     {
+      "num": 21,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "VESTIDO",
+        1580,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__AYER_ISO__",
+       "fecha_pago": "__HOY_ISO__"
+      },
+      "pagado": {
+       "monto": 1580,
+       "cuenta": "OCA"
+      }
+     },
+     {
+      "num": 33,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "BLUSA",
+        990,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE7_ISO__",
+       "fecha_pago": "__HACE5_ISO__"
+      },
+      "datos": {
+       "retiroCuando": {
+        "texto": "x",
+        "fecha": "__HACE5_ISO__"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "retiros": {}
+    }
+   ],
+   "espera": {
+    "envia": false,
+    "hechos": [
+     "#33 \\(⚠️ revisar: ¿salió sin marcar\\?\\)"
+    ]
+   }
   }
  ]
 }
