@@ -29,4 +29,5 @@
 // v136 (10/12): v135 + alertas del chat madre (alertas.ts): 📦 entrega, 🚚 resumen 8 y 19, 💸 pago sin aplicar (a cuenta en la ficha), re-aviso a la hora; 'te pago el envío al cadete' = cadetería. Volver atrás: fijar en 7b8a7a4f833c4d32872af01f6586412bd3f83c4b (v135).
 // v137 (10/12): v136 + plantillas de servicio: alertas con emma_aviso_pedido (resumen: hasta 3 clientas una por clienta, más de 3 un solo aviso emma_aviso_sistema) y Mabel caída con emma_aviso_sistema; las viejas de respaldo. Volver atrás: fijar en 9a2979b2ffb55fe64593e6b3a9ffeb47f684a7a5 (v136).
 // v138 (10/12): retiros que no vinieron. Volver atrás: fijar en 746c572b0bf711cd00aca7e5b357e2912e58bf80 (v137).
-import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/8ed0d32f6524187a90a2b6d37ad917c9ecff3a04/supabase/functions/whatsapp-webhook/app.ts';
+// v139 (10/12): solo el pedido del último vivo; si dice que viene no se le recuerda; 📋 viejos al equipo; ⚠️ revisar. Volver atrás: fijar en 8ed0d32f6524187a90a2b6d37ad917c9ecff3a04 (v138).
+import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/fa9e1af2bffc10a77e4106dcc4f407a159bbf2bf/supabase/functions/whatsapp-webhook/app.ts';

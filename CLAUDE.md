@@ -228,3 +228,13 @@ Se arma en sus propias cuentas (otro GitHub, otro Supabase), con base vacía. Ca
 - **Chat madre:** `liberar` ("liberalo": con sí, prendas al stock, `libInfo.motivo = 'equipo'`; el aviso a la clienta y el motivo vencio_pago / vencio_sin_respuesta los pone `revisarLiberados` a los 10 min) y `dale_hasta` (guardado sin pagar con `hasta` + retiro ese día + `pagaAlRetirar`, con mensaje a la clienta).
 - **Primera corrida** a mano: POST al webhook con `x-mabel-repaso` (Vault `repaso_clave`) y `{"retiros":"primera"}` (pagos a Guardado sin mensaje; los sin pagar vencidos en una sola lista).
 - Banco: `casos-retiros.json` (RT01–RT07; paso `retiros: {primera?, ahora?}` corre la tarea sin mandar nada; chequeos `hechos` / `hechos_no`).
+
+## Pedidos viejos sin marcar (10/12, v139, `liberar.ts` + `retiros.ts`)
+- **Publicado 10/12 ~16:25:** Mabel v139 fijada a `fa9e1af2bffc10a77e4106dcc4f407a159bbf2bf`. Volver atrás: v138 `8ed0d32f6524187a90a2b6d37ad917c9ecff3a04`. Comprobado: Mabel contesta, repaso 200, chat madre contesta.
+- Caso #21/#33 (10/12): hay pedidos viejos que salieron sin marcarse, así que Mabel no puede reclamarlos.
+- Mabel solo le recuerda a la clienta pedidos del **último vivo en que compró** (`ultimoVivoDe` / `esViejo`, retiros.ts; vivos que no son `ventas`). Si ya dice que viene, retira o paga (`RE_VIENE`), no le recuerda nada: le confirma.
+- Texto: "Te recuerdo que tu pedido #21 de $1.580 lo podés abonar hasta hoy a las 16 🫶"; vencido: "Te recuerdo que el plazo de tu pedido #21 de $1.580 venció hoy a las 16. Si lo querés, abonalo cuanto antes así no se libera 🫶". Sin "Antes que nada".
+- Pedidos de vivos anteriores sin pagar: no se le dicen; alerta al chat madre "📋 … Tiene además el #33 (vivo del 03/12) sin pagar: ¿es real o salió sin marcar?" (una por clienta y día, clave `viejos|telKey|fecha`).
+- "No vino ni pagó" y la confirmación de "liberalo" marcan esos pedidos "⚠️ revisar: ¿salió sin marcar?" (`MARCA_VIEJO`).
+- Banco: `casos-retiros.json` RT08–RT10.
+
