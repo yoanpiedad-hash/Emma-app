@@ -6,7 +6,7 @@
  *  1. script.google.com → Nuevo proyecto → pegar este archivo entero.
  *  2. Configuración del proyecto (⚙️) → Propiedades del script → agregar:
  *       GRISAL_URL    = https://<proyecto>.supabase.co/functions/v1/grisal-envios
- *       GRISAL_CLAVE  = el valor de GRISAL_CORREO_CLAVE (tabla mabel_ajustes de Supabase; no se pega en ningún otro lado)
+ *       GRISAL_CLAVE  = el valor de la clave 'grisal_clave' (Vault de Supabase; antes mabel_ajustes.GRISAL_CORREO_CLAVE; no se pega en ningún otro lado)
  *       GRISAL_DE     = el remitente exacto de los correos de Grisal (ej. avisos@grisal…). Mirarlo en un correo de Grisal.
  *  3. Elegir la función "instalar" y tocar ▶ Ejecutar (pide permisos de Gmail: aceptar). Queda corriendo cada 10 minutos.
  *  4. Para probar sin esperar: ejecutar "revisar".

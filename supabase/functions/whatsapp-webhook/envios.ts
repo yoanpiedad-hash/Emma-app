@@ -8,7 +8,7 @@
 // Tabla envios_casos (id, datos): un caso por paquete (id 'ec' + id del paquete; sin paquete: 'ec-t' + teléfono).
 // Tabla envios_correos (id del correo de Gmail): cada correo recibido, para no procesarlo dos veces y poder revisarlo.
 // Config grisalEnvios = { activo, whatsapp (número de Grisal), avisosTel (número de Yoan) } · pestaña Mabel → Ajustes.
-// mabel_ajustes: GRISAL_CORREO_CLAVE (la usan el Apps Script y pg_cron) · GRISAL_SIMULAR = 1 (base de prueba: no sale nada por WhatsApp).
+// Vault: grisal_clave (la usan el Apps Script y pg_cron; antes mabel_ajustes.GRISAL_CORREO_CLAVE) · mabel_ajustes: · GRISAL_SIMULAR = 1 (base de prueba: no sale nada por WhatsApp).
 import { sb, hoyUY, telKeyDe, leerConfig, registrarDerivado } from './tools.ts';
 import { leerCorreo, zonaDe, franjaTxt, finFranja, diaTxt, sumarDias, proxDiaCadete, entregaCadete, revisarDireccion, parecido, telKey8, SIN_CADETERIA, type Bloque, type Zona } from './grisal.ts';
 import { PLANTILLAS_ENVIOS as PL, varOk } from '../whatsapp-plantillas.ts';
