@@ -3,7 +3,8 @@ from playwright.sync_api import sync_playwright
 BASE = 'http://localhost:8765/'
 SHOTS = '/tmp/claude-0/-home-claude/e040babe-3438-5a5e-bc1b-4e81f9b9f8d2/scratchpad/shots3'
 os.makedirs(SHOTS, exist_ok=True)
-EMAIL, PASS = 'prueba.claude@example.com', 'PruebaDespacho-2210'
+EMAIL, PASS = os.environ.get('EMMA_EMAIL', ''), os.environ.get('EMMA_PASS', '')  # nunca escribir la contraseña acá (repo público)
+if not EMAIL or not PASS: raise SystemExit('Falta EMMA_EMAIL y EMMA_PASS (usuario de prueba)')
 RES = []
 def ok(n, c, x=''):
     RES.append((n, bool(c))); print(('✅' if c else '❌'), n, x, flush=True)
