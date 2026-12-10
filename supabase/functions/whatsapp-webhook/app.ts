@@ -384,10 +384,10 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
   const liveActivo = await vivoEnCurso(null, cfg);
   ctx.vivoFecha = liveActivo;
   ctx.vivo = !!liveActivo; // 20/11 (D-9): el pase durante el vivo usa otra frase
+  ctx.textos = lote.map((m: any) => String(m.texto || '')); ctx.mensajeIds = lote.map((m: any) => String(m.id || '')); // 10/12: antes del contexto de liberaciones ("ya dice que viene")
   // 10/12 (v135): pago pendiente primero, tono serio si se le liberó un pedido por no pagar, marca 💳 Pago en el momento (liberar.ts)
   const libCtx = repaso ? { lineas: [] as string[], serio: false, intro: false, pendiente: false } : await liberacionContexto(ctx, cfg, liveActivo, !!salientes).catch((e) => { console.error('liberaciones (contexto):', (e as Error).message || e); return { lineas: [] as string[], serio: false, intro: false, pendiente: false }; });
   // 23/11 (Paso 2): ¿el mensaje viene del catálogo web? Es la única excepción a "vendemos solo en los vivos".
-  ctx.textos = lote.map((m: any) => String(m.texto || '')); ctx.mensajeIds = lote.map((m: any) => String(m.id || ''));
   const delCatalogo = !repaso && ctx.textos.some(pareceCatalogo);
   // ¿Ya se le mandó el total de ese live? (mensaje del total por WhatsApp o plantilla desde que empezó ese día)
   const { data: totMsg } = await sb.from('mabel_mensajes').select('id').eq('tel_key', telKey).in('direccion', ['out', 'echo']).gte('creado', liveActivo ? new Date(liveActivo + 'T00:00:00-03:00').toISOString() : new Date(Date.now() - 36 * 3600e3).toISOString()).or('texto.ilike.%detalle de tu pedido%,texto.ilike.%Formas de pago%,texto.ilike.%total de tus pedidos%').limit(1);
