@@ -633,10 +633,11 @@ async function procesarUna(telKey: string, wa: string, opts: { dry?: boolean; re
   const cfg = await leerCfg();
   // 9/12: lo que escribe GrisalExpress no lo contesta Mabel: aviso en la pestaña Mabel ("Grisal respondió: …") y al número de Yoan.
   { const gk = await grisalTk(); if (gk && telKey === gk) { if (!opts.dry) await mensajeDeGrisal(lote).catch((e) => console.error('grisal:', (e as Error).message)); return { respuesta: null, motivo: 'mensaje de Grisal: aviso al equipo' }; } }
-  if (cfg.mabelActiva === false) return { respuesta: null, motivo: 'Mabel pausada (config.mabelActiva=false)' };
   // 10/12 (chat madre v1): Yoan o Yanaina desde su número personal (config.equipoNumeros, número completo) → órdenes del equipo (equipo.ts).
   // Nunca se los trata como clientas: no se crean pedidos, derivados ni conversación de clienta.
   { const mq = miembroEquipo(cfg, wa); if (mq) { if (!opts.dry) marcarLeido(String(lote[lote.length - 1].id)); return await atenderEquipo(mq, telKey, wa, lote, { dry: !!opts.dry, enviar, env: ENV, modelo: MODELO, retomar: retomarClienta }); } }
+  // 10/12: la pausa es solo para las clientas; el chat madre (arriba) sigue andando con Mabel pausada.
+  if (cfg.mabelActiva === false) return { respuesta: null, motivo: 'Mabel pausada (config.mabelActiva=false)' };
   const solo: string[] = Array.isArray(cfg.mabelSolo) ? cfg.mabelSolo.map((x: string) => telKeyDe(x)).filter(Boolean) : [];
   if (solo.length && !solo.includes(telKey)) return { respuesta: null, motivo: 'número fuera de mabelSolo' };
   // Abierta a todas: nunca les contesta a los números del equipo (Yoan, Yharol), que hablan en lo personal con Yanaina por este número
