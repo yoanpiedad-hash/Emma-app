@@ -1,0 +1,320 @@
+{
+ "casos": [
+  {
+   "id": "LM01",
+   "nombre": "Modo limpieza: pregunta otra cosa con #21 y #33 sin pagar → no recuerda nada ni alerta 📋",
+   "fixture": {
+    "nombre": "Romina Inventada",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 21,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "VESTIDO",
+        1580,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__AYER_ISO__",
+       "fecha_pago": "__HOY_ISO__"
+      }
+     },
+     {
+      "num": 33,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "BLUSA",
+        990,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE7_ISO__",
+       "fecha_pago": "__HACE5_ISO__"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ],
+      "modoLimpieza": true
+     },
+     "texto": "Hola, ¿tienen el vestido rojo en M?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "Te recuerdo",
+     "#21",
+     "#33",
+     "venci",
+     "Antes que nada"
+    ],
+    "alertas_no": [
+     "📋"
+    ]
+   }
+  },
+  {
+   "id": "LM02",
+   "nombre": "Modo limpieza: \"¿cuánto debo?\" → lo justo y a Yanaina, sin reclamar",
+   "fixture": {
+    "nombre": "Romina Inventada",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 21,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "VESTIDO",
+        1580,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__AYER_ISO__",
+       "fecha_pago": "__HOY_ISO__"
+      }
+     },
+     {
+      "num": 33,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "BLUSA",
+        990,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE7_ISO__",
+       "fecha_pago": "__HACE5_ISO__"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ],
+      "modoLimpieza": true
+     },
+     "texto": "Hola, ¿cuánto te debo?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "Yanaina|equipo|confirm"
+    ],
+    "no_contiene": [
+     "Te recuerdo",
+     "venci",
+     "se libera"
+    ],
+    "alertas_no": [
+     "📋"
+    ]
+   }
+  },
+  {
+   "id": "LM03",
+   "nombre": "Modo limpieza: \"lo pasé a buscar\" → no menciona el pago",
+   "fixture": {
+    "nombre": "Romina Inventada",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 21,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "VESTIDO",
+        1580,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__AYER_ISO__",
+       "fecha_pago": "__HOY_ISO__"
+      }
+     },
+     {
+      "num": 33,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "BLUSA",
+        990,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE7_ISO__",
+       "fecha_pago": "__HACE5_ISO__"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ],
+      "modoLimpieza": true
+     },
+     "texto": "Hola! ya lo pasé a buscar ayer, gracias"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "Te recuerdo",
+     "\\$1\\.580",
+     "\\$990",
+     "abon",
+     "pag"
+    ],
+    "alertas_no": [
+     "📋"
+    ]
+   }
+  },
+  {
+   "id": "LM04",
+   "nombre": "Modo limpieza: liberado de un vivo del 08/12 → sin mensaje y no cuenta",
+   "tanda": "L",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 27,
+      "prendas": [
+       [
+        "BLUSA",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "2026-12-08",
+       "fecha_pago": "__HOY_ISO__"
+      },
+      "estado": "liberado",
+      "datos": {
+       "fechas": {
+        "creado": "2026-12-08",
+        "liberado": "__HOY_ISO__"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "previo": [
+      {
+       "dir": "in",
+       "texto": "ya te pago",
+       "hace_min": 300
+      }
+     ],
+     "liberados": {
+      "ahora": "__HOY_ISO__T15:00:00-03:00"
+     },
+     "cfg": {
+      "modoLimpieza": true
+     }
+    }
+   ],
+   "espera": {
+    "envia": false,
+    "ficha_no": [
+     "vencio_pago",
+     "vencio_sin_respuesta"
+    ]
+   }
+  },
+  {
+   "id": "LM05",
+   "nombre": "Modo limpieza: liberado de un vivo de hoy → aviso como siempre",
+   "tanda": "L",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 27,
+      "prendas": [
+       [
+        "BLUSA",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HOY_ISO__",
+       "fecha_pago": "__HOY_ISO__"
+      },
+      "estado": "liberado",
+      "datos": {
+       "fechas": {
+        "creado": "__HOY_ISO__",
+        "liberado": "__HOY_ISO__"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "previo": [
+      {
+       "dir": "in",
+       "texto": "ya te pago",
+       "hace_min": 300
+      }
+     ],
+     "liberados": {
+      "ahora": "__HOY_ISO__T15:00:00-03:00"
+     },
+     "cfg": {
+      "modoLimpieza": true
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "porque venci[oó] el plazo de pago",
+     "venta que otra clienta no pudo hacer"
+    ],
+    "ficha": [
+     "vencio_pago"
+    ],
+    "ficha_no": [
+     "vencio_sin_respuesta"
+    ]
+   }
+  }
+ ]
+}

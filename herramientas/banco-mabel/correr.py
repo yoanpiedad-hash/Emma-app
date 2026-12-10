@@ -109,7 +109,7 @@ def correr_caso(c, tel, url, key, ausente):
         for p in c['pasos']:
             # 25/11: el vivo sale del botón (vivoEnCurso) y los próximos vivos de Config: por defecto apagados, así la prueba no depende de la real
             # 10/12: formas de pago simuladas con la cuenta inventada de los comprobantes de prueba (la real no va en el repo público)
-            cfg = {'mabelAusente': None, 'diasSinSalida': [], 'vivoEnCurso': None, 'proximosVivos': None, 'msgPago': MSG_PAGO_PRUEBA}
+            cfg = {'mabelAusente': None, 'diasSinSalida': [], 'vivoEnCurso': None, 'proximosVivos': None, 'modoLimpieza': False, 'msgPago': MSG_PAGO_PRUEBA}
             cfg.update({k: (dias_viaje() if v == '__viaje__' else vivo_ahora() if v == '__vivo__' else poner(v, tel)) for k, v in (p.get('cfg') or {}).items()})
             body = {'tel': tel, 'texto': poner(p.get('texto', ''), tel), 'detalle': True, 'cfg': cfg}
             if p.get('ausente'): body['ausente'] = ausente; cfg.pop('mabelAusente', None)

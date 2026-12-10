@@ -453,7 +453,10 @@ function renderAjustesMabel() {
       ${hoy ? '' : '<div class="alert pe">⚠️ No hay horario de retiro cargado para hoy: Mabel no le va a dar horario a nadie. Cargalo más abajo.</div>'}</div>
     <div class="mbt-est"><div class="row"><b class="grow">${!auOn ? '✈️ Modo ausente apagado' : mbAusenteProg(au) ? '✈️ Modo ausente PROGRAMADO: se prende solo el ' + esc(mbDiaHoraAu(au.desde)) + ' y se apaga solo al terminar el ' + esc(mbDiaAu(au.hasta)) : '✈️ Modo ausente PRENDIDO hasta el ' + esc(mbDiaAu(au.hasta)) + ' (se apaga solo)'}</b>
       <button class="b sm${auOn ? ' ok' : ''}" data-act="mbAusente">${!auOn ? 'Programar modo ausente' : mbAusenteProg(au) ? 'Cancelar programación' : 'Apagar modo ausente'}</button></div>${auOn && au.texto ? `<div class="small muted mt">Mensaje: "${esc(au.texto)}"</div>` : ''}
-      <div class="small muted">${auOn ? 'A cada clienta le contesta una sola vez: "' + esc(mbTextoAu(au)) + '". No marca pagos, no toma entregas ni deriva. Se apaga solo al terminar ese día.' : 'Para el viaje: a cada clienta le contesta una sola vez que están de viaje y nada más.'}</div></div>`;
+      <div class="small muted">${auOn ? 'A cada clienta le contesta una sola vez: "' + esc(mbTextoAu(au)) + '". No marca pagos, no toma entregas ni deriva. Se apaga solo al terminar ese día.' : 'Para el viaje: a cada clienta le contesta una sola vez que están de viaje y nada más.'}</div></div>
+    <div class="mbt-est"><div class="row"><b class="grow">${cfgN('modoLimpieza', true) !== false ? '🧹 Modo limpieza PRENDIDO' : '🧹 Modo limpieza apagado'}</b>
+      <button class="b sm${cfgN('modoLimpieza', true) !== false ? ' ok' : ''}" data-act="mbLimpieza">${cfgN('modoLimpieza', true) !== false ? 'Apagar modo limpieza' : 'Prender modo limpieza'}</button></div>
+      <div class="small muted">${cfgN('modoLimpieza', true) !== false ? 'Mientras limpian los pedidos viejos: Mabel no le recuerda pagos a nadie (si preguntan por su deuda, contesta lo justo y la pasa a Yanaina), los recordatorios R1/R2 salen solo para vivos del 10/12 en adelante, lo liberado de vivos anteriores al 10/12 no se avisa ni cuenta para la marca 💳, y no llega la alerta 📋 de pedidos viejos.' : 'Mabel recuerda los pagos del último vivo y avisa 📋 los pedidos viejos sin pagar.'}</div></div>`;
   const el = $('#mbt-pausa'); if (el.innerHTML !== h) el.innerHTML = h;
   if (typeof pintarCfgMabel === 'function') pintarCfgMabel();
 }
@@ -559,6 +562,11 @@ Object.assign(ACT, {
     if (!texto) return;
     if (!confirm('¿' + (desdeF === hoyISO() ? 'Prender' : 'Programar') + ' el modo ausente?\n\nDel ' + mbDiaHoraAu(desde) + ' al ' + mbDiaAu(hasta) + ' (inclusive), Mabel le contesta a cada clienta una sola vez:\n\n"' + texto + '"\n\ny nada más (no marca pagos, no toma entregas, no deriva). Se prende y se apaga solo.')) return;
     saveConfig({ mabelAusente: { activo: true, hasta, texto, desde, apagado: null } }); toast(desdeF === hoyISO() ? '✈️ Modo ausente prendido' : '✈️ Modo ausente programado'); render();
+  },
+  mbLimpieza: () => {
+    const on = cfgN('modoLimpieza', true) !== false;
+    if (!confirm(on ? '¿Apagar el modo limpieza?\n\nMabel vuelve a recordar los pagos, los recordatorios salen para todos los vivos y las liberaciones de vivos viejos se avisan y cuentan.' : '¿Prender el modo limpieza?')) return;
+    saveConfig({ modoLimpieza: !on }); toast(on ? '🧹 Modo limpieza apagado' : '🧹 Modo limpieza prendido'); render();
   },
   mbPausa: () => {
     const activa = cfgN('mabelActiva', true) !== false;

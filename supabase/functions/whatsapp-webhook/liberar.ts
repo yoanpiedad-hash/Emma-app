@@ -180,6 +180,14 @@ export async function liberarPedido(ctx: Ctx, a: any = {}) {
 }
 
 // ─── Repaso: avisar lo que liberó el equipo ─────────────────────────
+// 10/12 · Modo limpieza (Mabel → Ajustes, config.modoLimpieza; prendido salvo que valga false): mientras el equipo limpia
+// los pedidos viejos, Mabel no recuerda pagos, no avisa 📋 los viejos, y lo liberado de vivos anteriores al 10/12 no se avisa ni cuenta.
+export const LIMPIEZA_CORTE = '2026-12-10';
+export async function modoLimpieza(cfg?: Record<string, any>): Promise<boolean> {
+  if (cfg && 'modoLimpieza' in cfg) return cfg.modoLimpieza !== false;
+  return (await leerConfig()).modoLimpieza !== false;
+}
+
 export async function revisarLiberados(opt: { soloClienta?: string; simular?: boolean; sinEspera?: boolean } = {}): Promise<any[]> {
   const prueba = !!opt.soloClienta && esIdPrueba(opt.soloClienta);
   const ahora = ahoraMs(), hoy = fechaMs(ahora), hechos: any[] = [];
@@ -197,6 +205,13 @@ export async function revisarLiberados(opt: { soloClienta?: string; simular?: bo
   const listos = filas.filter((r: any) => !reg[r.id].avisado && (opt.sinEspera || ahora - Date.parse(reg[r.id].visto) >= ESPERA_MS));
   // Error del equipo (marcado en la app antes del aviso): no se avisa ni cuenta.
   for (const r of listos.filter((r: any) => r.datos?.libError)) { reg[r.id] = { ...reg[r.id], avisado: nowIso, via: 'no (error del equipo)' }; cambio = true; }
+  // Modo limpieza: lo de vivos anteriores al 10/12 no se avisa ni cuenta para la marca (no se anota en la ficha).
+  if (listos.length && await modoLimpieza()) {
+    const lids = [...new Set(listos.map((r: any) => r.live_id))];
+    const { data: ls } = await sb.from('lives').select('id,fecha').in('id', lids);
+    const fl = new Map((ls || []).map((l: any) => [l.id, String(l.fecha || '').slice(0, 10)]));
+    for (const r of listos.filter((r: any) => !r.datos?.libError && (fl.get(r.live_id) || '') < LIMPIEZA_CORTE)) { reg[r.id] = { ...reg[r.id], avisado: nowIso, via: 'no (modo limpieza: vivo anterior al 10/12)' }; r.datos = { ...r.datos, libError: true, _limpieza: true }; cambio = true; }
+  }
   const porClienta = new Map<string, any[]>();
   for (const r of listos.filter((r: any) => !r.datos?.libError)) { const l = porClienta.get(r.clienta_id) || []; l.push(r); porClienta.set(r.clienta_id, l); }
   if (porClienta.size && deNoche) { if (cambio) await guardarReg(prueba, reg); return [{ liberados: porClienta.size + ' para avisar a las 8:00' }]; }
@@ -245,6 +260,7 @@ export async function liberacionContexto(ctx: Ctx, cfg: Record<string, any>, liv
   const out = { lineas: [] as string[], serio: false, intro: false, pendiente: false };
   if (!ctx.clientas.length) return out;
   const ids = ctx.clientas.map((c) => c.id), ahora = ahoraMs(), hoy = fechaMs(ahora), h = hhmm(ahora);
+  const limpieza = await modoLimpieza(cfg);
   const desdeHoy = new Date(hoy + 'T00:00:00-03:00').toISOString();
   const { data: outHoy } = await sb.from('mabel_mensajes').select('texto,creado').eq('tel_key', ctx.telKey).eq('direccion', 'out').gte('creado', new Date(Date.parse(desdeHoy) - 30 * 864e5).toISOString()).order('creado', { ascending: false }).limit(200);
   const dijo = (re: RegExp, desde: string) => (outHoy || []).some((m: any) => String(m.creado) >= desde && re.test(String(m.texto || '')));
@@ -275,7 +291,9 @@ export async function liberacionContexto(ctx: Ctx, cfg: Record<string, any>, liv
     }
     // Si ya dice que viene, retira o paga, no se le recuerda nada: se le confirma.
     const viene = (ctx.textos || []).some((t) => RE_VIENE.test(String(t || '')));
-    if (deben.length && !viene && !dijo(/antes que nada: ten[eé]s pendiente|te recuerdo que tu pedido|te recuerdo que tus pedidos|te recuerdo que el plazo de tus? pedidos?/i, desdeHoy)) {
+    if (limpieza) {
+      if (deben.length || viejos.length || ultimos.length) out.lineas.push(`MODO LIMPIEZA (el equipo está revisando pedidos viejos que pueden haber salido sin marcarse): no le recuerdes ningún pago, plazo ni deuda, ni de este vivo ni de otros. Si ella pregunta cuánto debe o por un pago, contestale lo justo con lo que figura (sin reclamarle nada) y pasala a Yanaina para que lo confirme. Si dice o se ve que ya vino, ya lo retiró o ya lo tiene, no menciones el pago.`);
+    } else if (deben.length && !viene && !dijo(/antes que nada: ten[eé]s pendiente|te recuerdo que tu pedido|te recuerdo que tus pedidos|te recuerdo que el plazo de tus? pedidos?/i, desdeHoy)) {
       deben.sort((x, y) => x.num - y.num);
       const lista = deben.map((x) => '#' + x.num + ' de ' + pesos(x.falta)), varios = deben.length > 1;
       const ped = varios ? 'tus pedidos ' + lista.slice(0, -1).join(', ') + ' y ' + lista[lista.length - 1] : 'tu pedido ' + lista[0];
@@ -288,7 +306,7 @@ export async function liberacionContexto(ctx: Ctx, cfg: Record<string, any>, liv
     } else if (deben.length && viene) {
       out.lineas.push(`YA DICE QUE VIENE O PAGA (${deben.map((x) => '#' + x.num).join(', ')}): no le recuerdes el plazo ni el pago. Confirmale lo que dice.`);
     }
-    if (viejos.length) {
+    if (viejos.length && !limpieza) {
       const vs = viejos.sort((x, y) => x.num - y.num);
       out.lineas.push(`PEDIDOS DE VIVOS ANTERIORES (${vs.map((x) => '#' + x.num).join(', ')}): pueden haber salido sin marcarse. No se los menciones ni se los cobres; si ella pregunta por alguno, decile que lo revisa el equipo y pasalo a Yanaina.`);
       const c0 = ctx.clientas[0], nom = String(c0?.nombre || c0?.datos?.nombre || 'Una clienta').trim();
@@ -299,8 +317,14 @@ export async function liberacionContexto(ctx: Ctx, cfg: Record<string, any>, liv
     }
   }
   // 2) Liberado por no pagar en los últimos 30 días: tono serio.
-  const { data: lb } = await sb.from('pedidos').select('id,num,datos').in('clienta_id', ids).eq('borrado', false).eq('estado', 'liberado').gte('datos->fechas->>liberado', restarDias(hoy, 30));
-  const libs = (lb || []).filter((r: any) => { const p = r.datos || {}; return !p.cambio && !pagado(p) && parcialDe(p) === 0 && !p.deudaSaldada && !p.libError && p.libInfo?.motivo !== 'pidio'; })
+  const { data: lb0 } = await sb.from('pedidos').select('id,num,live_id,datos').in('clienta_id', ids).eq('borrado', false).eq('estado', 'liberado').gte('datos->fechas->>liberado', restarDias(hoy, 30));
+  let lb = lb0 || [];
+  if (limpieza && lb.length) {
+    const { data: ls } = await sb.from('lives').select('id,fecha').in('id', [...new Set(lb.map((r: any) => r.live_id))]);
+    const fl = new Map((ls || []).map((l: any) => [l.id, String(l.fecha || '').slice(0, 10)]));
+    lb = lb.filter((r: any) => (fl.get(r.live_id) || '') >= LIMPIEZA_CORTE);
+  }
+  const libs = lb.filter((r: any) => { const p = r.datos || {}; return !p.cambio && !pagado(p) && parcialDe(p) === 0 && !p.deudaSaldada && !p.libError && p.libInfo?.motivo !== 'pidio'; })
     .sort((x: any, y: any) => String(y.datos.fechas?.liberado || '').localeCompare(String(x.datos.fechas?.liberado || '')));
   if (libs.length) {
     const fl = String(libs[0].datos.fechas?.liberado || '').slice(0, 10);

@@ -67,7 +67,10 @@ export async function colaRecordatorio(t: number, A: Record<string, string>, hoy
   const afuera: Record<string, number> = { guardados: 0, plazoLibre: 0, sinTel: 0, yaMandado: 0, equipo: 0, pago: 0 };
   const { data: lv, error: eL } = await sb.from('lives').select('id,nombre,fecha,datos').eq('borrado', false).eq('datos->>fechaPagoISO', fecha);
   if (eL) throw new Error('lives: ' + eL.message);
-  const lives = (lv || []).filter((l: any) => l.datos?.tipo !== 'ventas');
+  // 10/12 · Modo limpieza (config.modoLimpieza, prendido salvo false): solo vivos del 10/12 en adelante.
+  const { data: ml } = await sb.from('config').select('valor').eq('clave', 'modoLimpieza').maybeSingle();
+  const limpieza = ml?.valor !== false;
+  const lives = (lv || []).filter((l: any) => l.datos?.tipo !== 'ventas' && (!limpieza || String(l.fecha || l.datos?.fecha || '').slice(0, 10) >= '2026-12-10'));
   const out: Cola = { t, fecha, lives: lives.map((l: any) => ({ id: l.id, nombre: l.nombre || l.datos?.nombre || '', fecha: l.fecha || l.datos?.fecha || '' })), grupos: [], afuera };
   if (!lives.length) return out;
   const liveDe = new Map(lives.map((l: any) => [l.id, l.datos || {}]));
