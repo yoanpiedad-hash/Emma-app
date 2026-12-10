@@ -1169,7 +1169,7 @@ Deno.serve(async (req) => {
     return Response.json(await repasarPendientes(b.tel ? telKeyDe(b.tel) : ''));
   }
   // Modo prueba (sin Meta): corre el agente con el texto/imagen que mandes y devuelve la respuesta sin enviarla por WhatsApp
-  const tk = req.headers.get('x-mabel-test') || req.headers.get('x-mabel-test-key'); // 10/12: también x-mabel-test-key (la puede poner el proxy de las sesiones de Claude Code como secreto, sin pasar por el chat)
+  const tk = req.headers.get('x-mabel-test');
   if (tk) {
     // 14/11: la clave puede estar en los secretos o en mabel_ajustes (solo la lee la función; ahí, mínimo 24 caracteres)
     const kEnv = Deno.env.get('MABEL_TEST_KEY') || '', kAj = AJ['MABEL_TEST_KEY'] || '';
