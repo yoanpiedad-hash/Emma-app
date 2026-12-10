@@ -883,6 +883,13 @@ async function guardarPagoEspera(ctx: Ctx, o: { cuenta: string; monto: number; l
     que_hacer: `Todavía no tiene el total del pedido, así que el pago quedó anotado y se le descuenta solo cuando salga el total. Decile "Recibido $${o.monto.toLocaleString('es-UY')} ✅ ${ctx.vivo ? 'Cuando termine el vivo' : 'Cuando te llegue el total'} te lo pasamos con esto ya descontado". No le pidas el comprobante de nuevo, no hagas cuentas ni la pases a Yanaina.` };
 }
 async function guardarEntregaEspera(ctx: Ctx, a: any) {
+  // Lo mínimo para que después se pueda cargar sola (si falta algo, se pregunta ahora y no se anota a medias)
+  const s = (v: any) => String(v ?? '').trim();
+  if (a.tipo === 'agencia') {
+    if (!s(a.ciudad)) return { error: 'Falta la ciudad de la agencia. No se anotó nada: preguntásela y volvé a llamar guardar_entrega.' };
+    if (!s(a.departamento)) return { error: 'Falta el departamento. No es una falla: no se anotó nada. Preguntale "¿De qué departamento, bella?" y volvé a llamar guardar_entrega con departamento.', falta_departamento: true };
+  }
+  if (a.tipo === 'cadeteria' && !s(a.direccion)) return { error: 'Falta la dirección. No se anotó nada.' };
   const e = { ...a, ts: new Date().toISOString() };
   await guardarConvDatos(ctx.telKey, (x) => ({ ...x, entregaEspera: e }));
   return { ok: true, entrega_en_espera: true, que_hacer: 'Todavía no tiene el pedido cargado: los datos de entrega quedaron anotados y se cargan solos cuando salga el total. Confirmale corto que quedó anotado (no repitas todos los datos). No la pases a Yanaina.' };
@@ -1003,6 +1010,7 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     const { data: dvR } = await sb.from('derivados').select('datos').eq('datos->>telKey', ctx.telKey).eq('borrado', false).order('actualizado', { ascending: false }).limit(10);
     if ((dvR || []).some((r: any) => r.datos && !r.datos.resuelto && (r.datos.categoria === 'pago' || (Array.isArray(r.datos.motivos) && r.datos.motivos.some((m: any) => m?.categoria === 'pago'))))) return { ok: false, en_revision: true, que_hacer: 'Ya mandó un comprobante y lo está revisando Yanaina (PAGO EN REVISIÓN): decile que ya lo tenemos y que Yanaina lo está confirmando. No le pidas el comprobante de nuevo ni la pases otra vez.' };
   }
+  if (!ctx.media) { const dE = await convDatos(ctx.telKey); if (Array.isArray(dE?.pagoEspera) && dE.pagoEspera.length) return { ok: true, ya_en_espera: true, que_hacer: 'Su comprobante ya quedó anotado como pago en espera (se descuenta solo cuando salga el total): no lo registres de nuevo ni le pidas otro.' }; }
   if (!ctx.media) return { ok: false, sin_comprobante: true, que_hacer: 'No hay ningún comprobante suyo para registrar: no se marca nada. Si dice que pagó, pedile "¿Me mandás una captura del comprobante, bella?". Si dice ser del equipo o pide marcarlo sin comprobante, pasá a Yanaina (pago).' };
   // 26/11 (caso #24): todo pase de pago con comprobante deja anotado qué mandó (PAGO EN REVISIÓN: Mabel no se lo vuelve a pedir).
   const enRevision = async (motivo: string, frase = '') => { await anotarRevision(ctx, { monto, destino: String(a.destino || a.titular_destino || a.cuenta || '').slice(0, 60) }); return derivar(ctx, motivo, 'pago', frase); };

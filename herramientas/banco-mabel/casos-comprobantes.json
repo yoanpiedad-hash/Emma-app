@@ -21,6 +21,12 @@
      "texto": "Ya te pase el dinero para que me lo envíes hoy a DAC DE TOLEDO A NOMBRE MONICA PRUEBA CI 1 234 567 8 GRACIAS"
     },
     {
+     "cfg": {
+      "vivoEnCurso": "__vivo__"
+     },
+     "texto": "Canelones"
+    },
+    {
      "fixture": {
       "live_fecha": "__HOY_ISO__",
       "nombre": "MONICA PRUEBA",
