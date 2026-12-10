@@ -185,3 +185,9 @@ Se arma en sus propias cuentas (otro GitHub, otro Supabase), con base vacía. Ca
 - **App:** Despacho → Agencia tiene "Agencia / A domicilio (DAC)" y Referencia (domicilio exige DAC, dirección y departamento); el paquete guarda `envio.agenciaModo/refEnvio`. La ficha del pedido tiene el selector (`campoModoAg`).
 - **Etiqueta** (`etqAgenciaHTML` + `etqWrap`, despacho.js): dirección hasta 3 renglones y referencia hasta 2 (solo en domicilio), a la izquierda y a todo el ancho, con la letra más grande que entre ("…" solo como último recurso). Si no entra, se achica primero el nombre, después el encabezado (80 %), después dirección y referencia. Caja "DAC · A DOMICILIO" o el nombre de la agencia; domicilio sin dirección → línea para completar.
 - Banco: `herramientas/banco-mabel/casos-agencia.json` (AG01–AG18, datos inventados).
+
+## Consultas de stock (10/12, `respuestaStockTexto` en vivo.ts)
+- **Publicado 10/12 ~11:40:** Mabel v134 fijada a `093e45720812618a8275a5f4a1c2263cb854bd3a`. Volver atrás: v133 `0bd69af6158f93ec06053398e811383819d8d81d`. Comprobado: Mabel contesta, repaso 200, chat madre contesta.
+- Sin vivo en curso, a toda consulta de stock o disponibilidad (también respuesta a un estado o con pedido abierto) Mabel manda el texto fijo: vendemos solo por TikTok o en la tienda (Cabarí 4153 bis) con cita previa + "Nuestro próximo vivo es [hoy] <día> <d/m> a las <h> hs" (el primero de `config.proximosVivos` que no terminó; sin ninguno, esa frase no va). Ya presentada ese día, arranca "Bella, por el momento…". Nunca horarios del local ni "venir a comprar directo".
+- Con un vivo en curso la manda al vivo, como antes. Si propone día y hora para la tienda: "se lo paso a Yanaina para confirmarte la cita" + derivado "Quiere venir a la tienda: …".
+- Banco: `casos-stock.json` (S01–S06). Ojo: `correr.py` pone `proximosVivos: None` en cada caso; para ver lo que diría con los vivos reales hay que llamar sin `cfg.proximosVivos`.

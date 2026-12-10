@@ -186,22 +186,6 @@
     ],
     "derivado": false
    }
-  },
-  {
-   "id": "S07",
-   "nombre": "Con la configuración real del día (sin cambiar nada): mirar a mano qué vivo dice",
-   "pasos": [
-    {
-     "texto": "hola, hay del jean celeste?"
-    }
-   ],
-   "espera": {
-    "envia": true,
-    "contiene": [
-     "vendemos solo por TikTok"
-    ],
-    "derivado": false
-   }
   }
  ]
 }

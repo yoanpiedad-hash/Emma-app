@@ -24,4 +24,5 @@
 // v131 (10/12): v130 + chat madre v1 (equipo.ts): órdenes del equipo por WhatsApp desde config.equipoNumeros. Volver atrás: fijar en 470e07f61516cc3deeb763df1291fd67b6216da1 (v130).
 // v132 (10/12): v131 + MAI-05: pago antes del total queda a cuenta (no pago), el repaso lo deja pago cuando sale el total y lo cubre. Volver atrás: fijar en b3834ef59a2e1d073918e20a9604ca658b87fcaa (v131).
 // v133 (10/12): v132 + agencia: departamento automático (localidades.ts) y DAC a domicilio. Volver atrás: fijar en 05e658d0c9bf143c4a0a6a366b175f582f9f8b99 (v132).
-import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/0bd69af6158f93ec06053398e811383819d8d81d/supabase/functions/whatsapp-webhook/app.ts';
+// v134 (10/12): v133 + respuesta fija a consultas de stock (vivos o tienda con cita previa) y cita en la tienda a Yanaina. Volver atrás: fijar en 0bd69af6158f93ec06053398e811383819d8d81d (v133).
+import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/093e45720812618a8275a5f4a1c2263cb854bd3a/supabase/functions/whatsapp-webhook/app.ts';
