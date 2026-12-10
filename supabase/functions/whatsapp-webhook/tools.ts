@@ -352,7 +352,7 @@ export function nuevoVencido(r: any, live: any) {
   const lim = sumar1(fp), hoy = hoyUY(), h = +new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).format(new Date());
   return hoy > lim || (hoy === lim && h >= HORA_LIBERAR_UY);
 }
-const notaMas = (p: any, n: string) => { if (!String(p.notas || '').includes(n)) p.notas = p.notas ? String(p.notas) + '\n' + n : n; };
+export const notaMas = (p: any, n: string) => { if (!String(p.notas || '').includes(n)) p.notas = p.notas ? String(p.notas) + '\n' + n : n; };
 export async function revisarEsperas(clientaIds: string[] | null = null, ctxNombre = '') {
   const hechos: any[] = [];
   let q = sb.from('pedidos').select('*').eq('borrado', false).in('estado', ['listo', 'pendiente', 'guardado']);
@@ -553,7 +553,7 @@ function sumarDireccion(d: any, dir: string, barrio: string, etiqueta: string) {
   if (i >= 0) l[i] = nueva; else l.push(nueva);
   return l.slice(-5);
 }
-async function guardarPedido(row: any, datos: any) {
+export async function guardarPedido(row: any, datos: any) {
   const { data, error } = await sb.from('pedidos').update({ estado: datos.estado || 'pendiente', entrega: datos.entrega || 'sin_definir', datos, actualizado: new Date().toISOString() }).eq('id', row.id).eq('actualizado', row.actualizado).select('id');
   if (error) throw new Error('No se pudo guardar el pedido: ' + error.message);
   if (!data?.length) throw new Error('conflicto: el pedido cambió mientras se guardaba');
@@ -563,7 +563,7 @@ async function guardarClienta(row: any, datos: any) {
   if (error) throw new Error('No se pudo guardar la clienta: ' + error.message);
   if (!data?.length) throw new Error('conflicto: la ficha cambió mientras se guardaba');
 }
-async function conReintento<T>(fn: () => Promise<T>): Promise<T> {
+export async function conReintento<T>(fn: () => Promise<T>): Promise<T> {
   try { return await fn(); } catch (e) { if (String((e as Error).message).startsWith('conflicto')) return await fn(); throw e; }
 }
 
@@ -645,7 +645,7 @@ export function categoriaDe(motivo: string): string {
 // repetido = ya había un motivo pendiente de la MISMA categoría de antes de `antesDe` (inicio del turno): el pase va en silencio.
 const urg = (c: string) => { const i = CATEGORIAS.indexOf(c); return i < 0 ? 99 : i; };
 const fechaCorta = (iso: string) => { try { return new Intl.DateTimeFormat('es-UY', { timeZone: TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso)).replace(',', ''); } catch (_) { return ''; } };
-const motivosDe = (d: any): any[] => Array.isArray(d?.motivos) && d.motivos.length ? d.motivos : [{ fecha: d?.ultimo || d?.creado || new Date().toISOString(), categoria: d?.categoria || 'otros', motivo: String(d?.motivo || 'Sin motivo'), ...(d?.silencio ? { silencio: true } : {}) }];
+export const motivosDe = (d: any): any[] => Array.isArray(d?.motivos) && d.motivos.length ? d.motivos : [{ fecha: d?.ultimo || d?.creado || new Date().toISOString(), categoria: d?.categoria || 'otros', motivo: String(d?.motivo || 'Sin motivo'), ...(d?.silencio ? { silencio: true } : {}) }];
 const textoMotivos = (ms: any[]) => ms.slice(-6).reverse().map((m) => fechaCorta(m.fecha) + ' · ' + m.motivo).join('\n') + (ms.length > 6 ? '\n(+' + (ms.length - 6) + ' anteriores)' : '');
 async function dosVeces<T>(f: () => PromiseLike<{ data?: T; error: any }>) { let r = await f(); if (r.error) { await new Promise((x) => setTimeout(x, 400)); r = await f(); } return r; }
 export async function registrarDerivado(telKey: string, c: any, motivo: string, categoria: string | undefined, silencio: boolean, origen: string, antesDe?: string): Promise<{ id: string; repetido: boolean } | null> {
@@ -1273,9 +1273,9 @@ const AVISO_NOMBRE = 'Falta el nombre de quien retira';
 const AVISO_FRANJA = 'Pidió horario fuera de la franja: ';
 // 09/12 (Parte B, caso #40): las notas y avisos de Despacho que deja Mabel quedan anotados (p.notasMabel, p.avisosMabel) para poder sacarlos
 // cuando cambia el tipo de entrega. Lo que escribió el equipo a mano no se toca.
-function marcarNotaMabel(p: any, linea: string) { const l: string[] = Array.isArray(p.notasMabel) ? p.notasMabel : []; if (!l.includes(linea)) l.push(linea); p.notasMabel = l.slice(-20); }
+export function marcarNotaMabel(p: any, linea: string) { const l: string[] = Array.isArray(p.notasMabel) ? p.notasMabel : []; if (!l.includes(linea)) l.push(linea); p.notasMabel = l.slice(-20); }
 const RE_ENTREGA_AVISO: Record<string, RegExp> = { retiro: /retir|local/i, agencia: /agencia/i, cadeteria: /cadete|cadeter/i };
-function limpiarEntregaAnterior(p: any, antes: string) {
+export function limpiarEntregaAnterior(p: any, antes: string) {
   const deMabel = new Set<string>(Array.isArray(p.notasMabel) ? p.notasMabel : []);
   // las de antes de esta marca: 📦 (nota interna, solo la escribe Mabel), 🕒 "(le dijo a Mabel)" y 🔄 con cambio
   const vieja = (t: string) => t.startsWith('📦 ') || (/^🕒 Pasa a retirar:/.test(t) && /\(le dijo a Mabel\)$/.test(t)) || t.startsWith('🔄 Con cambio: el cadete cobra');

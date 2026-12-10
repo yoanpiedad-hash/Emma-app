@@ -4,4 +4,5 @@
 // Pines anteriores: v1 (08/12) 06b91b961e4f9d6da6624e21ef1391e69486593f
 // v2 (10/12): clave de pg_cron en Vault ('recordatorios_clave'). Volver atrás: fijar en 06b91b961e4f9d6da6624e21ef1391e69486593f.
 // v3 (10/12): con pago parcial, R1 y R2 dicen lo que falta y la foto del comprobante no los deja afuera. Volver atrás: fijar en 0df29dc9e7ccbc2cc7ac455a364bb8d9e1de3de8 (v2).
-import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/470e07f61516cc3deeb763df1291fd67b6216da1/supabase/functions/whatsapp-recordatorios/recordatorios.ts';
+// v4 (10/12): los números del chat madre (config.equipoNumeros) no reciben R1/R2. Volver atrás: fijar en 470e07f61516cc3deeb763df1291fd67b6216da1 (v3).
+import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/b3834ef59a2e1d073918e20a9604ca658b87fcaa/supabase/functions/whatsapp-recordatorios/recordatorios.ts';

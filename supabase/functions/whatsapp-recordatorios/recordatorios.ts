@@ -98,7 +98,9 @@ export async function colaRecordatorio(t: number, A: Record<string, string>, hoy
     g.total += total;
     const pa = parcialDe(p); if (pa > 0) g.parcial = (g.parcial || 0) + pa; // 10/12: pagó una parte: el recordatorio dice lo que falta
   }
-  const A2 = { ...A, MABEL_EQUIPO: [A.MABEL_EQUIPO, Deno.env.get('MABEL_EQUIPO')].filter(Boolean).join(',') };
+  // 10/12 (chat madre): también los números de config.equipoNumeros (Yoan, Yanaina) quedan afuera.
+  const eqNums = ((await leerConfig()).equipoNumeros || []).map((x: any) => String(x?.tel || '')).filter(Boolean);
+  const A2 = { ...A, MABEL_EQUIPO: [A.MABEL_EQUIPO, Deno.env.get('MABEL_EQUIPO'), ...eqNums].filter(Boolean).join(',') };
   const ex = await excluidos(sb, A2, [...porTel.keys()], new Set([...porTel].filter(([, g]) => (g.parcial || 0) > 0).map(([tk]) => tk)));
   for (const [tk, g] of porTel) {
     const m = ex.get(tk);
