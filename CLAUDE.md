@@ -238,3 +238,11 @@ Se arma en sus propias cuentas (otro GitHub, otro Supabase), con base vacía. Ca
 - "No vino ni pagó" y la confirmación de "liberalo" marcan esos pedidos "⚠️ revisar: ¿salió sin marcar?" (`MARCA_VIEJO`).
 - Banco: `casos-retiros.json` RT08–RT10.
 
+## Modo limpieza (10/12, v140, `liberar.ts` + `recordatorios.ts`)
+- **Publicado 10/12 17:46:** Mabel v140 y whatsapp-recordatorios v5 fijados a `0fd7ff163d119bb3082d41cfa4be54126333c503`, app v89. Volver atrás: Mabel v139 `fa9e1af2bffc10a77e4106dcc4f407a159bbf2bf` · recordatorios v4 `b3834ef59a2e1d073918e20a9604ca658b87fcaa`. Comprobado: Mabel contesta, repaso 200, chat madre contesta, cola de recordatorios 200.
+- Interruptor en Mabel → Ajustes (`config.modoLimpieza`; **prendido salvo que valga `false`**, también si no existe la fila; `modoLimpieza()` en liberar.ts, `ACT.mbLimpieza` en mabeltab.js). Para cuando el equipo limpia a mano los pedidos viejos que salieron sin marcarse.
+- Prendido: Mabel no recuerda ningún pago (línea "MODO LIMPIEZA" en el contexto; si pregunta la deuda, solo lo del último vivo y a Yanaina; si ya vino o lo retiró, no menciona el pago). Sin alerta 📋 de viejos. Sin TONO SERIO por liberados de vivos anteriores al 10/12.
+- R1/R2 (`colaRecordatorio`): solo lives con fecha ≥ `2026-12-10` (`LIMPIEZA_CORTE`).
+- `revisarLiberados`: lo liberado de vivos anteriores al 10/12 se anota `via: 'no (modo limpieza: vivo anterior al 10/12)'`: sin mensaje y sin entrar en `datos.liberaciones` (no cuenta para 💳).
+- Banco: `casos-limpieza.json` (LM01–LM05). `correr.py` manda `modoLimpieza: False` por defecto para que los casos viejos sigan probando el comportamiento normal.
+

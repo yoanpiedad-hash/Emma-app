@@ -30,4 +30,5 @@
 // v137 (10/12): v136 + plantillas de servicio: alertas con emma_aviso_pedido (resumen: hasta 3 clientas una por clienta, más de 3 un solo aviso emma_aviso_sistema) y Mabel caída con emma_aviso_sistema; las viejas de respaldo. Volver atrás: fijar en 9a2979b2ffb55fe64593e6b3a9ffeb47f684a7a5 (v136).
 // v138 (10/12): retiros que no vinieron. Volver atrás: fijar en 746c572b0bf711cd00aca7e5b357e2912e58bf80 (v137).
 // v139 (10/12): solo el pedido del último vivo; si dice que viene no se le recuerda; 📋 viejos al equipo; ⚠️ revisar. Volver atrás: fijar en 8ed0d32f6524187a90a2b6d37ad917c9ecff3a04 (v138).
-import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/fa9e1af2bffc10a77e4106dcc4f407a159bbf2bf/supabase/functions/whatsapp-webhook/app.ts';
+// v140 (10/12): modo limpieza. Volver atrás: fijar en fa9e1af2bffc10a77e4106dcc4f407a159bbf2bf (v139).
+import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/0fd7ff163d119bb3082d41cfa4be54126333c503/supabase/functions/whatsapp-webhook/app.ts';
