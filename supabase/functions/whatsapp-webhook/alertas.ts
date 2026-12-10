@@ -49,7 +49,9 @@ export async function alertasDePrueba(tk: string) {
 }
 
 // ─── Envío ────────────────────────────────────────────────────────
-async function mandarEquipo(texto: string, simular: boolean): Promise<{ via: string; error?: string }> {
+/** pl = [pedido(s), clienta, pendiente] para la plantilla emma_aviso_pedido (sin pl, o si no sale, la vieja emma_aviso_equipo). Puede ser una lista (resumen: una por clienta). */
+type PL3 = [string, string, string];
+async function mandarEquipo(texto: string, simular: boolean, pl?: PL3 | PL3[] | null): Promise<{ via: string; error?: string }> {
   const cfg = await leerConfig(), eq = listaEquipo(cfg);
   if (!eq.length) return { via: 'sin equipo (Mabel → Chat madre)' };
   if (simular) return { via: 'simulado (' + eq.length + ')' };
@@ -58,27 +60,37 @@ async function mandarEquipo(texto: string, simular: boolean): Promise<{ via: str
     const tk = telKeyDe(m.tel);
     try {
       const abierta = Date.now() - await ultimaEntrada(tk) < VENTANA_MS;
-      const p = PL.emma_aviso_equipo, v = varOk(texto).slice(0, 900);
-      const id = abierta
-        ? await api(A, { to: m.tel, type: 'text', text: { body: texto, preview_url: false } })
-        : await api(A, { to: m.tel, type: 'template', template: { name: p.nombre, language: { code: 'es' }, components: [{ type: 'body', parameters: [{ type: 'text', text: v }] }] } });
-      await sb.from('mabel_mensajes').insert({ id, tel_key: tk, wa_id: m.tel, direccion: 'out', tipo: 'equipo', texto: abierta ? texto : p.texto([v]), procesado: true, media: { alerta: true } });
-      vias.push(m.nombre + ': ' + (abierta ? 'texto' : 'plantilla'));
+      if (abierta) {
+        const id = await api(A, { to: m.tel, type: 'text', text: { body: texto, preview_url: false } });
+        await sb.from('mabel_mensajes').insert({ id, tel_key: tk, wa_id: m.tel, direccion: 'out', tipo: 'equipo', texto, procesado: true, media: { alerta: true } });
+        vias.push(m.nombre + ': texto'); continue;
+      }
+      // 10/12 (v137): plantilla de servicio por pedido (emma_aviso_pedido); si no sale (sin aprobar), la vieja emma_aviso_equipo
+      const lista: PL3[] = !pl ? [] : (Array.isArray(pl[0]) ? pl as PL3[] : [pl as PL3]);
+      const tpl = async (p: any, vs: string[]) => {
+        const id = await api(A, { to: m.tel, type: 'template', template: { name: p.nombre, language: { code: 'es' }, components: [{ type: 'body', parameters: vs.map((x) => ({ type: 'text', text: x })) }] } });
+        await sb.from('mabel_mensajes').insert({ id, tel_key: tk, wa_id: m.tel, direccion: 'out', tipo: 'equipo', texto: p.texto(vs), procesado: true, media: { alerta: true, plantilla: p.nombre } });
+      };
+      let ok = 0, err1 = '';
+      for (const x of lista.slice(0, 6)) { const vs = x.map((y) => varOk(y).slice(0, 300)); if (vs.some((y) => !y)) continue; try { await tpl(PL.emma_aviso_pedido, vs); ok++; } catch (e) { err1 = String((e as Error).message || e).slice(0, 100); break; } }
+      if (ok) { vias.push(m.nombre + ': plantilla pedido' + (ok > 1 ? ' ×' + ok : '')); continue; }
+      await tpl(PL.emma_aviso_equipo, [varOk(texto).slice(0, 900)]);
+      vias.push(m.nombre + ': plantilla vieja' + (err1 ? ' (pedido: ' + err1 + ')' : ''));
     } catch (e) { errs.push(m.nombre + ': ' + String((e as Error).message || e).slice(0, 120)); }
   }
   return { via: vias.join(', ') || 'falló', ...(errs.length ? { error: errs.join(' · ') } : {}) };
 }
 
 /** Alerta al equipo. Una sola vez por clave. De noche queda en cola (sale a las 8). */
-export async function alertarEquipo(clave: string, texto: string, o: { tk?: string; tipo: string; dv?: string; categoria?: string; sinAviso?: boolean } = { tipo: 'aviso' }) {
+export async function alertarEquipo(clave: string, texto: string, o: { tk?: string; tipo: string; dv?: string; categoria?: string; sinAviso?: boolean; pl?: PL3 | null } = { tipo: 'aviso' }) {
   try {
     const prueba = !!o.tk && esPruebaTk(o.tk), ms = ahoraMs();
     const reg = await leerReg(prueba);
     if (reg[clave]) return { ya: true };
-    const base: any = { ts: new Date(ms).toISOString(), tipo: o.tipo, texto, ...(o.tk ? { tk: o.tk } : {}), ...(o.dv ? { dv: o.dv } : {}), ...(o.categoria ? { categoria: o.categoria } : {}) };
+    const base: any = { ts: new Date(ms).toISOString(), tipo: o.tipo, texto, ...(o.tk ? { tk: o.tk } : {}), ...(o.dv ? { dv: o.dv } : {}), ...(o.categoria ? { categoria: o.categoria } : {}), ...(o.pl ? { pl: o.pl } : {}) };
     if (o.sinAviso) reg[clave] = { ...base, estado: 'anotado' };          // solo para el re-aviso de 1 h
     else if (deNoche(ms)) reg[clave] = { ...base, estado: 'cola' };
-    else { const r = await mandarEquipo(texto, prueba); reg[clave] = { ...base, estado: 'enviado', enviado: new Date().toISOString(), via: r.via, ...(r.error ? { error: r.error } : {}) }; }
+    else { const r = await mandarEquipo(texto, prueba, o.pl); reg[clave] = { ...base, estado: 'enviado', enviado: new Date().toISOString(), via: r.via, ...(r.error ? { error: r.error } : {}) }; }
     await guardarReg(prueba, reg);
     return reg[clave];
   } catch (e) { console.error('alertas:', (e as Error).message); return null; }
@@ -97,13 +109,14 @@ async function abiertosTxt(cids: string[]): Promise<{ txt: string; filas: any[] 
 export async function alertaDerivado(telKey: string, c: any, motivo: string, categoria: string, dvId: string, origen: string) {
   if (!['entrega', 'pago'].includes(categoria) || origen === 'grisal' || !dvId || telKey === 'mabel-sistema') return;
   const hoy = fechaMs(ahoraMs()), clave = 'dv|' + dvId + '|' + categoria + '|' + hoy;
-  const { txt } = await abiertosTxt(c?.id ? [c.id] : []);
-  const nom = nombreDe(c);
+  const { txt, filas } = await abiertosTxt(c?.id ? [c.id] : []);
+  const nom = nombreDe(c), mot = String(motivo).replace(/\s+/g, ' ').trim().replace(/\.$/, '');
+  const nums = filas.map((r: any) => r.datos.num).join(', #');
   if (categoria === 'entrega') {
     const texto = `📦 Entrega para mañana: ${nom}${txt ? ' ' + txt : ''}. ${String(motivo).replace(/\s+/g, ' ').trim().replace(/\.$/, '')}. Falta cargar.`;
-    await alertarEquipo(clave, texto, { tk: telKey, tipo: 'entrega', dv: dvId, categoria });
+    await alertarEquipo(clave, texto, { tk: telKey, tipo: 'entrega', dv: dvId, categoria, pl: nums ? [nums, nom, 'entrega para mañana: ' + mot.slice(0, 200) + '. Falta cargar'] : null });
   } else {
-    await alertarEquipo(clave, `💳 Pago para revisar: ${nom}${txt ? ' ' + txt : ''}. ${String(motivo).replace(/\s+/g, ' ').trim().replace(/\.$/, '')}.`, { tk: telKey, tipo: 'pago', dv: dvId, categoria, sinAviso: true });
+    await alertarEquipo(clave, `💳 Pago para revisar: ${nom}${txt ? ' ' + txt : ''}. ${String(motivo).replace(/\s+/g, ' ').trim().replace(/\.$/, '')}.`, { tk: telKey, tipo: 'pago', dv: dvId, categoria, sinAviso: true, pl: nums ? [nums, nom, 'pago para revisar: ' + mot.slice(0, 200)] : null });
   }
 }
 
@@ -112,11 +125,12 @@ export async function alertaSinAplicar(telKey: string, c: any, g: { id: string; 
   const texto = `💸 Pago sin aplicar: ${nombreDe(c)} mandó ${pesos(g.monto)} (${g.cuenta}, ${corta(g.fecha)})`
     + (deben.length ? ` y no coincide con lo que debe: ${deben.map((x) => '#' + x.num + ' ' + pesos(x.falta)).join(', ')}` : ' y no tiene pedidos sin pagar')
     + '. Quedó a cuenta en su ficha: repartilo desde Pagos (Emma Pedidos). A la clienta no se le dijo que quedó saldado.';
-  await alertarEquipo('sa|' + g.id, texto, { tk: telKey, tipo: 'sin_aplicar', categoria: 'pago' });
+  const nums = deben.map((x) => x.num).join(', #');
+  await alertarEquipo('sa|' + g.id, texto, { tk: telKey, tipo: 'sin_aplicar', categoria: 'pago', pl: nums ? [nums, nombreDe(c), `pago de ${pesos(g.monto)} (${g.cuenta}) que no coincide con lo que debe, quedó a cuenta: repartilo desde Pagos`] : null });
 }
 
 // ─── Resumen 🚚 Para salir mañana ─────────────────────────────────
-export async function resumenParaSalir(soloClienta?: string): Promise<{ texto: string; items: any[] }> {
+export async function resumenParaSalir(soloClienta?: string): Promise<{ texto: string; items: any[]; pl?: PL3[] }> {
   let q = sb.from('pedidos').select('id,clienta_id,live_id,estado,entrega,datos').eq('borrado', false).in('estado', ['pendiente', 'listo']);
   if (soloClienta) q = q.eq('clienta_id', soloClienta);
   const { data } = await q.limit(2000);
@@ -150,7 +164,8 @@ export async function resumenParaSalir(soloClienta?: string): Promise<{ texto: s
   const por = new Map<string, any>();
   for (const x of items.sort((a, b) => a.num - b.num)) { const y = por.get(x.cid); if (y) { y.nums.push(x.num); } else por.set(x.cid, { ...x, nums: [x.num] }); }
   const lineas = [...por.values()].map((x) => '• ' + x.nombre + ' ' + x.nums.map((n: number) => '#' + n).join(' ') + ': ' + x.falta);
-  return { texto: '🚚 Para salir mañana (pagos sin entrega lista):\n' + lineas.join('\n'), items };
+  const pl = [...por.values()].map((x) => [x.nums.join(', #'), x.nombre, 'para salir mañana, ' + x.falta] as PL3);
+  return { texto: '🚚 Para salir mañana (pagos sin entrega lista):\n' + lineas.join('\n'), items, pl };
 }
 
 // ─── Repaso (cada minuto) ─────────────────────────────────────────
@@ -162,7 +177,7 @@ export async function tareasAlertas(opt: { soloClienta?: string; tk?: string } =
   // 1) Lo que quedó en cola de noche sale a las 8.
   for (const [k, v] of Object.entries(reg) as [string, any][]) {
     if (v?.estado !== 'cola' || (prueba && v.tk !== opt.tk)) continue;
-    const r = await mandarEquipo(v.texto, prueba);
+    const r = await mandarEquipo(v.texto, prueba, v.pl);
     reg[k] = { ...v, ts: new Date(ms).toISOString(), estado: 'enviado', enviado: new Date().toISOString(), via: r.via, deCola: true, ...(r.error ? { error: r.error } : {}) };
     cambio = true; hechos.push({ cola: k, via: r.via });
   }
@@ -171,9 +186,9 @@ export async function tareasAlertas(opt: { soloClienta?: string; tk?: string } =
     const k = 'resumen|' + hoy + '|' + hr + (prueba ? '|' + opt.tk : '');
     const [H, M] = hr.split(':').map(Number), [hh, mm] = h.split(':').map(Number), dif = (hh * 60 + mm) - (H * 60 + M);
     if (reg[k] || dif < 0 || dif > 50) continue;
-    const { texto, items } = await resumenParaSalir(prueba ? opt.soloClienta : undefined);
+    const { texto, items, pl } = await resumenParaSalir(prueba ? opt.soloClienta : undefined);
     if (!texto) { reg[k] = { ts: new Date(ms).toISOString(), tipo: 'resumen', estado: 'nada', ...(prueba ? { tk: opt.tk } : {}) }; cambio = true; continue; }
-    const r = await mandarEquipo(texto, prueba);
+    const r = await mandarEquipo(texto, prueba, pl);
     reg[k] = { ts: new Date(ms).toISOString(), tipo: 'resumen', texto, n: items.length, estado: 'enviado', via: r.via, ...(r.error ? { error: r.error } : {}), ...(prueba ? { tk: opt.tk } : {}) };
     cambio = true; hechos.push({ resumen: hr, n: items.length });
   }
@@ -186,7 +201,7 @@ export async function tareasAlertas(opt: { soloClienta?: string; tk?: string } =
     for (const [k, v] of cand) {
       if (!abiertos.has(v.dv)) { reg[k] = { ...v, reaviso: 'resuelto antes' }; cambio = true; continue; }
       const texto = '⏰ Sigue sin respuesta (más de 1 h): ' + String(v.texto || '').replace(/^\S+\s/, '');
-      const r = await mandarEquipo(texto, prueba);
+      const r = await mandarEquipo(texto, prueba, v.pl ? [v.pl[0], v.pl[1], 'sigue sin respuesta (más de 1 h): ' + v.pl[2]] as PL3 : null);
       reg[k] = { ...v, reaviso: new Date().toISOString(), reavisoTexto: texto, reavisoVia: r.via };
       cambio = true; hechos.push({ reaviso: k, via: r.via });
     }

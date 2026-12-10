@@ -23,6 +23,8 @@ const EJEMPLOS: Record<string, string[]> = {
   envio_recordatorio: ['Ana', 'hoy jueves 10/12'],
   emma_aviso_grisal: ['Ana Pérez', '099 000 000 – orden AB12', 'la clienta confirma que lo reciban mañana en la misma dirección'],
   emma_aviso_equipo: ['Ana Pérez no contestó por su envío no entregado'],
+  emma_aviso_pedido: ['51', 'Ana Pérez', 'falta cargar la entrega'],
+  emma_aviso_sistema: ['la API de Claude se quedó sin crédito', '12'],
   emma_liberado_1: ['el pedido #27'],
   emma_liberado_2: ['el pedido #27'],
   emma_liberado_sin_respuesta: ['el pedido #27'],

@@ -2,7 +2,7 @@
 // - config.mabelApi = { caida (ISO o null), tipo, errores (seguidos), ultimoError, detalle, avisoEn, avisoCanal, volvio, ultimaCaida, enEspera }
 //   La app lo lee (cartel rojo en Mabel → Ajustes y en los avisos). Las pruebas (números 099000xxx) usan config.mabelApiPrueba y no avisan.
 // - Caída = primer error de crédito/cuenta, o 3 errores seguidos (después de los reintentos). Un acierto pone el contador en 0.
-// - Aviso a Yoan (mabel_ajustes.AVISO_TEL): plantilla emma_aviso_mabel; si Meta todavía no la aprobó, texto común si Yoan le escribió
+// - Aviso a Yoan (mabel_ajustes.AVISO_TEL): plantilla emma_aviso_sistema (10/12; antes emma_aviso_mabel, de respaldo); si Meta todavía no la aprobó, texto común si Yoan le escribió
 //   al número de Emma en las últimas 24 h; si no, solo el cartel. Como máximo 1 aviso por hora (candado 'aviso-mabel').
 // - Un solo derivado general ('mabel-sistema'), que se cierra solo cuando la API vuelve.
 import { sb, registrarDerivado } from './tools.ts';
@@ -59,7 +59,8 @@ export async function avisarYoan(texto: string, enEspera: number): Promise<strin
   const h = { Authorization: `Bearer ${E('WHATSAPP_TOKEN')}`, 'Content-Type': 'application/json' };
   const post = async (body: any) => { const r = await fetch(url, { method: 'POST', headers: h, body: JSON.stringify({ messaging_product: 'whatsapp', to: '598' + tk, ...body }) }); const j = await r.json().catch(() => ({})); return { ok: r.ok && !!j?.messages?.[0]?.id, j }; };
   try {
-    const p = await post({ type: 'template', template: { name: 'emma_aviso_mabel', language: { code: 'es' }, components: [{ type: 'body', parameters: [{ type: 'text', text: texto.slice(0, 300) }, { type: 'text', text: String(enEspera) }] }] } });
+    let p = await post({ type: 'template', template: { name: 'emma_aviso_sistema', language: { code: 'es' }, components: [{ type: 'body', parameters: [{ type: 'text', text: texto.slice(0, 300) }, { type: 'text', text: String(enEspera) }] }] } });
+    if (!p.ok) p = await post({ type: 'template', template: { name: 'emma_aviso_mabel', language: { code: 'es' }, components: [{ type: 'body', parameters: [{ type: 'text', text: texto.slice(0, 300) }, { type: 'text', text: String(enEspera) }] }] } }); // 10/12 (v137): la vieja, por si Meta la aprobó igual
     if (p.ok) return 'plantilla';
     // Sin plantilla aprobada: texto común solo si Yoan escribió al número de Emma en las últimas 24 h (si no, WhatsApp no lo entrega)
     const { count } = await sb.from('mabel_mensajes').select('id', { count: 'exact', head: true }).eq('tel_key', tk).eq('direccion', 'in').gte('creado', new Date(Date.now() - 23.5 * 3600e3).toISOString());

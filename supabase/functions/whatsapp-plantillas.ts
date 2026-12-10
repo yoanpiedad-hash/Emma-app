@@ -19,6 +19,10 @@ export const PLANTILLAS_ENVIOS: Record<string, Plantilla> = {
   emma_aviso_grisal: { nombre: 'emma_aviso_grisal', n: 3, texto: (v) => `Hola, les escribe Emma Indumentaria. Envío de ${v[0]}, tel ${v[1]}: ${v[2]}. Gracias!` },
   // Aviso al equipo (número de Yoan) cuando no hay ventana de 24 h: {{1}} el aviso
   emma_aviso_equipo: { nombre: 'emma_aviso_equipo', n: 1, texto: (v) => `Aviso de Emma Indumentaria para el equipo: ${v[0]}. Los detalles están en la pestaña Mabel de la app.` },
+  // 10/12 (v137): aviso de servicio sobre un pedido concreto (Meta pasó emma_aviso_equipo a marketing). {{1}} número(s) de pedido ("51" o "51, #44") · {{2}} clienta · {{3}} el pendiente
+  emma_aviso_pedido: { nombre: 'emma_aviso_pedido', n: 3, texto: (v) => `Aviso de pedidos Emma: el pedido #${v[0]} de ${v[1]} tiene un pendiente: ${v[2]}. Revisalo en la app.` },
+  // 10/12 (v137): aviso de Mabel caída (reemplaza a emma_aviso_mabel, que Meta pasó a marketing). {{1}} qué pasa · {{2}} conversaciones en espera
+  emma_aviso_sistema: { nombre: 'emma_aviso_sistema', n: 2, texto: (v) => `Aviso del sistema de pedidos Emma: ${v[0]}. Conversaciones esperando respuesta: ${v[1]}. Revisalo en la app, en Mabel > Ajustes.` },
   // 10/12 (v135) Liberaciones: {{1}} "el pedido #27" o "los pedidos #27 y #28". Las manda el repaso cuando el equipo libera un pedido sin pagar.
   emma_liberado_1: { nombre: 'emma_liberado_1', n: 1, texto: (v) => `Hola, te escribimos de Emma Indumentaria. Te liberamos ${v[0]} porque venció el plazo de pago. Te contamos, con cariño: cada prenda que se aparta en el vivo es una venta que otra clienta no pudo hacer, y para nosotras es trabajo. Para la próxima, te pedimos que pidas solo lo que vas a poder abonar 🙏` },
   emma_liberado_2: { nombre: 'emma_liberado_2', n: 1, texto: (v) => `Hola, te escribimos de Emma Indumentaria. Te liberamos ${v[0]}. Como no es la primera vez, a partir de ahora, para apartarte prendas en el vivo vamos a necesitar que las abones en el momento.` },
