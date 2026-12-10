@@ -66,6 +66,8 @@ def fechas(c):
     if 6 <= uy.hour < 21:
         p2 = uy + dt.timedelta(hours=2)
         t = t.replace('__hoy_1500__', uy.isoformat()).replace('17[:.]00', p2.strftime('%H') + '[:.]' + p2.strftime('%M'))
+    man = (dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).date() + dt.timedelta(days=1)).isoformat()  # 10/12: __MANANA_ISO__
+    t = t.replace('__MANANA_ISO__', man)
     return json.loads(t.replace('__SAB_DIA__', str(sab.day)).replace('__SAB_ISO__', sab.isoformat()).replace('__HOY_ISO__', hoy).replace('__AYER_ISO__', ayer).replace('__AHORA__', ahora))
 
 

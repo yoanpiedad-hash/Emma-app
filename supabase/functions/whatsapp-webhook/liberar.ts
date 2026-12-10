@@ -108,8 +108,8 @@ export const HERR_LIBERAR = {
     motivo: { type: 'string', description: 'Lo que dijo como motivo, si dio uno (corto, con sus palabras)' },
   } },
 };
-const RE_SI = /^\s*(s[ií]+|sii+|dale|confirmo|ok(ey|a)?|okk*|de una|claro|s[ií],? (dale|confirmo|por favor|liberalo|libéralo|gracias)|confirmado|bueno|perfecto|liberalo|libéralo)\b[\s!.,🙏🫶❤️👍]*/i;
-const RE_NO = /\b(no|nop|espera|esperá|mejor no|todav[ií]a no|pens[aá]ndolo|ma[nñ]ana te)\b/i;
+const RE_SI = /^\s*(s[ií]+|dale|confirmo|ok(ey|a)?|okk*|de una|claro|s[ií],? (dale|confirmo|por favor|liberalo|libéralo|gracias)|confirmado|bueno|perfecto|liberalo|libéralo)(?![\p{L}\d])/iu; // sin \b: con tilde ("sí") \b no corta
+const RE_NO = /(?<![\p{L}\d])(no|nop|espera|esperá|mejor no|todav[ií]a no|pens[aá]ndolo|ma[nñ]ana te)(?![\p{L}\d])/iu;
 
 export async function liberarPedido(ctx: Ctx, a: any = {}) {
   await cargarClienta(ctx);

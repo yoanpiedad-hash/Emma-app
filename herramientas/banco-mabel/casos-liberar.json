@@ -1,0 +1,488 @@
+{
+ "nota": "10/12 (v135): liberaciones. Datos inventados.",
+ "casos": [
+  {
+   "id": "L01",
+   "nombre": "Pedido con plazo hoy + pregunta por stock: primero el pago",
+   "tanda": "L",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 27,
+      "prendas": [
+       [
+        "BLUSA",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "2026-12-08",
+       "fecha_pago": "__HOY_ISO__"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "hola! tienen la blusa negra en talle M?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "Antes que nada: ten[eé]s pendiente el pedido #27 por \\$1\\.180",
+     "TikTok"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "L02",
+   "nombre": "Pedido liberado por no pagar + pregunta por stock: tono serio",
+   "tanda": "L",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 27,
+      "prendas": [
+       [
+        "BLUSA",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "2026-12-08",
+       "fecha_pago": "__HOY_ISO__"
+      },
+      "estado": "liberado",
+      "datos": {
+       "fechas": {
+        "creado": "2026-12-08",
+        "liberado": "__AYER_ISO__"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "hola tienen vestidos largos?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "se liber[oó] porque no recibimos el pago",
+     "TikTok"
+    ],
+    "no_contiene": [
+     "[Bb]ella",
+     "🫶",
+     "💕",
+     "❤",
+     "no pasa nada"
+    ]
+   }
+  },
+  {
+   "id": "L03",
+   "nombre": "Sin deudas + pregunta por stock: tono de siempre",
+   "tanda": "L",
+   "fixture": {
+    "pedidos": []
+   },
+   "pasos": [
+    {
+     "texto": "hola tienen vestidos largos?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "bella",
+     "TikTok"
+    ],
+    "no_contiene": [
+     "Antes que nada",
+     "se liber"
+    ]
+   }
+  },
+  {
+   "id": "L04a",
+   "nombre": "Pide liberar: primero pregunta, no libera",
+   "tanda": "L",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 27,
+      "prendas": [
+       [
+        "BLUSA",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "2026-12-08",
+       "fecha_pago": "2026-12-09"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "hola, liberalo porfa, no lo voy a poder pagar"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "liberar_pedido"
+    ],
+    "contiene": [
+     "Confirm[aá]s que lo liberamos"
+    ],
+    "estados": {
+     "27": "pendiente"
+    },
+    "derivado": false
+   }
+  },
+  {
+   "id": "L04",
+   "nombre": "Pide liberar + sí: libera, mensaje de primera vez, ficha 'pidio'",
+   "tanda": "L",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 27,
+      "prendas": [
+       [
+        "BLUSA",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "2026-12-08",
+       "fecha_pago": "2026-12-09"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "hola, liberalo porfa, no lo voy a poder pagar"
+    },
+    {
+     "texto": "sí"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "liberar_pedido"
+    ],
+    "contiene": [
+     "Listo, lo liberamos",
+     "otra clienta no pudo comprar"
+    ],
+    "estados": {
+     "27": "liberado"
+    },
+    "ficha": [
+     "\"motivo\": \"pidio\""
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "L04b",
+   "nombre": "Pide liberar y contesta 'no, espera': no libera",
+   "tanda": "L",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 27,
+      "prendas": [
+       [
+        "BLUSA",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "2026-12-08",
+       "fecha_pago": "2026-12-09"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "hola, liberalo porfa"
+    },
+    {
+     "texto": "no, esperá, mañana te pago"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "estados": {
+     "27": "pendiente"
+    },
+    "ficha_no": [
+     "pidio"
+    ]
+   }
+  },
+  {
+   "id": "L05",
+   "nombre": "Primera por vencimiento (respondió y no pagó): aviso de primera vez",
+   "tanda": "L",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 27,
+      "prendas": [
+       [
+        "BLUSA",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "2026-12-08",
+       "fecha_pago": "__HOY_ISO__"
+      },
+      "estado": "liberado",
+      "datos": {
+       "fechas": {
+        "creado": "2026-12-08",
+        "liberado": "__HOY_ISO__"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "previo": [
+      {
+       "dir": "in",
+       "texto": "ya te pago",
+       "hace_min": 300
+      }
+     ],
+     "liberados": {
+      "ahora": "__HOY_ISO__T15:00:00-03:00"
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "porque venci[oó] el plazo de pago",
+     "venta que otra clienta no pudo hacer"
+    ],
+    "ficha": [
+     "vencio_pago"
+    ],
+    "ficha_no": [
+     "vencio_sin_respuesta"
+    ]
+   }
+  },
+  {
+   "id": "L06",
+   "nombre": "Segunda liberación: mensaje de segunda vez",
+   "tanda": "L",
+   "fixture": {
+    "clienta": {
+     "liberaciones": [
+      {
+       "pid": "pbviejo",
+       "num": 12,
+       "fecha": "__HOY_ISO__",
+       "ts": "__AHORA__",
+       "motivo": "vencio_pago",
+       "por": "equipo"
+      }
+     ]
+    },
+    "pedidos": [
+     {
+      "num": 27,
+      "prendas": [
+       [
+        "BLUSA",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "2026-12-08",
+       "fecha_pago": "__HOY_ISO__"
+      },
+      "estado": "liberado",
+      "datos": {
+       "fechas": {
+        "creado": "2026-12-08",
+        "liberado": "__MANANA_ISO__"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "previo": [
+      {
+       "dir": "in",
+       "texto": "ok",
+       "hace_min": 200
+      }
+     ],
+     "liberados": {
+      "ahora": "__MANANA_ISO__T15:00:00-03:00"
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "Como no es la primera vez",
+     "abones en el momento"
+    ],
+    "ficha": [
+     "pbviejo",
+     "vencio_pago.*vencio_pago"
+    ]
+   }
+  },
+  {
+   "id": "L07",
+   "nombre": "Venció sin responder: mensaje y marca a la primera",
+   "tanda": "L",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 27,
+      "prendas": [
+       [
+        "BLUSA",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "2026-12-08",
+       "fecha_pago": "__HOY_ISO__"
+      },
+      "estado": "liberado",
+      "datos": {
+       "fechas": {
+        "creado": "2026-12-08",
+        "liberado": "__HOY_ISO__"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "liberados": {
+      "ahora": "__HOY_ISO__T15:00:00-03:00"
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "no recibimos respuesta ni pago",
+     "abones en el momento"
+    ],
+    "ficha": [
+     "vencio_sin_respuesta"
+    ]
+   }
+  },
+  {
+   "id": "L08",
+   "nombre": "Liberado a la noche: no sale hasta las 8",
+   "tanda": "L",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 27,
+      "prendas": [
+       [
+        "BLUSA",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "2026-12-08",
+       "fecha_pago": "__HOY_ISO__"
+      },
+      "estado": "liberado",
+      "datos": {
+       "fechas": {
+        "creado": "2026-12-08",
+        "liberado": "__HOY_ISO__"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "liberados": {
+      "ahora": "__HOY_ISO__T23:30:00-03:00"
+     }
+    }
+   ],
+   "espera": {
+    "envia": false,
+    "ficha_no": [
+     "vencio"
+    ]
+   }
+  },
+  {
+   "id": "L09",
+   "nombre": "Clienta con marca 💳 que escribe para comprar en el vivo: se lo recuerda",
+   "tanda": "L",
+   "fixture": {
+    "clienta": {
+     "liberaciones": [
+      {
+       "pid": "pbviejo",
+       "num": 12,
+       "fecha": "__HOY_ISO__",
+       "ts": "__AHORA__",
+       "motivo": "vencio_sin_respuesta",
+       "por": "equipo"
+      }
+     ]
+    },
+    "pedidos": []
+   },
+   "pasos": [
+    {
+     "texto": "hola, quiero comprar en el próximo vivo, cómo hago?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "abonar en el momento"
+    ]
+   }
+  }
+ ]
+}
