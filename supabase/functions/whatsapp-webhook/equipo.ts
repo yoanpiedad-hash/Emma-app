@@ -470,7 +470,7 @@ export async function ordenEquipo(o: { texto: string; quien: Miembro; tk: string
         await registrar(deps.dry, { quien: o.quien.nombre, origen: o.origen, texto, entendido: propuesta.pendiente.entendido, accion: propuesta.pendiente.accion, clienta: propuesta.pendiente.nombre || null, hizo: 'pidió confirmación', resultado: 'propuesta' });
       } else if (propuesta && sinConfirmar) { r = propuesta.confirmacion; await registrar(deps.dry, { quien: o.quien.nombre, origen: o.origen, texto, entendido: propuesta.pendiente.entendido, accion: 'mensaje', clienta: propuesta.pendiente.nombre || null, hizo: 'fuera de 24 h: le pasó el texto', resultado: 'sin_ventana' }); }
       else if (consulto && !prohibido) await registrar(deps.dry, { quien: o.quien.nombre, origen: o.origen, texto, hizo: 'consulta', resultado: 'consulta' });
-      return { respuesta: r.slice(0, 3500), motivo: propuesta ? 'equipo: pide confirmación' : prohibido ? 'equipo: no permitido' : 'equipo: respuesta' };
+      return { respuesta: r.slice(0, 3500), motivo: propuesta ? (sinConfirmar ? 'equipo: fuera de 24 h, le pasó el texto' : 'equipo: pide confirmación') : prohibido ? 'equipo: no permitido' : 'equipo: respuesta' };
     }
     msgs.push({ role: 'assistant', content: j.content });
     const res: any[] = [];
