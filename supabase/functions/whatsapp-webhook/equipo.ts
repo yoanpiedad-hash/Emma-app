@@ -561,6 +561,7 @@ export async function atenderEquipo(m: Miembro, tk: string, wa: string, lote: an
   }
   if (r.respuesta && otros.length && !m.prefijo) r.respuesta += '\n(El audio o archivo no lo puedo ver: mandámelo escrito.)';
   if (r.respuesta && m.prefijo) r.respuesta = r.respuesta.replace(/ sí\/no(\n|$)/, ' Respondé «Mabel sí» o «Mabel no».$1');
+  if (r.respuesta) r.respuesta = r.respuesta.replace(/\*\*(.+?)\*\*/g, '*$1*'); // negrita de WhatsApp
   if (r.respuesta) await responder(r.respuesta);
   return r;
 }
