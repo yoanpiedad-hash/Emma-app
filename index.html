@@ -1154,6 +1154,8 @@ function liberacionesHTML(c) {
 }
 /** Pedido liberado desde el 10/12: motivo y "Fue error del equipo" (no cuenta para la marca 💳 y, si no se avisó, Mabel no le escribe). */
 function libExtraHTML(p, c) {
+  if (p.limpieza && p.limpieza.accion === 'liberar' && p.estado === 'liberado') return `<div class="small mt">🧹 Liberado en la revisión de pendientes el ${fechaUY(p.fechas.liberado)} (sin mensaje, no cuenta para la marca)</div>`;
+  if (p.limpieza && p.limpieza.accion === 'salio' && p.estado === 'enviado') return '<div class="small mt">🧹 Cerrado en la revisión de pendientes: ya salió (sin pago registrado)</div>';
   if (p.estado !== 'liberado' || p.cambio || !((p.fechas && p.fechas.liberado) >= LIB_DESDE)) return '';
   const e = ((c && c.liberaciones) || []).find(x => x && x.pid === p.id) || null;
   const mot = e && !(e.motivo === 'error' && p.libError) ? '<b>' + esc(MOTIVOS_LIB[e.motivo] || e.motivo) + '</b>' + (e.detalle ? ' — ' + esc(e.detalle) : '') : p.libInfo && p.libInfo.motivo === 'pidio' ? '<b>Pidió liberar</b>' : '';
@@ -2267,5 +2269,6 @@ Object.assign(ACT, {
 <script src="stock.js"></script>
 <script src="ventas.js"></script>
 <script src="cierre.js"></script>
+<script src="limpieza.js"></script>
 </body>
 </html>

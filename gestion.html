@@ -2285,7 +2285,7 @@ function gananciaLiveHTML(live, r) {
   const real = gan - packTot - extras, id = esc(live.id);
   return `<div class="card"><div class="card-t">💰 Ganancia real del live</div>
     ${r.prov && r.prov.size ? `<div class="alert pe mb">⚠️ Costos provisorios: ${[...r.prov].map(n => 'la importación ' + esc(n)).join(' y ')} todavía no llegó completa.</div>` : ''}
-    <div class="gl"><span>Venta de prendas con costo <span class="muted small">(${r.nVend} pedidos vendidos, sin los liberados)</span></span><b class="mono">${fmt(r.ventaConCosto)}</b></div>
+    <div class="gl"><span>Venta de prendas con costo <span class="muted small">(${r.nVend} pedidos vendidos, sin los liberados)</span></span><b class="mono">${fmt(r.ventaConCosto)}</b></div>${r.nLimp ? `<div class="small muted" style="margin:-2px 0 4px">🧹 ${r.nLimp} pedido${r.nLimp > 1 ? 's' : ''} cerrado${r.nLimp > 1 ? 's' : ''} en la revisión de pendientes (${fmt(r.limpieza)}) no cuentan.</div>` : ''}
     <div class="gl"><span>− Costo de esas prendas</span><b class="mono c-li">−${fmt(r.costo).replace('$', '$')}</b></div>
     <div class="gl"><span><b>= Ganancia por prendas</b> <span class="muted small">(margen ${pctTxt(r.ventaConCosto ? gan / r.ventaConCosto * 100 : 0)})</span></span><b class="mono">${fmt(gan)}</b></div>
     <div class="gl"><span>− Packaging: ${r.nVend} pedidos × $<input class="in-xs" type="number" inputmode="numeric" id="vt-pack" data-chg="vtPack" value="${pk}"></span><b class="mono c-li">−${fmt(packTot)}</b></div>
@@ -2338,6 +2338,7 @@ function resumenLive(l, costos, pagosMap) {
     if (p.cambio) continue;
     const t = calcPedido(p, l), gs = PM.get(p.id) || [], activo = esActivo(p.estado); r.n++;
     if (!activo) { r.liberado += t.total; r.nLib++; continue; }
+    if (p.limpieza && p.limpieza.accion === 'salio' && p.estado === 'enviado') { r.limpieza = (r.limpieza || 0) + t.total; r.nLimp = (r.nLimp || 0) + 1; continue; }   // 10/12: cerrado en la revisión de pendientes, no cuenta
     r.vendido += t.total; r.nVend++; costoPrendas(p.prendas, t.bruto ? t.sub / t.bruto : 1, costos, r);   // la ganancia se calcula sobre lo vendido (1/12)
     r.dPromo += t.dPromo || 0; r.dVip += t.dVip || 0; r.dLive += t.dLive || 0;
     for (const pr of p.prendas || []) { const q = pr.qty || 1; r.prendas += q; if (!pr.stockId) { r.manU += q; r.manP += pr.precio * q; } }

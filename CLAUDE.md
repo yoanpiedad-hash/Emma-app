@@ -246,3 +246,9 @@ Se arma en sus propias cuentas (otro GitHub, otro Supabase), con base vacía. Ca
 - `revisarLiberados`: lo liberado de vivos anteriores al 10/12 se anota `via: 'no (modo limpieza: vivo anterior al 10/12)'`: sin mensaje y sin entrar en `datos.liberaciones` (no cuenta para 💳).
 - Banco: `casos-limpieza.json` (LM01–LM05). `correr.py` manda `modoLimpieza: False` por defecto para que los casos viejos sigan probando el comportamiento normal.
 
+
+## Revisión de pendientes (11/12, `limpieza.js` + función `limpieza-chat`)
+- Despacho → "🧹 Revisión": pedidos de vivos anteriores al 10/12 (no `ventas`, no cambios) que siguen pendientes, listos o guardados, o que ya se revisaron acá (`limpEntra`). Agrupados por clienta, la del vivo más viejo primero. Barra "Revisados N de M".
+- Botones, **sin setEstado** (no mueven stock ni saldo, no crean pagos): ✅ Ya salió → `enviado` con `fechas.enviado` = fecha de listo o del vivo (no hoy, para que Mabel no lo tome como recién salido); 🔓 Liberar → `liberado` + `deudaSaldada` + `libError = {limpieza: true}` (Mabel no avisa, no cuenta para 💳; no se ofrece si tiene pago o pago parcial); ⏳ Sigue pendiente → igual. "Todo lo de esta clienta salió" = un lote. ↩️ Deshacer = mi último lote, vuelve `antes` (si nadie lo cambió después).
+- Registro en el pedido: `p.limpieza = {accion, ts, por, lote, antes}` y `p.limpiezaLog`. Gestión (`resumenLive`) no cuenta los "salió" de limpieza (`r.nLimp`).
+- 💡 Chat: `limpieza-chat` (solo equipo con sesión, solo lee `mabel_mensajes`, Haiku) devuelve por pedido `salio | no_vino | no_se | sin_chat` + frase textual + fecha; la app lo guarda en `p.limpiezaChat` y no lo vuelve a pedir. Lógica pura en `logica.ts` (se prueba con `node --experimental-strip-types`). Se publica como Mabel: `index.ts` fijado a un commit, verify_jwt apagado.
