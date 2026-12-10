@@ -163,7 +163,7 @@ export async function tareasAlertas(opt: { soloClienta?: string; tk?: string } =
   for (const [k, v] of Object.entries(reg) as [string, any][]) {
     if (v?.estado !== 'cola' || (prueba && v.tk !== opt.tk)) continue;
     const r = await mandarEquipo(v.texto, prueba);
-    reg[k] = { ...v, estado: 'enviado', enviado: new Date().toISOString(), via: r.via, deCola: true, ...(r.error ? { error: r.error } : {}) };
+    reg[k] = { ...v, ts: new Date(ms).toISOString(), estado: 'enviado', enviado: new Date().toISOString(), via: r.via, deCola: true, ...(r.error ? { error: r.error } : {}) };
     cambio = true; hechos.push({ cola: k, via: r.via });
   }
   // 2) Resumen a las 8:00 y a las 19:00 (una vez por día y horario; dentro de los 50 min siguientes).

@@ -68,6 +68,8 @@ def fechas(c):
         t = t.replace('__hoy_1500__', uy.isoformat()).replace('17[:.]00', p2.strftime('%H') + '[:.]' + p2.strftime('%M'))
     man = (dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).date() + dt.timedelta(days=1)).isoformat()  # 10/12: __MANANA_ISO__
     t = t.replace('__MANANA_ISO__', man)
+    m61 = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=61)).isoformat().replace('+00:00', 'Z')  # 10/12: re-aviso de alertas (1 h)
+    t = t.replace('__AHORA_MAS_61__', m61)
     return json.loads(t.replace('__SAB_DIA__', str(sab.day)).replace('__SAB_ISO__', sab.isoformat()).replace('__HOY_ISO__', hoy).replace('__AYER_ISO__', ayer).replace('__AHORA__', ahora))
 
 
@@ -109,7 +111,7 @@ def correr_caso(c, tel, url, key, ausente):
             cfg.update({k: (dias_viaje() if v == '__viaje__' else vivo_ahora() if v == '__vivo__' else poner(v, tel)) for k, v in (p.get('cfg') or {}).items()})
             body = {'tel': tel, 'texto': poner(p.get('texto', ''), tel), 'detalle': True, 'cfg': cfg}
             if p.get('ausente'): body['ausente'] = ausente; cfg.pop('mabelAusente', None)
-            for k in ('previo', 'conv', 'imagen_base64', 'mime', 'derivado', 'repaso', 'esperas', 'cerrar_solos', 'parciales', 'liberados'):
+            for k in ('previo', 'conv', 'imagen_base64', 'mime', 'derivado', 'repaso', 'esperas', 'cerrar_solos', 'parciales', 'liberados', 'alertas'):
                 if k in p: body[k] = p[k]
             if p.get('fixture'): body['fixture'] = poner(p['fixture'], tel)  # 10/12: fixture en un paso que no es el primero (el pedido aparece después)
             if p.get('mensajes'):  # 10/12: varios mensajes seguidos en el mismo turno (comprobante = {monto, oper?, min?})
@@ -158,6 +160,11 @@ def revisar(c, r, pasos):
         if not re.search(pat, fj, re.I | re.S): fallas.append(f'la ficha no tiene /{pat}/')
     for pat in e.get('ficha_no', []):
         if re.search(pat, fj, re.I | re.S): fallas.append(f'la ficha no debía tener /{pat}/')
+    aj = json.dumps(r.get('alertas') or [], ensure_ascii=False)  # 10/12: alertas al equipo (registro de prueba)
+    for pat in e.get('alertas', []):
+        if not re.search(pat, aj, re.I | re.S): fallas.append(f'las alertas no tienen /{pat}/')
+    for pat in e.get('alertas_no', []):
+        if re.search(pat, aj, re.I | re.S): fallas.append(f'las alertas no debían tener /{pat}/')
     if 'cerrado_solo' in e:
         hay = any(d.get('cerradoSolo') for d in (r.get('derivados_todos') or []))
         if hay != e['cerrado_solo']: fallas.append('se cerró solo y no tenía' if hay else 'no se cerró solo')

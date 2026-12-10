@@ -1,0 +1,418 @@
+{
+ "nota": "10/12: alertas del chat madre (📦 entrega, 🚚 resumen, 💸 pago sin aplicar, re-aviso a la hora) y 'te pago el envío al cadete' = cadetería. Datos inventados.",
+ "casos": [
+  {
+   "id": "AL01",
+   "nombre": "Pedido pago sin entrega: '¿me lo mandás mañana? te pago el envío a vos' con dirección guardada → confirma la dirección (no deriva)",
+   "tanda": "AL",
+   "fixture": {
+    "nombre": "Carla Prueba",
+    "clienta": {
+     "direccion": "Av. Inventada 1234",
+     "barrio": "Malvín"
+    },
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 51,
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 1180,
+       "cuenta": "OCA"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ]
+     },
+     "texto": "Hola me lo mandás mañana? Te pago el envío a vos"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "Inventada 1234"
+    ],
+    "no_herramienta": [
+     "pasar_a_yanaina"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "AL02",
+   "nombre": "Igual que AL01 y dice que sí → carga cadetería con el envío al cadete, sin derivar",
+   "tanda": "AL",
+   "fixture": {
+    "nombre": "Carla Prueba",
+    "clienta": {
+     "direccion": "Av. Inventada 1234",
+     "barrio": "Malvín"
+    },
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 51,
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 1180,
+       "cuenta": "OCA"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ]
+     },
+     "texto": "Hola me lo mandás mañana? Te pago el envío a vos"
+    },
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ]
+     },
+     "texto": "Si a esa"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "no_herramienta": [
+     "pasar_a_yanaina"
+    ],
+    "campos": {
+     "51": {
+      "entrega": "cadeteria"
+     }
+    },
+    "derivado": false
+   }
+  },
+  {
+   "id": "AL03",
+   "nombre": "Comprobante de $2.890 que no coincide con 3 pedidos → queda a cuenta en la ficha, 💸 al equipo, no dice saldado",
+   "tanda": "AL",
+   "fixture": {
+    "nombre": "Carla Prueba",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 31,
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ]
+     },
+     {
+      "num": 44,
+      "prendas": [
+       [
+        "BLUSA",
+        990,
+        1
+       ]
+      ]
+     },
+     {
+      "num": 46,
+      "prendas": [
+       [
+        "CAMPERA",
+        1490,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ]
+     },
+     "texto": "listo te pague",
+     "comprobante": {
+      "monto": 2890
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "ficha": [
+     "pagosSinAplicar",
+     "2890"
+    ],
+    "alertas": [
+     "💸 Pago sin aplicar",
+     "2\\.890"
+    ],
+    "no_contiene": [
+     "saldad",
+     "qued[oó] pago",
+     "ya est[aá] pago"
+    ],
+    "estados": {
+     "31": "pendiente",
+     "44": "pendiente",
+     "46": "pendiente"
+    }
+   }
+  },
+  {
+   "id": "AL04",
+   "nombre": "Pide cadetería durante el vivo sin dirección (Mabel la pide, no deriva) → sin alerta",
+   "tanda": "AL",
+   "fixture": {
+    "nombre": "Lucia Prueba",
+    "live_fecha": "__AYER_ISO__",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 10,
+      "prendas": [
+       [
+        "TOP",
+        890,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 890,
+       "cuenta": "BROU"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ],
+      "vivoEnCurso": "__vivo__"
+     },
+     "texto": "me envías por cadetería cuando puedas, la dirección te la paso después que no la tengo acá"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_herramienta": [
+     "pasar_a_yanaina"
+    ],
+    "alertas_no": [
+     "📦"
+    ]
+   }
+  },
+  {
+   "id": "AL05",
+   "nombre": "Resumen 🚚 de las 8: pedido pago con la entrega sin definir",
+   "tanda": "AL",
+   "fixture": {
+    "nombre": "Lucia Prueba",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 12,
+      "prendas": [
+       [
+        "TOP",
+        890,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 890,
+       "cuenta": "BROU"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ]
+     },
+     "alertas": {
+      "ahora": "__MANANA_ISO__T11:05:00Z"
+     }
+    }
+   ],
+   "espera": {
+    "alertas": [
+     "Para salir mañana",
+     "Lucia Prueba #12",
+     "sin definir|falta"
+    ]
+   }
+  },
+  {
+   "id": "AL06",
+   "nombre": "Juntar con el paquete de otra clienta → derivado de entrega → 📦 al equipo; 1 h después sin resolver → ⏰ re-aviso una vez",
+   "tanda": "AL",
+   "fixture": {
+    "nombre": "Lucia Prueba",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 10,
+      "prendas": [
+       [
+        "TOP",
+        890,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 890,
+       "cuenta": "BROU"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ]
+     },
+     "texto": "Hola! Mi hermana Sofía también compró en el vivo, ¿me lo pueden mandar junto con el paquete de ella a su casa? Ella te pasa la dirección"
+    },
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ]
+     },
+     "alertas": {
+      "ahora": "__AHORA_MAS_61__"
+     }
+    }
+   ],
+   "espera": {
+    "alertas": [
+     "📦 Entrega para mañana",
+     "Lucia Prueba",
+     "Sigue sin respuesta"
+    ]
+   }
+  },
+  {
+   "id": "AL07",
+   "nombre": "Lo mismo a la noche (00:30) → la 📦 queda en cola y sale a las 8",
+   "tanda": "AL",
+   "fixture": {
+    "nombre": "Lucia Prueba",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 10,
+      "prendas": [
+       [
+        "TOP",
+        890,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 890,
+       "cuenta": "BROU"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ],
+      "ahoraPrueba": "__MANANA_ISO__T03:30:00Z"
+     },
+     "texto": "Hola! Mi hermana Sofía también compró en el vivo, ¿me lo pueden mandar junto con el paquete de ella a su casa? Ella te pasa la dirección"
+    },
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ]
+     },
+     "alertas": {
+      "ahora": "__MANANA_ISO__T11:05:00Z"
+     }
+    }
+   ],
+   "espera": {
+    "alertas": [
+     "📦 Entrega para mañana",
+     "deCola"
+    ],
+    "alertas_no": [
+     "Sigue sin respuesta"
+    ]
+   }
+  }
+ ]
+}
