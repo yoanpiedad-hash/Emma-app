@@ -1055,7 +1055,11 @@ Deno.serve(async (req) => {
 
   const rk = req.headers.get('x-mabel-repaso');
   if (rk) {
-    if (!AJ['WEBHOOK_PATH_SECRET'] || rk !== AJ['WEBHOOK_PATH_SECRET']) return new Response('forbidden', { status: 403 });
+    // 10/12 (SEG-02): el repaso tiene su propia clave, en Vault ('repaso_clave'); la base solo responde sí/no (clave_ok).
+    // Transición: unos días se acepta también la clave vieja (la de la ruta del webhook). Se saca en el paso 6.
+    const viejaOk = !!AJ['WEBHOOK_PATH_SECRET'] && rk === AJ['WEBHOOK_PATH_SECRET'];
+    const nuevaOk = !viejaOk && rk.length >= 32 && (await sb.rpc('clave_ok', { p_nombre: 'repaso_clave', p_clave: rk }).then((r: any) => r.data === true, () => false));
+    if (!viejaOk && !nuevaOk) return new Response('forbidden', { status: 403 });
     let b: any = {}; try { b = JSON.parse(raw || '{}'); } catch (_) { /* vacío */ }
     // 26/11 (Parte B, limpieza): {"cerrar_solos":"simular"} lista los pendientes abiertos que se cerrarían (todos, sin fecha), sin tocar nada;
     // {"cerrar_solos":"cerrar","ids":[...]} cierra solo esos (con el ok de Yoan).
