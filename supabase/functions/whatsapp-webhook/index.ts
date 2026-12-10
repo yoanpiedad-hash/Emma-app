@@ -26,4 +26,5 @@
 // v133 (10/12): v132 + agencia: departamento automático (localidades.ts) y DAC a domicilio. Volver atrás: fijar en 05e658d0c9bf143c4a0a6a366b175f582f9f8b99 (v132).
 // v134 (10/12): v133 + respuesta fija a consultas de stock (vivos o tienda con cita previa) y cita en la tienda a Yanaina. Volver atrás: fijar en 0bd69af6158f93ec06053398e811383819d8d81d (v133).
 // v135 (10/12): v134 + liberaciones (liberar.ts): pago pendiente primero, tono serio, liberar con confirmación, avisos al liberar, marca 💳. Volver atrás: fijar en 093e45720812618a8275a5f4a1c2263cb854bd3a (v134).
-import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/7b8a7a4f833c4d32872af01f6586412bd3f83c4b/supabase/functions/whatsapp-webhook/app.ts';
+// v136 (10/12): v135 + alertas del chat madre (alertas.ts): 📦 entrega, 🚚 resumen 8 y 19, 💸 pago sin aplicar (a cuenta en la ficha), re-aviso a la hora; 'te pago el envío al cadete' = cadetería. Volver atrás: fijar en 7b8a7a4f833c4d32872af01f6586412bd3f83c4b (v135).
+import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/9a2979b2ffb55fe64593e6b3a9ffeb47f684a7a5/supabase/functions/whatsapp-webhook/app.ts';
