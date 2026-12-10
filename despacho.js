@@ -107,12 +107,16 @@ function retiroCuandoTxt(p) {
   const h = hoyISO(), d = r.fecha === h ? 'Hoy' : r.fecha === sumarDias(h, 1) ? 'Mañana' : DIA_CORTO[new Date(r.fecha + 'T12:00:00').getDay()] + ' ' + fechaUY(r.fecha, 1);
   return d + (r.hora ? ' ' + r.hora : '');
 }
+/** 10/12: día de retiro del pedido: el que dijo, o la fecha de pago del vivo. */
+const retiroDiaDe = p => (p.retiroCuando && p.retiroCuando.fecha) || ((liveById(p.liveId) || {}).fechaPagoISO) || '';
 const retiroClave = p => { const r = p.retiroCuando; return r && r.fecha ? r.fecha + ' ' + (r.hora || '99:99') : '9999-99-99 99:99'; };
 /** Retiros anotados (pagados o que pagan al llegar), por clienta, ordenados por cuándo dijeron que pasan; los sin horario, al final. */
 function retirosLista() {
   const G = new Map();
   for (const p of todosPedidos()) {
-    if (!sinSalir(p) || p.estado === 'guardado' || entregaEf(p) !== 'retiro') continue;
+    if (!sinSalir(p) || entregaEf(p) !== 'retiro') continue;
+    // 10/12: un guardado sin pagar con día de retiro (orden "dale hasta" del chat madre) aparece ese día
+    if (p.estado === 'guardado' && !(p.guardadoSinPagar && !pagado(p) && p.retiroCuando && p.retiroCuando.fecha === hoyISO())) continue;
     if (!G.has(p.clienteId)) G.set(p.clienteId, []);
     G.get(p.clienteId).push(p);
   }
@@ -211,9 +215,13 @@ function inicioHTML() {
     const agKey = cid => ((cliById(cid) || {}).agencia || '').trim().toUpperCase();
     if (tipo === 'agencia') gs = [...gs].sort((x, y) => (!agKey(x.cid)) - (!agKey(y.cid)) || agKey(x.cid).localeCompare(agKey(y.cid)));
     let agAnt = null;
-    if (tipo === 'retiro') gs = gs.map(g => ({ ...g, dia: (g.ps.map(p => p.retiroCuando && p.retiroCuando.fecha).filter(Boolean).sort()[0]) || '' }));
-    return `<div class="card"><div class="card-t">${titulo} <span class="bdg">${gs.length}</span></div>${ayuda ? `<div class="small muted mb">${ayuda}</div>` : ''}
-      ${gs.map(({ cid, ps }) => {
+    let otrosDias = [];
+    if (tipo === 'retiro') { // 10/12: solo los retiros de hoy; los de otros días, en una línea que se abre
+      gs = gs.map(g => ({ ...g, dia: (g.ps.map(retiroDiaDe).filter(Boolean).sort()[0]) || '' }));
+      otrosDias = gs.filter(g => g.dia && g.dia !== hoyISO()); gs = gs.filter(g => !g.dia || g.dia === hoyISO());
+      if (!gs.length && !otrosDias.length) return '';
+    }
+    const filas = (gs) => { agAnt = null; return gs.map(({ cid, ps }) => {
         const c = cliById(cid) || { nombre: '?' }, art = ps.reduce((s, p) => s + (p.cambio ? p.cambio.art : calc(p).art), 0);
         const marcas = [];
         if (tipo === 'cadeteria' && !(c.direccion || '').trim()) marcas.push('<span class="chip li">⚠️ sin dirección</span>');
@@ -231,19 +239,23 @@ function inicioHTML() {
         return cab + `<div class="dsp-a" data-act="despArmar" data-cid="${cid}" data-t="${tipo}">
           <div style="flex:1;min-width:0"><div class="nm">${esc(c.nombre)}${rcTxt ? ` <span class="chip ac">🕒 ${esc(rcTxt)}</span>` : ''}</div><div class="small muted">${numsTxt(ps)} · ${art} art. · ${fechaUY(ps[0].fechas.creado, 1)}${tipo === 'agencia' && c.agencia ? ' · ' + esc(c.agencia) : ''}${tipo === 'cadeteria' && c.barrio ? ' · ' + esc(c.barrio) : ''}</div>${marcas.length ? `<div class="pc-sub">${marcas.join(' ')}</div>` : ''}</div>
           <span class="muted">›</span></div>`;
-      }).join('')}</div>`;
+      }).join(''); };
+    return `<div class="card"><div class="card-t">${titulo} <span class="bdg">${gs.length}</span></div>${ayuda ? `<div class="small muted mb">${ayuda}</div>` : ''}
+      ${gs.length ? filas(gs) : tipo === 'retiro' ? '<div class="small muted">Hoy no hay retiros.</div>' : ''}
+      ${otrosDias.length ? `<details class="mt"><summary class="small muted">Otros días (${otrosDias.length})</summary>${filas(otrosDias)}</details>` : ''}</div>`;
   };
+  const nRet = a.retiro.filter(g => { const d = g.ps.map(retiroDiaDe).filter(Boolean).sort()[0] || ''; return !d || d === hoyISO(); }).length; // 10/12: solo los de hoy
   const sinPagar = todosPedidos().filter(p => p.estado === 'pendiente' && !p.cambio).length, F = UI.desp.filtro || 'todos', ver = t => F === 'todos' || F === t;
-  const fil = [['todos', 'Todos', a.cadeteria.length + a.agencia.length + a.retiro.length + a.sin_definir.length], ['cadeteria', '🚴 Cadetería', a.cadeteria.length], ['agencia', '📦 Agencias', a.agencia.length], ['retiro', '🏠 Retiros', a.retiro.length]]
+  const fil = [['todos', 'Todos', a.cadeteria.length + a.agencia.length + nRet + a.sin_definir.length], ['cadeteria', '🚴 Cadetería', a.cadeteria.length], ['agencia', '📦 Agencias', a.agencia.length], ['retiro', '🏠 Retiros', nRet]]
     .map(([t, txt, n]) => `<button class="b${F === t ? ' on' : ''}" data-act="despFiltro" data-t="${t}"><b>${n}</b>${txt}</button>`).join('');
   let h = (ver('cadeteria') ? grupo('cadeteria', '🚴 Pagados para armar · Cadetería') : '') + (ver('agencia') ? grupo('agencia', '📦 Pagados para armar · Agencias') : '')
-    + (ver('retiro') ? grupo('retiro', '🏠 Para retirar', 'Por orden de horario que dijeron: las que pasan antes, arriba. Las que no dijeron hora, al final.') : '')
+    + (ver('retiro') ? grupo('retiro', '🏠 Para retirar', 'Los de hoy, por orden de horario que dijeron: las que pasan antes, arriba. Los de otros días, abajo en «Otros días».') : '')
     + (F === 'todos' ? grupo('sin_definir', '❓ Pagados sin entrega definida', 'Tocá la clienta y elegí cómo sale.') : '');
   if (!h) h = '<div class="empty">No hay pedidos pagados esperando salir 🎉</div>';
   h = `<div class="row mb" style="justify-content:flex-end"><button class="b sm" data-act="tab" data-t="pagos">📊 Pagos del día</button></div><div class="dsp-fil">${fil}</div>` + h;
   if (sinPagar) h += `<div class="small muted" style="margin:-4px 2px 12px">⏳ ${sinPagar} pedido${sinPagar > 1 ? 's' : ''} todavía sin pagar.</div>`;
   // Subpestañas (28/10): cada cosa en su pantalla, sin bajar hasta el final
-  const nArmar = a.cadeteria.length + a.agencia.length + a.retiro.length + a.sin_definir.length;
+  const nArmar = a.cadeteria.length + a.agencia.length + nRet + a.sin_definir.length;
   const nLib = typeof paraLiberar === 'function' ? paraLiberar().length : 0, nHoy = paquetesDeHoy().length;
   let V = UI.desp.vista || 'armar'; if (V === 'liberar' && typeof liberarHTML !== 'function') V = 'armar';
   const vs = [['armar', '📦 Para armar', nArmar], ['liberar', '⏳ Para liberar', nLib], ['hoy', '🚚 Salió hoy', nHoy]]

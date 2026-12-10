@@ -16,6 +16,7 @@ import { enDiciembre } from './grisal.ts';
 import { miembroEquipo, atenderEquipo, telKeysEquipo } from './equipo.ts';
 import { ponerHookDerivado, ponerHookSinAplicar } from './tools.ts';
 import { alertaDerivado, alertaSinAplicar, tareasAlertas, alertasDePrueba, limpiarAlertasPrueba } from './alertas.ts';
+import { noVinoContexto, limpiarRetirosPrueba, tareasRetiros } from './retiros.ts';
 import { ErrorApi, clasificar, apiError, apiOk, actualizarEspera, estadoApi } from './caida.ts';
 import { extractText, getDocumentProxy } from 'npm:unpdf@0.12.1';
 // 10/12: alertas del chat madre (📦 entrega, 💸 pago sin aplicar) se disparan al registrar un derivado o un pago sin aplicar
@@ -411,11 +412,18 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
       if (fecha) pagoRevTxt = 'PAGO EN REVISIÓN: mandó comprobante el ' + horaCortaUY(fecha) + detalle + ', lo está revisando Yanaina. Si pregunta por el pago, decile que ya lo tenemos y que Yanaina lo está confirmando. No le pidas el comprobante de nuevo.';
     }
   }
+  // 10/12 (retiros): pedido pago que pasó a Guardado porque no vino a retirar → si dice qué día pasa, vuelve a Retiro
+  let noVinoLin: string[] = [];
+  if (!repaso && ctx.clientas?.length) {
+    try { const { data: nv } = await sb.from('pedidos').select('datos').in('clienta_id', ctx.clientas.map((c: any) => c.id)).eq('borrado', false).eq('estado', 'guardado').not('datos->noVino', 'is', null); noVinoLin = noVinoContexto((nv || []).map((r: any) => r.datos)); }
+    catch (e) { console.error('retiros (contexto):', (e as Error).message || e); }
+  }
   const dinamico = [
     `HOY: ${ahoraTxtUY()} (hora de Uruguay, ${hoyUY()}).`,
     ausenteTxt,
     salientes ? 'Ya te presentaste hoy con esta clienta: no vuelvas a presentarte.' : libCtx.serio ? 'Es tu primer mensaje de hoy con esta clienta: presentate sin "bella": "Hola, soy Mabel, la asistente virtual de Emma." (ver TONO SERIO).' : 'Es tu primer mensaje de hoy con esta clienta (aunque ya hayan hablado otro día): arrancá presentándote como indican las instrucciones ("Hola bella, soy Mabel, la asistente virtual de Emma") y después seguí con lo que corresponde.',
     ...libCtx.lineas,
+    ...noVinoLin,
     horariosRetiroTexto(cfg),
     retiroAhoraTexto(cfg),
     horaUYn < 6 ? `MADRUGADA: son entre las 00:00 y las 06:00. Si la clienta dice "mañana", se refiere al día que ya empezó: HOY ${diaConNombre(hoyF)} (no al día siguiente). Ejemplo: a las 00:22 del sábado 14/11, "pago mañana" es el sábado 14/11. Decí siempre el día con nombre y fecha.` : '',
@@ -1232,6 +1240,7 @@ Deno.serve(async (req) => {
       }
       if (b.borrar_live_banco) { await sb.from('pagos').delete().like('pedido_id', 'pb99000%'); await sb.from('pedidos').delete().like('live_id', 'lbanco-%'); await sb.from('clientas').delete().like('id', 'cb99000%'); await sb.from('lives').delete().like('id', 'lbanco-%'); await sb.from('lives').delete().like('id', 'lbventas-99000%'); await sb.from('cobros').delete().like('datos->>clienteId', 'cb99000%'); await sb.from('pedidos').delete().like('id', 'pw99000%'); await sb.from('movimientos').delete().like('stock_id', 'sb99000%'); await sb.from('stock').delete().like('id', 'sb99000%'); await sb.from('modelos').delete().like('id', 'mdb99000%'); }
       if (b.limpiar) await limpiarAlertasPrueba(telKey).catch(() => {}); // 10/12: registro de alertas de prueba
+      if (b.limpiar) await limpiarRetirosPrueba(telKey).catch(() => {}); // 10/12: registro de retiros de prueba
       if (b.limpiar) await limpiarRegPrueba(telKey).catch(() => {}); // 10/12 (v135): registro de avisos de liberación de prueba
       if (b.solo_limpiar) return Response.json({ ok: true, limpio: telKey });
       if (b.fixture && typeof b.fixture === 'object') { // 19/11: ficha y pedidos de prueba en un live "BANCO MABEL (prueba, no tocar)" propio de ese número (el número de pedido es único por live)
@@ -1312,6 +1321,12 @@ Deno.serve(async (req) => {
         const { data: fc } = await sb.from('clientas').select('datos').eq('id', 'cb' + telKey).maybeSingle();
         const dt = await verDv();
         return Response.json({ respuesta: hechos.map((x: any) => x.texto).filter(Boolean).join('\n') || null, motivo: JSON.stringify(hechos).slice(0, 400), hechos, ficha: fc?.datos || null, pedidos: await verPedidos(), derivados: dt.filter((d: any) => !d.resuelto), derivados_todos: dt });
+      }
+      if (b.retiros) { // 10/12 (banco): corre la tarea de las 07:50 (retiros que no vinieron) solo para esta clienta, sin mandar nada
+        const cpR: Record<string, any> = b.cfg && typeof b.cfg === 'object' ? { ...b.cfg } : {};
+        if (typeof b.retiros === 'object' && b.retiros.ahora) cpR.ahoraPrueba = b.retiros.ahora;
+        const hechos = await conCfgPrueba(cpR, () => tareasRetiros({ soloClienta: 'cb' + telKey, tk: telKey, forzar: true, primera: !!b.retiros?.primera, simular: true, alertar: async (_k, t) => ({ simulado: t }) }));
+        return Response.json({ respuesta: (hechos?.mensajes || []).map((x: any) => x.texto).join('\n') || null, motivo: JSON.stringify(hechos).slice(0, 400), hechos, pedidos: await verPedidos(), derivados: (await verDv()).filter((d: any) => !d.resuelto) });
       }
       if (b.alertas) { // 10/12 (banco): corre las tareas de alertas (cola, resumen, re-aviso) solo para esta clienta, sin mandar nada
         const cpA: Record<string, any> = b.cfg && typeof b.cfg === 'object' ? { ...b.cfg } : {};

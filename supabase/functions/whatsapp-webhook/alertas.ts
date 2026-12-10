@@ -10,6 +10,7 @@ import { sb, hoyUY, leerConfig, telKeyDe, pagado, calcTotal, cargarModelos, parc
 import { listaEquipo } from './equipo.ts';
 import { leerAjustes, api, ultimaEntrada } from './envios.ts';
 import { PLANTILLAS_ENVIOS as PL, varOk } from '../whatsapp-plantillas.ts';
+import { tareasRetiros, resumenRetiros } from './retiros.ts';
 
 const TZ = 'America/Montevideo';
 const VENTANA_MS = 23.5 * 3600e3;
@@ -88,7 +89,7 @@ async function mandarEquipo(texto: string, simular: boolean, pl?: PL3 | PL3[] | 
 }
 
 /** Alerta al equipo. Una sola vez por clave. De noche queda en cola (sale a las 8). */
-export async function alertarEquipo(clave: string, texto: string, o: { tk?: string; tipo: string; dv?: string; categoria?: string; sinAviso?: boolean; pl?: PL3 | null } = { tipo: 'aviso' }) {
+export async function alertarEquipo(clave: string, texto: string, o: { tk?: string; tipo: string; dv?: string; categoria?: string; sinAviso?: boolean; pl?: PL3 | PL3[] | null } = { tipo: 'aviso' }) {
   try {
     const prueba = !!o.tk && esPruebaTk(o.tk), ms = ahoraMs();
     const reg = await leerReg(prueba);
@@ -179,6 +180,11 @@ export async function tareasAlertas(opt: { soloClienta?: string; tk?: string } =
   const ms = ahoraMs(), h = hhmm(ms), hoy = fechaMs(ms), hechos: any[] = [];
   const prueba = !!opt.tk && esPruebaTk(opt.tk);
   if (deNoche(ms)) return hechos;
+  // 0) 07:50: retiros que no vinieron (retiros.ts). Antes de leer el registro: su alerta escribe en él.
+  try {
+    const hr = await tareasRetiros({ soloClienta: prueba ? opt.soloClienta : undefined, tk: opt.tk, alertar: (k, t, pl) => alertarEquipo(k, t, { tk: opt.tk, tipo: 'retiros', pl }) });
+    if (hr) hechos.push({ retiros: hr });
+  } catch (e) { hechos.push({ retiros: 'error ' + String((e as Error).message || e).slice(0, 120) }); }
   const reg = await leerReg(prueba); let cambio = false;
   // 1) Lo que quedó en cola de noche sale a las 8.
   for (const [k, v] of Object.entries(reg) as [string, any][]) {
@@ -192,7 +198,11 @@ export async function tareasAlertas(opt: { soloClienta?: string; tk?: string } =
     const k = 'resumen|' + hoy + '|' + hr + (prueba ? '|' + opt.tk : '');
     const [H, M] = hr.split(':').map(Number), [hh, mm] = h.split(':').map(Number), dif = (hh * 60 + mm) - (H * 60 + M);
     if (reg[k] || dif < 0 || dif > 50) continue;
-    const { texto, items, pl } = await resumenParaSalir(prueba ? opt.soloClienta : undefined);
+    let { texto, items, pl } = await resumenParaSalir(prueba ? opt.soloClienta : undefined);
+    if (hr === '08:00') { // 10/12: retiros que no vinieron y siguen igual (los avisados hoy a las 07:50 no se repiten)
+      const rr = await resumenRetiros(prueba ? opt.soloClienta : undefined, opt.tk).catch(() => ({ lineas: [] as string[], pl: [] as PL3[] }));
+      if (rr.lineas.length) { texto = (texto ? texto + '\n\n' : '') + '🏪 Retiros que no vinieron:\n' + rr.lineas.join('\n'); items = [...items, ...rr.lineas]; pl = [...(pl || []), ...rr.pl]; }
+    }
     if (!texto) { reg[k] = { ts: new Date(ms).toISOString(), tipo: 'resumen', estado: 'nada', ...(prueba ? { tk: opt.tk } : {}) }; cambio = true; continue; }
     const r = await mandarEquipo(texto, prueba, pl);
     reg[k] = { ts: new Date(ms).toISOString(), tipo: 'resumen', texto, n: items.length, estado: 'enviado', via: r.via, ...(r.error ? { error: r.error } : {}), ...(prueba ? { tk: opt.tk } : {}) };

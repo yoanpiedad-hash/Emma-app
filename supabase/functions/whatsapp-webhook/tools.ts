@@ -1427,6 +1427,8 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
   let objetivo = filas.filter((r) => ['pendiente', 'listo'].includes(r.datos.estado));
   if (!objetivo.length && !cobros.length) objetivo = filas.filter((r) => r.datos.estado === 'guardado' && pagado(r.datos)); // guardado con pago: se le puede dejar anotada la entrega
   if (cobros.length) { const ids = cobros[0].datos.pedidos || []; objetivo = filas.filter((r) => ids.includes(r.id)); }
+  // 10/12 (retiros): el pago que pasó a Guardado porque no vino a retirar (p.noVino) vuelve con la entrega que elija ahora
+  if (!cobros.length) for (const r of filas) if (r.datos.estado === 'guardado' && r.datos.noVino && pagado(r.datos) && !objetivo.includes(r)) objetivo.push(r);
   // 4/11: con varios pedidos abiertos la entrega se carga en todos (salen juntos)
   if (!objetivo.length && !a?.desde_espera && await esperaPosible(ctx)) return guardarEntregaEspera(ctx, a); // 10/12 (caso #15): datos que manda antes del total
   if (!objetivo.length) return { error: 'No hay pedido abierto al que cargarle la entrega. Pasalo a Yanaina.' };
@@ -1545,6 +1547,13 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
       if (s(a.nota_interna) && !String(p.notas || '').includes(s(a.nota_interna))) { const n = '📦 ' + s(a.nota_interna).slice(0, 150); p.notas = p.notas ? String(p.notas) + '\n' + n : n; marcarNotaMabel(p, n); }
       if (tipo === 'retiro') { if (!pagado(p)) p.pagaAlRetirar = true; else delete p.pagaAlRetirar; if (s(a.horario_retiro)) { const f = s(a.retiro_fecha), hh = s(a.retiro_hora).match(/^(\d{1,2}):(\d{2})$/); p.retiroCuando = { texto: s(a.horario_retiro).slice(0, 80), ...(/^\d{4}-\d{2}-\d{2}$/.test(f) ? { fecha: f } : {}), ...(hh && +hh[1] < 24 && +hh[2] < 60 ? { hora: hh[1].padStart(2, '0') + ':' + hh[2] } : {}) }; if (!p.retiroCuando.fecha) delete p.retiroCuando.hora; } if (s(a.horario_retiro)) { const n = '🕒 Pasa a retirar: ' + s(a.horario_retiro).slice(0, 80) + ' (le dijo a Mabel)'; p.notas = p.notas ? String(p.notas).replace(/🕒 Pasa a retirar:[^\n]*/, '').trim() + (String(p.notas).replace(/🕒 Pasa a retirar:[^\n]*/, '').trim() ? '\n' : '') + n : n; marcarNotaMabel(p, n); } }
       else { delete p.pagaAlRetirar; delete p.retiroCuando; }
+      // 10/12 (retiros): no vino a retirar y ahora dice qué día pasa (o elige envío) → sale de Guardado
+      if (p.estado === 'guardado' && p.noVino && (tipo !== 'retiro' || p.retiroCuando?.fecha)) {
+        p.estado = ['pendiente', 'listo'].includes(p.noVino.estadoAntes) ? p.noVino.estadoAntes : 'pendiente';
+        p.noVinoAntes = [...(Array.isArray(p.noVinoAntes) ? p.noVinoAntes : []), { ...p.noVino, volvio: new Date().toISOString(), como: tipo }].slice(-5); delete p.noVino;
+        const n = tipo === 'retiro' ? `↩️ Vuelve a retiro: ${String(p.retiroCuando.texto || p.retiroCuando.fecha)} (le dijo a Mabel)` : `↩️ Sale de guardado: eligió ${tipo === 'cadeteria' ? 'cadetería' : 'agencia'} (le dijo a Mabel)`;
+        p.notas = p.notas ? String(p.notas) + '\n' + n : n; marcarNotaMabel(p, n);
+      }
       if (tipo !== 'cadeteria' && envioASaldo) { delete p.cobroEnvio; delete p.cobroMonto; if (p.pago) p.pago.conEnvio = false; }
       { // aviso de Despacho por el barrio: se pone si falta y se saca cuando se completa o cambia la entrega
         const partes = String(p.avisoDespacho || '').split(' · ').map((t: string) => t.trim()).filter((t: string) => t && t !== AVISO_BARRIO && t !== AVISO_NOMBRE && !(t === AVISO_TRANSFIERE && (tipo !== 'cadeteria' || xa > 0 || x > 0 || (s(a.envio_transferido) !== '' && pedido_x === 0))));

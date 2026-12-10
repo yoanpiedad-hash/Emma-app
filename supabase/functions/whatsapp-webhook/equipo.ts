@@ -5,7 +5,8 @@
 // El motor (ordenEquipo) no depende de WhatsApp: después lo usa también la cajita "Indicación para Mabel" de Derivados.
 // Prueba: modo prueba de Mabel con números 099000xxx en equipoNumeros (cfg). En prueba (dry) solo actúa sobre clientas 099000xxx
 // y la novedad no se graba (devuelve lo que guardaría).
-import { sb, hoyUY, uid, telKeyDe, leerConfig, pagado, estadoPago, calcTotal, cargarModelos, parcialDe, totalEnviadoEn, guardarPedido, conReintento, notaMas, limpiarEntregaAnterior, marcarNotaMabel, motivosDe, RE_PLAZO, novedadesVigentes } from './tools.ts';
+import { sb, hoyUY, uid, telKeyDe, leerConfig, pagado, estadoPago, calcTotal, cargarModelos, parcialDe, totalEnviadoEn, guardarPedido, conReintento, notaMas, limpiarEntregaAnterior, marcarNotaMabel, motivosDe, RE_PLAZO, novedadesVigentes, moverUno } from './tools.ts';
+import { plazoVencido } from './retiros.ts';
 
 const TZ = 'America/Montevideo';
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -189,7 +190,7 @@ type Ped = { id: string; num: number };
 const numsTxt = (ps: Ped[]) => ps.map((p) => '#' + p.num).join(', ');
 async function proponer(a: any, est: any, quien: Miembro, orden: string, dry: boolean) {
   const accion = String(a?.accion || '');
-  if (!['plazo', 'retiro', 'mensaje', 'guardar', 'resolver_derivado', 'novedad'].includes(accion)) return { error: 'accion no válida' };
+  if (!['plazo', 'retiro', 'mensaje', 'guardar', 'resolver_derivado', 'novedad', 'liberar', 'dale_hasta'].includes(accion)) return { error: 'accion no válida' };
   const hoy = hoyUY(), msg = String(a.mensaje_para_clienta || '').trim().slice(0, 600);
   const base: any = { accion, quien: quien.nombre, orden: orden.slice(0, 400), entendido: String(a.entendido || '').slice(0, 300), creado: new Date().toISOString(), vence: new Date(Date.now() + VENCE_MIN * 60e3).toISOString() };
   if (accion === 'novedad') {
@@ -225,6 +226,35 @@ async function proponer(a: any, est: any, quien: Miembro, orden: string, dry: bo
     if (a.aunque_sin_total !== true) for (const r of el) if (!(await totalMandado(c.tel_key, lives.get(r.live_id)))) return { aviso_total_sin_mandar: true, pedido: r.num, que_hacer: 'Todavía no se le mandó el total de ese vivo. Avisalo y preguntá si igual lo carga; si dice que sí, volvé a llamar con aunque_sin_total=true.' };
     pend.pedidos = el.map((r: any) => ({ id: r.id, num: r.num })); pend.hasta = a.hasta;
     return { pendiente: pend, confirmacion: conMsg(`¿Le cargo plazo hasta el ${diaTxt(a.hasta)} a ${c.nombre} (${numsTxt(pend.pedidos)}) y le aviso? sí/no`, true) };
+  }
+  if (accion === 'liberar') { // 10/12 (retiros): "liberalo" → con sí, las prendas vuelven a la venta; el aviso a la clienta lo manda el repaso (liberar.ts)
+    const cands = filas.filter((r: any) => !pagado(r.datos) && (r.datos.estado === 'pendiente' || (r.datos.estado === 'guardado' && r.datos.guardadoSinPagar)));
+    if (!cands.length) return { error: `${c.nombre} no tiene pedidos sin pagar para liberar.` };
+    const el = elegir(cands, 'sin pagar'); if (!Array.isArray(el)) return el.error ? el : { varios_sin_pagar: el.varios, que_hacer: 'Tiene varios pedidos sin pagar: preguntá cuál liberar (o todos), nombrando los vivos, y volvé a llamar con pedidos.' };
+    const { data: pg } = await sb.from('pagos').select('pedido_id').in('pedido_id', el.map((r: any) => r.id)).eq('borrado', false);
+    const conPago = new Set((pg || []).map((x: any) => x.pedido_id));
+    for (const r of el) {
+      const p = r.datos;
+      if (parcialDe(p) > 0 || conPago.has(r.id)) return { no_permitido: true, que_hacer: `El pedido #${r.num} tiene un pago: eso hacelo desde la app (anulá el pago primero).` };
+      if (+p.saldoAplicado > 0) return { no_permitido: true, que_hacer: `El pedido #${r.num} usa saldo a favor: liberalo desde la app.` };
+      if (p.plazoLibre || p.guardadoSinPagar?.libre) return { no_permitido: true, que_hacer: `El pedido #${r.num} tiene plazo libre: liberalo desde la app si corresponde.` };
+    }
+    const vig = el.filter((r: any) => !plazoVencido(r.datos, lives.get(r.live_id), Date.now()));
+    pend.pedidos = el.map((r: any) => ({ id: r.id, num: r.num }));
+    const tot = el.reduce((t: number, r: any) => t + deuda(r, lives), 0);
+    return { pendiente: pend, confirmacion: `¿Libero ${numsTxt(pend.pedidos)} de ${c.nombre} (${plata(tot)})? Las prendas vuelven a la venta y a ella le llega el aviso de liberación.${vig.length ? ` Ojo: ${numsTxt(vig.map((r: any) => ({ id: r.id, num: r.num })))} todavía está en plazo para pagar.` : ''} sí/no` };
+  }
+  if (accion === 'dale_hasta') { // 10/12 (retiros): "dale hasta el viernes" → plazo para pagar y día de retiro, la misma fecha
+    if (!esFecha(a.hasta) || a.hasta < hoy) return { error: 'Falta la fecha (AAAA-MM-DD, de hoy en adelante).' };
+    if (a.hasta > sumarDias(hoy, 60)) return { error: 'Más de 60 días: confirmá la fecha con quien da la orden.' };
+    const cands = filas.filter((r: any) => !pagado(r.datos) && ['pendiente', 'guardado'].includes(r.datos.estado));
+    if (!cands.length) return { error: `${c.nombre} no tiene pedidos sin pagar.` };
+    const el = elegir(cands, 'sin pagar'); if (!Array.isArray(el)) return el.error ? el : { varios_sin_pagar: el.varios, que_hacer: 'Tiene varios pedidos sin pagar: preguntá "¿A todos o solo al del vivo X?" y volvé a llamar con pedidos.' };
+    const envPago = el.filter((r: any) => envioPago(r.datos));
+    if (envPago.length) return { no_permitido: true, que_hacer: `El pedido ${numsTxt(envPago)} tiene el envío pago: pasarlo a retiro toca plata. Decí "Eso hacelo desde la app".` };
+    if (!msg) return { error: 'Escribí el mensaje para la clienta (mensaje_para_clienta): que puede pasar a retirar y pagar hasta ese día, con día con nombre y fecha.' };
+    pend.pedidos = el.map((r: any) => ({ id: r.id, num: r.num })); pend.hasta = a.hasta;
+    return { pendiente: pend, confirmacion: conMsg(`¿Le doy a ${c.nombre} (${numsTxt(pend.pedidos)}) hasta el ${diaTxt(a.hasta)} para pagar y pasar a retirar? sí/no`, true) };
   }
   if (accion === 'retiro') {
     const t = String(a.retiro_texto || '').trim().slice(0, 80); if (!t) return { error: 'Falta cuándo retira (retiro_texto, ej. "jueves 17/12 entre 15 y 17").' };
@@ -322,7 +352,28 @@ export async function ejecutarOrden(pend: any, deps: Deps): Promise<string> {
         if (!r || r.borrado) throw new Error(`el pedido #${pd.num} ya no existe`);
         const p = JSON.parse(JSON.stringify(r.datos));
         p.fechas = p.fechas || {};
-        if (pend.accion === 'plazo') {
+        if (pend.accion === 'liberar') {
+          if (pagado(p) || parcialDe(p) > 0 || !(p.estado === 'pendiente' || (p.estado === 'guardado' && p.guardadoSinPagar))) throw new Error(`el pedido #${pd.num} cambió (ya no está sin pagar)`);
+          for (const pr of p.prendas || []) if (pr?.stockId) for (let k = 0; k < Math.max(1, +pr.qty || 1); k++) await moverUno(pr.stockId, 1, 'liberado', r.id);
+          p.estado = 'liberado'; p.fechas.liberado = hoy; p.deudaSaldada = false;
+          p.libInfo = { motivo: 'equipo', ts: new Date().toISOString(), por: quien + ' (chat madre)' };
+          notaMas(p, `❌ Liberado (orden de ${quien} por WhatsApp)`);
+        } else if (pend.accion === 'dale_hasta') {
+          if (pagado(p) || !['pendiente', 'guardado'].includes(p.estado)) throw new Error(`el pedido #${pd.num} ya no está sin pagar`);
+          if (envioPago(p)) throw new Error(`el pedido #${pd.num} tiene el envío pago: hacelo desde la app`);
+          if (p.estado !== 'guardado') { p.estado = 'guardado'; p.fechas.guardado = hoy; }
+          p.guardadoSinPagar = { desde: p.guardadoSinPagar?.desde || hoy, hasta: pend.hasta, porEquipo: quien, retiro: true, ...(cli?.datos?.puedeGuardarSinPagar ? {} : { excepcion: true }) };
+          delete p.plazoLibre;
+          const antes = String(p.entrega || '');
+          if (['cadeteria', 'agencia'].includes(antes)) limpiarEntregaAnterior(p, antes);
+          p.entrega = 'retiro'; p.pagaAlRetirar = true; delete p.horarioEnvio;
+          if (p.cobroEnvio === 'cobrar') { delete p.cobroEnvio; delete p.cobroMonto; }
+          p.retiroCuando = { texto: diaTxt(pend.hasta), fecha: pend.hasta };
+          const n = `🕒 Pasa a retirar y paga hasta el ${diaTxt(pend.hasta)} (orden de ${quien})`;
+          const resto = String(p.notas || '').split('\n').filter((t: string) => !t.startsWith('🕒 Pasa a retirar')).join('\n').trim();
+          p.notas = resto ? resto + '\n' + n : n;
+          marcarNotaMabel(p, n);
+        } else if (pend.accion === 'plazo') {
           if (pagado(p) || !['pendiente', 'guardado'].includes(p.estado)) throw new Error(`el pedido #${pd.num} ya no está sin pagar`);
           if (p.estado !== 'guardado') { p.estado = 'guardado'; p.fechas.guardado = hoy; }
           p.guardadoSinPagar = { desde: p.guardadoSinPagar?.desde || hoy, hasta: pend.hasta, porEquipo: quien, ...(cli?.datos?.puedeGuardarSinPagar ? {} : { excepcion: true }) };
@@ -361,6 +412,8 @@ export async function ejecutarOrden(pend: any, deps: Deps): Promise<string> {
       if (plazoIds.length && (await resolverDerivados(plazoIds, por))) hechos.push('pendiente de plazo resuelto');
     }
     if (pend.accion === 'retiro') hechos.push(`retiro ${pend.retiro.texto} en ${numsTxt(pend.pedidos)}`);
+    if (pend.accion === 'liberar') hechos.push(`${numsTxt(pend.pedidos)} liberado (las prendas volvieron a la venta; el aviso le llega en 10 min)`);
+    if (pend.accion === 'dale_hasta') hechos.push(`hasta el ${diaTxt(pend.hasta)} para pagar y retirar en ${numsTxt(pend.pedidos)}`);
     if (pend.accion === 'guardar') hechos.push(`${numsTxt(pend.pedidos)} guardado para el próximo vivo`);
     let aviso = '', fallo = false;
     if (pend.mensaje) {
@@ -390,9 +443,9 @@ const HERR = [
   { name: 'ver_clienta', description: 'Detalle de una clienta: pedidos abiertos (total, cuánto debe, plazo, entrega, si falta mandar el total), derivados pendientes y si se le puede escribir (24 h).', input_schema: { type: 'object', properties: { clienta_id: { type: 'string' } }, required: ['clienta_id'] } },
   { name: 'consultar', description: 'Consultas generales, sin confirmar: deudoras_vivo (quién falta pagar; fecha del vivo opcional, si no el último), retiros (de un día, AAAA-MM-DD; si no hoy), derivados (pendientes), cobrado_hoy (por cuenta).', input_schema: { type: 'object', properties: { tipo: { type: 'string', enum: ['deudoras_vivo', 'retiros', 'derivados', 'cobrado_hoy'] }, fecha: { type: 'string' } }, required: ['tipo'] } },
   { name: 'proponer', description: 'Arma una orden para confirmar (NO cambia nada). Devuelve "confirmacion": respondé exactamente ese texto. Si devuelve error, que_hacer o falta_decidir, seguí eso (preguntá) en vez de confirmar.', input_schema: { type: 'object', properties: {
-    accion: { type: 'string', enum: ['plazo', 'retiro', 'mensaje', 'guardar', 'resolver_derivado', 'novedad'] },
+    accion: { type: 'string', enum: ['plazo', 'retiro', 'mensaje', 'guardar', 'resolver_derivado', 'novedad', 'liberar', 'dale_hasta'] },
     clienta_id: { type: 'string' }, pedidos: { type: 'array', items: { type: 'integer' }, description: 'Números de pedido, solo si la orden o la respuesta los eligió' },
-    hasta: { type: 'string', description: 'plazo: AAAA-MM-DD' }, aunque_sin_total: { type: 'boolean' },
+    hasta: { type: 'string', description: 'plazo y dale_hasta: AAAA-MM-DD' }, aunque_sin_total: { type: 'boolean' },
     retiro_texto: { type: 'string', description: 'retiro: día con nombre y fecha + horario, ej. "jueves 17/12 entre 15 y 17"' }, retiro_fecha: { type: 'string' }, retiro_hora: { type: 'string', description: 'HH:MM (inicio)' },
     derivado_id: { type: 'string' }, novedad_texto: { type: 'string' }, novedad_vence: { type: 'string' }, novedad_modo: { type: 'string', enum: ['sumar', 'reemplazar'] },
     mensaje_para_clienta: { type: 'string', description: 'Lo que Mabel le escribe a la clienta, con su voz, SOLO con lo que dice la orden' },
@@ -414,6 +467,9 @@ QUÉ PODÉS HACER (siempre con confirmación: llamá proponer y respondé EXACTA
 - guardar: guardar el pedido (pago) para el próximo vivo.
 - resolver_derivado: "Lo de Fulana, sí" / "Lo de Fulana: no, ya venció" → contestarle según la orden y cerrar ese pendiente (miralo con ver_clienta).
 - novedad: "Hoy el Correo está cerrado" → novedad del día (vence el día que diga, o hoy).
+- liberar: "liberalo" / "liberá lo de Fulana" (por ejemplo después de un aviso 🏪 No vino ni pagó) → libera sus pedidos sin pagar (las prendas vuelven a la venta). Sin mensaje_para_clienta: el aviso de liberación le llega solo.
+- dale_hasta: "dale hasta el viernes" a una clienta que no vino ni pagó → nuevo plazo para pagar y día para retirar (la misma fecha), con mensaje_para_clienta.
+- Si te responden "liberalo" o "dale hasta…" sin nombre, después de un aviso 🏪 con una sola clienta, es esa; si el aviso tenía varias, preguntá cuál.
 CONSULTAS (directo, sin confirmar, con consultar o ver_clienta): cuánto debe una clienta y de qué pedido, quién falta pagar de un vivo, retiros de hoy/mañana, derivados pendientes, cuánto entró hoy por cuenta. Contestá con los datos, en pocas líneas (una por clienta, sin repetir el motivo entero; como mucho unas 25 líneas).
 NO HACÉS (llamá no_permitido y decí su que_decir): marcar pagos, pagos parciales o señas; cambiar precios o descuentos; sacar o agregar prendas; borrar clientas, pedidos o mensajes; mensajes masivos; tocar cuentas de cobro; cambiar ajustes de la app o de Mabel.
 
