@@ -136,18 +136,20 @@ async function verClienta(id: string) {
 async function consultar(a: any) {
   const tipo = String(a?.tipo || ''), hoy = hoyUY();
   if (tipo === 'deudoras_vivo') {
-    let q = sb.from('lives').select('id,nombre,fecha,datos').eq('borrado', false).order('fecha', { ascending: false }).limit(10);
+    let q = sb.from('lives').select('id,nombre,fecha,datos').eq('borrado', false).order('fecha', { ascending: false }).limit(40);
     if (esFecha(a.fecha)) q = q.gte('fecha', a.fecha).lte('fecha', a.fecha + 'T23:59:59');
     const { data: ls } = await q;
     const l = (ls || []).find((x: any) => x.datos?.tipo !== 'ventas' && String(x.fecha).slice(0, 10) <= hoy);
     if (!l) return { error: 'No encuentro ese vivo.' };
-    const { data } = await sb.from('pedidos').select('*').eq('live_id', l.id).eq('borrado', false).in('estado', ['pendiente', 'guardado']);
+    // todos los vivos de ese día (puede haber más de uno), no el registro de ventas web
+    const delDia = (ls || []).filter((x: any) => x.datos?.tipo !== 'ventas' && String(x.fecha).slice(0, 10) === String(l.fecha).slice(0, 10));
+    const { data } = await sb.from('pedidos').select('*').in('live_id', delDia.map((x: any) => x.id)).eq('borrado', false).in('estado', ['pendiente', 'guardado']);
     const filas = (data || []).filter((r: any) => r.datos && !r.datos.cambio && !pagado(r.datos));
     await cargarModelos(filas);
     const ids = [...new Set(filas.map((r: any) => r.clienta_id))];
     const { data: cs } = ids.length ? await sb.from('clientas').select('id,nombre').in('id', ids) : { data: [] as any[] };
     const nom = new Map((cs || []).map((c: any) => [c.id, c.nombre]));
-    const lv = new Map([[l.id, l]]);
+    const lv = new Map(delDia.map((x: any) => [x.id, x]));
     const item = (r: any) => ({ nombre: nom.get(r.clienta_id) || '?', num: r.num, debe: deuda(r, lv), ...(r.datos.guardadoSinPagar ? { plazo: r.datos.guardadoSinPagar.libre ? 'libre' : r.datos.guardadoSinPagar.hasta } : {}), ...(r.datos.pagaAlRetirar ? { paga_al_retirar: true } : {}) });
     const sin = filas.filter((r: any) => r.estado === 'pendiente').sort((a: any, b: any) => a.num - b.num), guard = filas.filter((r: any) => r.estado === 'guardado');
     return { vivo: l.nombre || vivoTxt(l), fecha: String(l.fecha).slice(0, 10), fecha_de_pago: l.datos?.fechaPagoISO || null, sin_pagar: sin.length, suma: sin.reduce((s: number, r: any) => s + deuda(r, lv), 0),
