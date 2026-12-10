@@ -1,22 +1,27 @@
 # Pendientes del banco de Mabel
 
-## Cola de tandas (orden de Yoan, 9/12). Cada una: plan y archivos primero → ok de Yoan → mabel-prueba (0990000xx) → publicar sin vivo con pin anterior
+## Cola de tandas (orden de Yoan, 9/12, de a una). Cada una: plan y archivos primero → ok de Yoan → mabel-prueba (0990000xx, base real) → publicar sin vivo con pin anterior → la siguiente
 (Los teléfonos de las clientas no van acá: el repo es público. Están en el chat con Yoan.)
-1. Publicación v128 (esta noche).
+1. Publicación v128 (Grisal Parte 1 + envíos no entregados apagados), esta noche 23:15.
 2. Comprobantes (caso #15, ver abajo).
-3. Departamento. Casos que ya pasó Yoan (FALTAN en este chat: pedírselos) + "DAC Las Piedras" (7/12) y "Libertad San José" (bien).
-   Localidad en la lista y única → se completa sola. Duda chica → confirmar ("¿Las Piedras, Canelones?"), no preguntar abierto. Abierto solo si no aparece.
-4. Pedidos del vivo que no reconoce (casos #46, #28, #47 del 9/12):
+3. Agencia: departamento deducido + ¿cadete o agencia? + DAC a domicilio (Mabel, ficha y etiqueta). Juntas porque tocan guardar_entrega tipo agencia.
+   - Docs (están en el Project de claude.ai, NO en el repo: pedirle a Yoan que los pegue): claude/emma-mapa.md, claude/emma-etiqueta-agencia-diseno.md,
+     claude/sistema/para-claude-code-dac-domicilio-09-12.md (actualizado: ya no dice "nunca deducir el departamento", se deduce con la lista).
+   - Casos de departamento que pasó Yoan antes (FALTAN en este chat) + "DAC Las Piedras" (7/12) y "Libertad San José" (bien). Localidad en la lista y
+     única → se completa sola. Duda chica → confirmar ("¿Las Piedras, Canelones?"). Abierto solo si no aparece.
+   - Segunda mirada con Opus antes de publicar (toca la etiqueta).
+4. Pedidos del vivo que no reconoce + varios números por clienta (casos #46, #28, #47 del 9/12):
    a. Pedido del vivo en curso o del último vivo con su teléfono, sin confirmar: cualquier mensaje de identificación ("soy X", "sí", "confirmo", una
       prenda, "te hablo por el pedido") → confirmar y "¡Gracias por confirmar tu pedido bella! 🫶". Un "sí"/"si"/"dale"/👍 después de la plantilla
       de confirmación es SIEMPRE confirmación. (Hoy contestó "Contame 🫶" sin confirmar.)
    b. Pedido que no aparece: a los 2 min sin aparecer, preguntar UNA vez "¿Cómo figurás en el vivo, bella? Pasame tu usuario de TikTok o el nombre
-      que pusiste". Búsqueda flexible (parcial, sin tildes/mayúsculas, errores de tipeo: "Natalia González" vs "NATALIA GONALEZ SIL") y por prenda y
-      precio del vivo. Más de una candidata → no adivinar: a Yanaina con las opciones.
+      que pusiste". Búsqueda flexible (parcial, sin tildes/mayúsculas, errores de tipeo: caso #47 "Natalia González" vs ficha "NATALIA GONALEZ SIL") y
+      por prenda y precio del vivo. Más de una candidata → no adivinar: a Yanaina con las opciones.
    c. Retiro para mañana sin horario cargado ("mañana a la tarde paso" → contestó "para el jueves 10/12 escribinos un día antes", y mañana ERA el
       jueves): "Dale bella, mañana a la mañana te confirmamos el horario 🫶" + Derivados. "Escribinos un día antes" solo para 2 o más días adelante.
-   d. Una clienta, varios números (punto 5 de esta tanda; FALTA el detalle del caso: pedírselo a Yoan). Puede cambiar el teléfono de la ficha de un
-      campo a una lista: plantearlo en el plan ANTES de tocar la base.
+   d. Varios números por clienta (idea preventiva, sin caso concreto). En la app: al cargar a alguien con otro número u otro nombre no avisa que ya
+      existía y queda ficha repetida. Para el plan: buscar en la base fichas que parezcan la misma persona (nombre igual o muy parecido con distinto
+      teléfono, mismo usuario de TikTok en dos fichas) y mostrar ejemplos (sin datos en el repo). Con eso Yoan decide si el teléfono pasa a lista.
 
 ## Tanda "comprobantes" (caso #15, 9/12) · ESPERA: arrancar recién después de publicar v128 y ver que Mabel contesta bien
 (El teléfono de la clienta no va acá: el repo es público. Está en el chat con Yoan.)
