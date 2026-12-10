@@ -53,7 +53,7 @@ export function respuestaStockTexto(cfg: Record<string, any>, hoy: string, ahora
   let vivo = '';
   if (v) {
     const d = new Date(v.fecha + 'T12:00:00Z');
-    vivo = ` Nuestro próximo vivo es el ${DIAS[d.getUTCDay()]} ${d.getUTCDate()}/${d.getUTCMonth() + 1}${v.desde ? ' a las ' + h(v.desde) + ' hs' : ''} en @emma_indumentaria.`;
+    vivo = ` Nuestro próximo vivo es ${v.fecha === hoy ? 'hoy' : 'el'} ${DIAS[d.getUTCDay()]} ${d.getUTCDate()}/${d.getUTCMonth() + 1}${v.desde ? ' a las ' + h(v.desde) + ' hs' : ''} en @emma_indumentaria.`;
   }
   const inicio = presentada ? 'Bella, por el momento' : 'Hola bella, soy Mabel, la asistente virtual de Emma 💕 Por el momento';
   return `RESPUESTA DE STOCK (si pregunta por stock o disponibilidad de una prenda y no hay vivo en curso, mandá esto tal cual): "${inicio} vendemos solo por TikTok, en nuestros vivos, o en la tienda en Cabarí 4153 bis, con cita previa.${vivo} Si querés venir a la tienda, decime qué día y hora te queda bien y lo coordinamos 🫶"`;

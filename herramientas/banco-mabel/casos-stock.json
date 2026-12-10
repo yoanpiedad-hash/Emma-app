@@ -161,6 +161,47 @@
     ],
     "derivado": false
    }
+  },
+  {
+   "id": "S06",
+   "nombre": "Vivo de hoy cargado (más tarde): dice 'hoy' con día y fecha",
+   "pasos": [
+    {
+     "texto": "hola, tenés la blusa blanca en S?",
+     "cfg": {
+      "proximosVivos": [
+       {
+        "fecha": "__HOY_ISO__",
+        "desde": "23:00",
+        "hasta": "23:59"
+       }
+      ]
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "próximo vivo es hoy \\w+ \\d+/\\d+ a las 23"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "S07",
+   "nombre": "Con la configuración real del día (sin cambiar nada): mirar a mano qué vivo dice",
+   "pasos": [
+    {
+     "texto": "hola, hay del jean celeste?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "vendemos solo por TikTok"
+    ],
+    "derivado": false
+   }
   }
  ]
 }
