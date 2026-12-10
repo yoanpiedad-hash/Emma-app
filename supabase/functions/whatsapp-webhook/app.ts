@@ -12,6 +12,7 @@ import { SYSTEM_BASE } from './prompt.ts';
 import { proximosVivosTexto } from './vivo.ts';
 import { casosTexto, HERR_NOVEDAD_ENVIO, novedadEnvio, grisalTk, mensajeDeGrisal } from './envios.ts';
 import { enDiciembre } from './grisal.ts';
+import { miembroEquipo, atenderEquipo, telKeysEquipo } from './equipo.ts';
 import { ErrorApi, clasificar, apiError, apiOk, actualizarEspera, estadoApi } from './caida.ts';
 import { extractText, getDocumentProxy } from 'npm:unpdf@0.12.1';
 
@@ -625,6 +626,9 @@ async function procesarUna(telKey: string, wa: string, opts: { dry?: boolean; re
   // 9/12: lo que escribe GrisalExpress no lo contesta Mabel: aviso en la pestaña Mabel ("Grisal respondió: …") y al número de Yoan.
   { const gk = await grisalTk(); if (gk && telKey === gk) { if (!opts.dry) await mensajeDeGrisal(lote).catch((e) => console.error('grisal:', (e as Error).message)); return { respuesta: null, motivo: 'mensaje de Grisal: aviso al equipo' }; } }
   if (cfg.mabelActiva === false) return { respuesta: null, motivo: 'Mabel pausada (config.mabelActiva=false)' };
+  // 10/12 (chat madre v1): Yoan o Yanaina desde su número personal (config.equipoNumeros, número completo) → órdenes del equipo (equipo.ts).
+  // Nunca se los trata como clientas: no se crean pedidos, derivados ni conversación de clienta.
+  { const mq = miembroEquipo(cfg, wa); if (mq) { if (!opts.dry) marcarLeido(String(lote[lote.length - 1].id)); return await atenderEquipo(mq, telKey, wa, lote, { dry: !!opts.dry, enviar, env: ENV, modelo: MODELO }); } }
   const solo: string[] = Array.isArray(cfg.mabelSolo) ? cfg.mabelSolo.map((x: string) => telKeyDe(x)).filter(Boolean) : [];
   if (solo.length && !solo.includes(telKey)) return { respuesta: null, motivo: 'número fuera de mabelSolo' };
   // Abierta a todas: nunca les contesta a los números del equipo (Yoan, Yharol), que hablan en lo personal con Yanaina por este número
@@ -876,7 +880,7 @@ async function repasarPendientes(soloTel = '', dry = false) {
   const va = cfg?.mabelAusente?.atiende === true ? null : ventanaAusente(cfg); // 15/11: si Mabel atendió durante la ausencia, el repaso sigue normal // lo que llegó durante la ausencia no lo contesta el repaso al volver
   const solo: string[] = Array.isArray(cfg.mabelSolo) ? cfg.mabelSolo.map((x: string) => telKeyDe(x)).filter(Boolean) : [];
   const ignorar: string[] = Array.isArray(cfg.mabelIgnorar) ? cfg.mabelIgnorar.map((x: any) => telKeyDe(String(x && typeof x === 'object' ? x.tel : x))).filter(Boolean) : []; // 7/11: proveedores, mayoristas, contactos personales: Mabel nunca les contesta ni los repasa
-  const equipo = [...ENV('MABEL_EQUIPO').split(',').map((x) => telKeyDe(x.trim())).filter(Boolean), ...ignorar, ...[await grisalTk()].filter(Boolean)]; // 9/12: Grisal tampoco se repasa
+  const equipo = [...ENV('MABEL_EQUIPO').split(',').map((x) => telKeyDe(x.trim())).filter(Boolean), ...ignorar, ...[await grisalTk()].filter(Boolean), ...telKeysEquipo(cfg)]; // 9/12: Grisal tampoco se repasa. 10/12: ni los números del equipo (chat madre)
   // 23/11 (Paso 2): pedidos del catálogo web sin pagar con el plazo vencido: quedan marcados "para liberar" (aviso + bandeja)
   if (!soloTel && !dry) { try { const n = await vencerPedidosWeb(); if (n) hechos.push({ pedidos_web_vencidos: n }); } catch (e) { hechos.push({ pedidos_web_vencidos: 'error ' + String((e as Error).message || e).slice(0, 120) }); } }
   // 25/11: antes traía las primeras 500 de todas (ya había 486): ahora solo las que el repaso puede necesitar
@@ -949,6 +953,7 @@ async function repasarPendientes(soloTel = '', dry = false) {
   const cand = (convs || []).filter((c: any) => {
     const d = c.datos || {}, rep = d.repaso || '';
     if (d.estado === 'espera_tecnica') return false; // 08/12: la atiende repasarEsperaTecnica
+    if (d.estado === 'equipo' || String(c.id).startsWith('eq')) return false; // 10/12: charla del chat madre (equipo.ts), no es una clienta
     if (soloTel) return c.id === soloTel; // prueba: fuerza una conversación
     if (/^99000\d{3}$/.test(c.id)) return false; // 26/11 (R05): el repaso real nunca toca los números del banco (099000xxx)
     if (equipo.includes(c.id) || (solo.length && !solo.includes(c.id))) return false;
