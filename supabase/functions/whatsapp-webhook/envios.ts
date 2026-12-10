@@ -42,7 +42,7 @@ export async function grisalTk(): Promise<string> { try { return cfgEnvios(await
 const simular = (A: Ajustes) => Deno.env.get('GRISAL_SIMULAR') === '1' || A.GRISAL_SIMULAR === '1';
 
 // ─── WhatsApp ────────────────────────────────────────────────────
-async function api(A: Ajustes, body: any) {
+export async function api(A: Ajustes, body: any) {
   const base = (A.WHATSAPP_API_BASE || Deno.env.get('WHATSAPP_API_BASE') || 'https://graph.facebook.com/v21.0').replace(/\/+$/, '');
   const r = await fetch(`${base}/${A.WHATSAPP_PHONE_NUMBER_ID || Deno.env.get('WHATSAPP_PHONE_NUMBER_ID')}/messages`, {
     method: 'POST', headers: { Authorization: `Bearer ${Deno.env.get('WHATSAPP_TOKEN') || A.WHATSAPP_TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', ...body }),
@@ -52,7 +52,7 @@ async function api(A: Ajustes, body: any) {
   if (!r.ok || !id) throw new Error(j?.error?.message || ('HTTP ' + r.status));
   return String(id);
 }
-async function ultimaEntrada(tk: string): Promise<number> {
+export async function ultimaEntrada(tk: string): Promise<number> {
   const { data } = await sb.from('mabel_mensajes').select('creado').eq('tel_key', tk).eq('direccion', 'in').order('creado', { ascending: false }).limit(1);
   return data?.[0] ? Date.parse(data[0].creado) : 0;
 }

@@ -14,8 +14,12 @@ import { HERR_LIBERAR, liberarPedido, revisarLiberados, liberacionContexto, limp
 import { casosTexto, HERR_NOVEDAD_ENVIO, novedadEnvio, grisalTk, mensajeDeGrisal } from './envios.ts';
 import { enDiciembre } from './grisal.ts';
 import { miembroEquipo, atenderEquipo, telKeysEquipo } from './equipo.ts';
+import { ponerHookDerivado, ponerHookSinAplicar } from './tools.ts';
+import { alertaDerivado, alertaSinAplicar, tareasAlertas, alertasDePrueba, limpiarAlertasPrueba } from './alertas.ts';
 import { ErrorApi, clasificar, apiError, apiOk, actualizarEspera, estadoApi } from './caida.ts';
 import { extractText, getDocumentProxy } from 'npm:unpdf@0.12.1';
+// 10/12: alertas del chat madre (📦 entrega, 💸 pago sin aplicar) se disparan al registrar un derivado o un pago sin aplicar
+ponerHookDerivado(alertaDerivado); ponerHookSinAplicar(alertaSinAplicar);
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 // Secretos de la función primero; si no están, la tabla mabel_ajustes (solo la ve la función): ruta secreta, WABA ID, phone number ID, host de la API.
@@ -898,6 +902,8 @@ async function repasarPendientes(soloTel = '', dry = false) {
   // 23/11 (Paso 2): pedidos del catálogo web sin pagar con el plazo vencido: quedan marcados "para liberar" (aviso + bandeja)
   // 10/12 (v135): pedidos sin pagar que liberó el equipo: aviso a la clienta (10 min después, nunca entre las 23 y las 8) y marca 💳
   if (!soloTel && !dry) { try { const hl = await revisarLiberados(); if (hl.length) hechos.push({ liberados: hl }); } catch (e) { hechos.push({ liberados: 'error ' + String((e as Error).message || e).slice(0, 120) }); } }
+  // 10/12: alertas al equipo (cola de la noche a las 8, resumen 🚚 a las 8 y a las 19, re-aviso de derivados a la hora)
+  if (!soloTel && !dry) { try { const ha = await tareasAlertas(); if (ha.length) hechos.push({ alertas: ha }); } catch (e) { hechos.push({ alertas: 'error ' + String((e as Error).message || e).slice(0, 120) }); } }
   if (!soloTel && !dry) { try { const n = await vencerPedidosWeb(); if (n) hechos.push({ pedidos_web_vencidos: n }); } catch (e) { hechos.push({ pedidos_web_vencidos: 'error ' + String((e as Error).message || e).slice(0, 120) }); } }
   // 25/11: antes traía las primeras 500 de todas (ya había 486): ahora solo las que el repaso puede necesitar
   const qc = sb.from('conversaciones').select('id,datos').eq('borrado', false);
@@ -1225,6 +1231,7 @@ Deno.serve(async (req) => {
         await sb.from('modelos').delete().like('id', 'mdb' + telKey + '-%');
       }
       if (b.borrar_live_banco) { await sb.from('pagos').delete().like('pedido_id', 'pb99000%'); await sb.from('pedidos').delete().like('live_id', 'lbanco-%'); await sb.from('clientas').delete().like('id', 'cb99000%'); await sb.from('lives').delete().like('id', 'lbanco-%'); await sb.from('lives').delete().like('id', 'lbventas-99000%'); await sb.from('cobros').delete().like('datos->>clienteId', 'cb99000%'); await sb.from('pedidos').delete().like('id', 'pw99000%'); await sb.from('movimientos').delete().like('stock_id', 'sb99000%'); await sb.from('stock').delete().like('id', 'sb99000%'); await sb.from('modelos').delete().like('id', 'mdb99000%'); }
+      if (b.limpiar) await limpiarAlertasPrueba(telKey).catch(() => {}); // 10/12: registro de alertas de prueba
       if (b.limpiar) await limpiarRegPrueba(telKey).catch(() => {}); // 10/12 (v135): registro de avisos de liberación de prueba
       if (b.solo_limpiar) return Response.json({ ok: true, limpio: telKey });
       if (b.fixture && typeof b.fixture === 'object') { // 19/11: ficha y pedidos de prueba en un live "BANCO MABEL (prueba, no tocar)" propio de ese número (el número de pedido es único por live)
@@ -1306,6 +1313,12 @@ Deno.serve(async (req) => {
         const dt = await verDv();
         return Response.json({ respuesta: hechos.map((x: any) => x.texto).filter(Boolean).join('\n') || null, motivo: JSON.stringify(hechos).slice(0, 400), hechos, ficha: fc?.datos || null, pedidos: await verPedidos(), derivados: dt.filter((d: any) => !d.resuelto), derivados_todos: dt });
       }
+      if (b.alertas) { // 10/12 (banco): corre las tareas de alertas (cola, resumen, re-aviso) solo para esta clienta, sin mandar nada
+        const cpA: Record<string, any> = b.cfg && typeof b.cfg === 'object' ? { ...b.cfg } : {};
+        if (typeof b.alertas === 'object' && b.alertas.ahora) cpA.ahoraPrueba = b.alertas.ahora;
+        const hechos = await conCfgPrueba(cpA, () => tareasAlertas({ soloClienta: 'cb' + telKey, tk: telKey }));
+        return Response.json({ respuesta: null, motivo: JSON.stringify(hechos).slice(0, 400), hechos, alertas: await alertasDePrueba(telKey), pedidos: await verPedidos(), derivados: (await verDv()).filter((d: any) => !d.resuelto) });
+      }
       if (b.esperas || b.cerrar_solos) {
         const hechos = b.esperas ? await revisarEsperas(['cb' + telKey]) : await cerrarSolos([telKey], { desde: '' });
         const dt = await verDv();
@@ -1342,7 +1355,7 @@ Deno.serve(async (req) => {
         if (b.detalle) { // herramientas del turno y pendientes abiertos, para el banco de casos
           const { data: rg } = await sb.from('mabel_registro').select('resultado,motivo,herramientas').eq('tel_key', telKey).order('creado', { ascending: false }).limit(1);
           const { data: dv } = await sb.from('derivados').select('datos').eq('datos->>telKey', telKey).eq('borrado', false);
-          r.registro = rg?.[0] || null; r.derivados = (dv || []).map((x: any) => x.datos); r.derivados_todos = (dv || []).map((x: any) => x.datos); r.pedidos = await verPedidos(); r.ficha = (await sb.from('clientas').select('datos').eq('id', 'cb' + telKey).maybeSingle()).data?.datos || null;
+          r.registro = rg?.[0] || null; r.derivados = (dv || []).map((x: any) => x.datos); r.derivados_todos = (dv || []).map((x: any) => x.datos); r.pedidos = await verPedidos(); r.ficha = (await sb.from('clientas').select('datos').eq('id', 'cb' + telKey).maybeSingle()).data?.datos || null; r.alertas = await alertasDePrueba(telKey);
         }
         return Response.json(r);
       });

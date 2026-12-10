@@ -610,6 +610,8 @@ export function salidaPrevista(tipo: string, agencia: string, pagoISO: string | 
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   const ag = String(agencia || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const kind = tipo === 'cadeteria' ? 'cadeteria' : /\bdac\b/.test(ag) ? 'dac' : /nunez|nunes/.test(ag) ? 'nunez' : /correo/.test(ag) ? 'correo' : null;
+  // 10/12 (caso del 10/12): sin entrega definida no se deriva por "cuándo sale": primero se define (o se carga la que pidió).
+  if (tipo !== 'cadeteria' && tipo !== 'agencia') return { texto: 'Todavía no está definido cómo lo recibe: no lo pases a Yanaina por esto. Si pidió que se lo manden (cadete), cargá la cadetería con guardar_entrega (si hay una dirección guardada, confirmala primero); si no dijo cómo, preguntale. Con la entrega cargada, salida_prevista dice el día.', sin_entrega: true };
   if (!kind) return { texto: 'No hay salida calculable para esta agencia: que lo confirme Yanaina.', confirmar_yanaina: true };
   const sab = kind !== 'correo';
   const sigue = (desde: Date, pausa = true) => { let d = new Date(desde.getTime() + 864e5); while (d.getUTCDay() === 0 || (d.getUTCDay() === 6 && !sab) || (pausa && sinSalida(cfg, iso(d), kind))) d = new Date(d.getTime() + 864e5); return d; };
@@ -649,7 +651,15 @@ const fechaCorta = (iso: string) => { try { return new Intl.DateTimeFormat('es-U
 export const motivosDe = (d: any): any[] => Array.isArray(d?.motivos) && d.motivos.length ? d.motivos : [{ fecha: d?.ultimo || d?.creado || new Date().toISOString(), categoria: d?.categoria || 'otros', motivo: String(d?.motivo || 'Sin motivo'), ...(d?.silencio ? { silencio: true } : {}) }];
 const textoMotivos = (ms: any[]) => ms.slice(-6).reverse().map((m) => fechaCorta(m.fecha) + ' · ' + m.motivo).join('\n') + (ms.length > 6 ? '\n(+' + (ms.length - 6) + ' anteriores)' : '');
 async function dosVeces<T>(f: () => PromiseLike<{ data?: T; error: any }>) { let r = await f(); if (r.error) { await new Promise((x) => setTimeout(x, 400)); r = await f(); } return r; }
+// 10/12 (alertas del chat madre): app.ts engancha alertaDerivado (alertas.ts) acá; grisal-envios no lo engancha.
+let HOOK_DV: null | ((telKey: string, c: any, motivo: string, categoria: string, id: string, origen: string) => Promise<void>) = null;
+export const ponerHookDerivado = (f: typeof HOOK_DV) => { HOOK_DV = f; };
 export async function registrarDerivado(telKey: string, c: any, motivo: string, categoria: string | undefined, silencio: boolean, origen: string, antesDe?: string): Promise<{ id: string; repetido: boolean } | null> {
+  const r = await registrarDerivado0(telKey, c, motivo, categoria, silencio, origen, antesDe);
+  if (r && HOOK_DV) { const cat = CATEGORIAS.includes(String(categoria)) ? String(categoria) : categoriaDe(motivo); await HOOK_DV(telKey, c, motivo, cat, r.id, origen).catch((e) => console.error('alerta derivado:', (e as Error).message)); }
+  return r;
+}
+async function registrarDerivado0(telKey: string, c: any, motivo: string, categoria: string | undefined, silencio: boolean, origen: string, antesDe?: string): Promise<{ id: string; repetido: boolean } | null> {
   try {
     const cat = CATEGORIAS.includes(String(categoria)) ? String(categoria) : categoriaDe(motivo);
     const ahora = new Date().toISOString(), mot = String(motivo || 'Sin motivo').replace(/\s+/g, ' ').trim().slice(0, 300);
@@ -882,6 +892,31 @@ async function guardarPagoEspera(ctx: Ctx, o: { cuenta: string; monto: number; l
   const suma = [...lista, item].reduce((s, x) => s + (+x.monto || 0), 0);
   return { ok: true, pago_en_espera: true, monto: o.monto, total_en_espera: suma,
     que_hacer: `Todavía no tiene el total del pedido, así que el pago quedó anotado y se le descuenta solo cuando salga el total. Decile "Recibido $${o.monto.toLocaleString('es-UY')} ✅ ${ctx.vivo ? 'Cuando termine el vivo' : 'Cuando te llegue el total'} te lo pasamos con esto ya descontado". No le pidas el comprobante de nuevo, no hagas cuentas ni la pases a Yanaina.` };
+}
+// 10/12 (alertas): comprobante que no se pudo asignar a ningún pedido → queda "a cuenta" en la ficha (datos.pagosSinAplicar)
+// para que el equipo lo reparta desde la app (Pagos). No es un pago de ningún pedido hasta que lo repartan; Mabel no dice que quedó saldado.
+let HOOK_SA: null | ((telKey: string, c: any, g: { id: string; monto: number; cuenta: string; fecha: string }, deben: { num: number; falta: number }[]) => Promise<void>) = null;
+export const ponerHookSinAplicar = (f: typeof HOOK_SA) => { HOOK_SA = f; };
+async function guardarSinAplicar(ctx: Ctx, o: { cuenta: string; monto: number; lectura: any; nota?: string; motivo: string; deben: { num: number; falta: number }[] }) {
+  if (!ctx.clienta?.id) return;
+  try {
+    if (ctx.media?.sha256) { const { data: dup } = await sb.from('pagos').select('id').eq('borrado', false).filter('datos->>sha256', 'eq', ctx.media.sha256).limit(1); if (dup?.length) return; }
+    const L = o.lectura || {}, ts = new Date().toISOString();
+    let item: any = null;
+    await conReintento(async () => {
+      const { data: row } = await sb.from('clientas').select('*').eq('id', ctx.clienta.id).single();
+      const d = JSON.parse(JSON.stringify(row!.datos || {})), l: any[] = Array.isArray(d.pagosSinAplicar) ? d.pagosSinAplicar : [];
+      const igual = (x: any) => (ctx.media && x.media?.path === ctx.media.path) || (ctx.media?.sha256 && x.media?.sha256 === ctx.media.sha256)
+        || (x.monto === o.monto && x.lectura?.fecha && x.lectura.fecha === L.fecha && ((L.hora && x.lectura.hora === L.hora) || (L.operacion && x.lectura.operacion === L.operacion)));
+      if (l.some(igual)) { item = null; return; }
+      item = { id: uid('sa'), ts, fecha: ts, cuenta: o.cuenta, monto: o.monto, lectura: L, motivo: String(o.motivo).slice(0, 200), telKey: ctx.telKey, ...(o.nota ? { nota: String(o.nota).slice(0, 200) } : {}), ...(ctx.media ? { media: ctx.media } : {}) };
+      d.pagosSinAplicar = [...l, item].slice(-30);
+      await guardarClienta(row, d);
+    });
+    if (!item) return;
+    if (ctx.media) (ctx.usados = ctx.usados || []).push(ctx.media.path);
+    if (HOOK_SA) await HOOK_SA(ctx.telKey, ctx.clienta, { id: item.id, monto: item.monto, cuenta: item.cuenta, fecha: item.fecha }, o.deben).catch((e) => console.error('alerta sin aplicar:', (e as Error).message));
+  } catch (e) { console.error('pagosSinAplicar:', (e as Error).message); }
 }
 // ─── Agencia: departamento deducido, casa o agencia, DAC a domicilio (10/12, tanda 3) ───
 // Devuelve los datos completos o el error con lo que hay que preguntar (no se guarda nada a medias).
@@ -1133,7 +1168,11 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
       const cierra = (ps: any[]) => { const b = ps.reduce((s, r) => s + calcTotal(r.datos, lives.get(r.live_id)), 0); return [b, b + tar, Math.round(b * (1 + mp / 100)), Math.round((b + tar) * (1 + mp / 100))].some((e) => monto >= e - 2 && monto <= e + 30); };
       if (cierra([ult])) objetivo = [ult];
       else if (cierra(sp)) objetivo = sp;
-      else return enRevision(`Tiene ${sp.length} pedidos sin pagar (${sp.map((r) => '#' + r.datos.num).join(', ')}) y el comprobante de $${monto} no coincide ni con el último ni con todos juntos`);
+      else {
+        const mot = `Tiene ${sp.length} pedidos sin pagar (${sp.map((r) => '#' + r.datos.num).join(', ')}) y el comprobante de $${monto} no coincide ni con el último ni con todos juntos`;
+        await guardarSinAplicar(ctx, { cuenta, monto, lectura: lecE(), nota: a.nota, motivo: mot, deben: sp.map((r) => ({ num: +r.datos.num, falta: Math.max(0, calcTotal(r.datos, lives.get(r.live_id)) - parcialDe(r.datos)) })).sort((x, y) => x.num - y.num) });
+        return enRevision(mot + ' (quedó a cuenta en su ficha: repartir desde Pagos)');
+      }
     }
   }
   // 09/12 (Parte B, decisión del 12/11, caso #17): el pedido ya está pago y manda aparte el envío de cadetería ($250, o $375 con cambio).
@@ -1153,7 +1192,11 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     if (!cand.length && yaEnv) return { ok: false, ya_registrado: true, que_hacer: 'Ese pago del envío ya quedó registrado (es el mismo comprobante): decile que ya lo tenemos y que el envío está pago. No lo registres de nuevo ni la pases a Yanaina.' };
     if (!cand.length && pagos.length) return enRevision(`Mandó un comprobante de $${monto} por el envío y su pedido va por agencia (se paga en destino): revisar`);
     if (!cand.length && await esperaPosible(ctx)) return guardarPagoEspera(ctx, { cuenta, monto, lectura: lecE(), nota: a.nota });
-    if (!cand.length) return enRevision(`Mandó un comprobante de $${monto} y no tiene ningún pedido sin pagar ni envío por pagar`);
+    if (!cand.length) {
+      const mot = `Mandó un comprobante de $${monto} y no tiene ningún pedido sin pagar ni envío por pagar`;
+      await guardarSinAplicar(ctx, { cuenta, monto, lectura: lecE(), nota: a.nota, motivo: mot, deben: [] });
+      return enRevision(mot + ' (quedó a cuenta en su ficha: repartir desde Pagos)');
+    }
     const conCambio = cand.some((r) => /Con cambio/.test(String(r.datos.notas || '')));
     const parcial = cand.map((r) => r.datos).find((p) => p.entrega === 'cadeteria' && p.cobroEnvio === 'monto' && num(p.cobroMonto) > 0);
     const deuda = parcial ? Math.round(num(parcial.cobroMonto)) : conCambio ? Math.round(tar * 1.5) : tar;
