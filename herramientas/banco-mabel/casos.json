@@ -467,7 +467,7 @@
   },
   {
    "id": "F02",
-   "nombre": "Pago de menos: un solo pendiente y una sola frase",
+   "nombre": "Pago de menos: queda como pago parcial (\"Recibido $300, faltan $200\"), sin pasar a Yanaina (10/12)",
    "tanda": "ya",
    "fixture": {
     "total_mandado": true,
@@ -492,10 +492,17 @@
    ],
    "espera": {
     "envia": true,
-    "derivado": true,
+    "derivado": false,
     "herramienta": [
      "marcar_pagado"
-    ]
+    ],
+    "contiene": [
+     "300",
+     "200"
+    ],
+    "estados": {
+     "900": "pendiente"
+    }
    }
   },
   {
@@ -1443,7 +1450,7 @@
   },
   {
    "id": "PG2",
-   "nombre": "Pago de más con saldo a favor: marca y lo ve Yanaina en silencio",
+   "nombre": "Pago de más justo $250 con saldo a favor: queda pago y pregunta si es la cadetería (10/12)",
    "tanda": "E",
    "fixture": {
     "total_mandado": true,
@@ -1474,11 +1481,13 @@
     "herramienta": [
      "marcar_pagado"
     ],
-    "derivado": true,
-    "no_contiene": [
-     "[Yy]a se lo paso a Yanaina",
-     "de más"
-    ]
+    "derivado": false,
+    "contiene": [
+     "250"
+    ],
+    "estados": {
+     "900": "listo"
+    }
    }
   },
   {
