@@ -425,8 +425,8 @@ async function llamarModelo(env: (k: string) => string, modelo: string, system: 
 // Confirmación: el mensaje entero tiene que ser un sí (o un no). "dale pero cambiá la fecha" no confirma: se toma como orden nueva.
 const SI = new Set(['si', 'sii', 'siii', 'sip', 'dale', 'ok', 'okey', 'oka', 'okis', 'listo', 'confirmo', 'hacelo', 'mandalo', 'perfecto', 'de', 'una', 'porfa', 'gracias', 'mabel', 'bueno', 'genial', 'joya', 'si si']);
 const AFIRMA = /^(si+p?|dale|ok(ey|a|is)?|listo|confirmo|hacelo|mandalo|perfecto|joya|una)$/;
-const esSi = (t: string) => { const ws = norm(t).split(' ').filter(Boolean); return ws.length > 0 && ws.length <= 5 && ws.every((w) => SI.has(w) || /^si+$/.test(w)) && ws.some((w) => AFIRMA.test(w)); };
-const esNo = (t: string) => { const ws = norm(t).split(' ').filter(Boolean); return ws.length > 0 && ws.length <= 5 && /^(no+|nop|nada|cancela|cancelar|cancelalo|deja|dejalo|para|espera)$/.test(ws[0]); };
+export const esSi = (t: string) => { const ws = norm(t).split(' ').filter(Boolean); return ws.length > 0 && ws.length <= 5 && ws.every((w) => SI.has(w) || /^(si+)+$/.test(w)) && ws.some((w) => AFIRMA.test(w) || /^(si+)+$/.test(w)); };
+export const esNo = (t: string) => { const ws = norm(t).split(' ').filter(Boolean); return ws.length > 0 && ws.length <= 5 && /^(no+|nop|nada|cancela|cancelar|cancelalo|deja|dejalo|para|espera)$/.test(ws[0]); };
 
 /**
  * Motor: una orden (texto) de alguien del equipo → respuesta para esa persona. Origen: 'whatsapp' (ahora) o 'derivados' (después).
