@@ -25,4 +25,5 @@
 // v132 (10/12): v131 + MAI-05: pago antes del total queda a cuenta (no pago), el repaso lo deja pago cuando sale el total y lo cubre. Volver atrás: fijar en b3834ef59a2e1d073918e20a9604ca658b87fcaa (v131).
 // v133 (10/12): v132 + agencia: departamento automático (localidades.ts) y DAC a domicilio. Volver atrás: fijar en 05e658d0c9bf143c4a0a6a366b175f582f9f8b99 (v132).
 // v134 (10/12): v133 + respuesta fija a consultas de stock (vivos o tienda con cita previa) y cita en la tienda a Yanaina. Volver atrás: fijar en 0bd69af6158f93ec06053398e811383819d8d81d (v133).
-import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/093e45720812618a8275a5f4a1c2263cb854bd3a/supabase/functions/whatsapp-webhook/app.ts';
+// v135 (10/12): v134 + liberaciones (liberar.ts): pago pendiente primero, tono serio, liberar con confirmación, avisos al liberar, marca 💳. Volver atrás: fijar en 093e45720812618a8275a5f4a1c2263cb854bd3a (v134).
+import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/7b8a7a4f833c4d32872af01f6586412bd3f83c4b/supabase/functions/whatsapp-webhook/app.ts';
