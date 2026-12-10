@@ -484,13 +484,14 @@ export async function ordenEquipo(o: { texto: string; quien: Miembro; tk: string
   const msgs: any[] = [...(o.historial || [])];
   if (msgs.length && msgs[msgs.length - 1].role === 'user') msgs[msgs.length - 1] = { role: 'user', content: msgs[msgs.length - 1].content + '\n' + texto }; else msgs.push({ role: 'user', content: texto });
   const system = sistema(o.quien);
-  let propuesta: any = null, sinConfirmar = false, consulto = false, prohibido = false;
+  let vacia = '', propuesta: any = null, sinConfirmar = false, consulto = false, prohibido = false;
   for (let vuelta = 0; vuelta < 7; vuelta++) {
     const j = await llamarModelo(deps.env, deps.modelo, system, msgs);
     const usos = (j.content || []).filter((b: any) => b.type === 'tool_use');
     if (!usos.length || j.stop_reason !== 'tool_use') {
       let r = (j.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n').trim();
-      if (r === '(sin mensaje)' || !r) return { respuesta: null, motivo: 'equipo: no era una orden' };
+      if (r === '(sin mensaje)' && !consulto && !propuesta) return { respuesta: null, motivo: 'equipo: no era una orden' };
+      if (!r || r === '(sin mensaje)') { console.warn('equipo: respuesta vacía', vuelta, j.stop_reason); vacia = `${vuelta}/${j.stop_reason}`; } if (vacia) r = consulto ? 'No encontré nada para mostrarte sobre eso. ¿Me lo pedís de otra forma?' : 'No te entendí. ¿Me lo decís de otra forma?'; // consultó algo: siempre contesta
       if (pend && !(propuesta && !sinConfirmar)) await grabarEstado(ek, { ...est, pendiente: null }); // otro mensaje: la pregunta anterior queda descartada
       if (propuesta && !sinConfirmar) {
         await grabarEstado(ek, { ...est, pendiente: propuesta.pendiente });
@@ -498,7 +499,7 @@ export async function ordenEquipo(o: { texto: string; quien: Miembro; tk: string
         await registrar(deps.dry, { quien: o.quien.nombre, origen: o.origen, texto, entendido: propuesta.pendiente.entendido, accion: propuesta.pendiente.accion, clienta: propuesta.pendiente.nombre || null, hizo: 'pidió confirmación', resultado: 'propuesta' });
       } else if (propuesta && sinConfirmar) { r = propuesta.confirmacion; await registrar(deps.dry, { quien: o.quien.nombre, origen: o.origen, texto, entendido: propuesta.pendiente.entendido, accion: 'mensaje', clienta: propuesta.pendiente.nombre || null, hizo: 'fuera de 24 h: le pasó el texto', resultado: 'sin_ventana' }); }
       else if (consulto && !prohibido) await registrar(deps.dry, { quien: o.quien.nombre, origen: o.origen, texto, hizo: 'consulta', resultado: 'consulta' });
-      return { respuesta: r.slice(0, 3500), motivo: propuesta ? (sinConfirmar ? 'equipo: fuera de 24 h, le pasó el texto' : 'equipo: pide confirmación') : prohibido ? 'equipo: no permitido' : 'equipo: respuesta' };
+      return { respuesta: r.slice(0, 3500), motivo: propuesta ? (sinConfirmar ? 'equipo: fuera de 24 h, le pasó el texto' : 'equipo: pide confirmación') : prohibido ? 'equipo: no permitido' : vacia ? 'equipo: respuesta vacía ' + vacia : 'equipo: respuesta' };
     }
     msgs.push({ role: 'assistant', content: j.content });
     const res: any[] = [];
