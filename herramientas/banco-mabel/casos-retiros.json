@@ -1,0 +1,379 @@
+{
+ "nota": "10/12: retiros que no vinieron (tarea de las 07:50) y vuelta a Retiro. Datos inventados.",
+ "casos": [
+  {
+   "id": "RT01",
+   "nombre": "Pago, retiro ayer, charla abierta → Guardado + 'Te esperábamos ayer'",
+   "fixture": {
+    "nombre": "Rosa Prueba",
+    "pedidos": [
+     {
+      "num": 61,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE2_ISO__",
+       "fecha_pago": "__HACE2_ISO__"
+      },
+      "datos": {
+       "retiroCuando": {
+        "texto": "x",
+        "fecha": "__AYER_ISO__"
+       }
+      },
+      "pagado": {
+       "monto": 1180,
+       "cuenta": "OCA"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "previo": [
+      {
+       "dir": "in",
+       "texto": "hola",
+       "hace_min": 120
+      }
+     ],
+     "retiros": {}
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "Te esperábamos ayer",
+     "#61",
+     "Qué día te queda bien pasar"
+    ],
+    "estados": {
+     "61": "guardado"
+    }
+   }
+  },
+  {
+   "id": "RT02",
+   "nombre": "Pago, retiro ayer, charla cerrada → Guardado sin mensaje, queda para el resumen",
+   "fixture": {
+    "nombre": "Rosa Prueba",
+    "pedidos": [
+     {
+      "num": 62,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE2_ISO__",
+       "fecha_pago": "__HACE2_ISO__"
+      },
+      "datos": {
+       "retiroCuando": {
+        "texto": "x",
+        "fecha": "__AYER_ISO__"
+       }
+      },
+      "pagado": {
+       "monto": 1180,
+       "cuenta": "OCA"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "previo": [
+      {
+       "dir": "in",
+       "texto": "hola",
+       "hace_min": 2000
+      }
+     ],
+     "retiros": {}
+    }
+   ],
+   "espera": {
+    "envia": false,
+    "estados": {
+     "62": "guardado"
+    },
+    "hechos": [
+     "sinVentana"
+    ]
+   }
+  },
+  {
+   "id": "RT03",
+   "nombre": "Primera corrida: pago con día viejo → Guardado sin mensaje aunque la charla esté abierta",
+   "fixture": {
+    "nombre": "Rosa Prueba",
+    "pedidos": [
+     {
+      "num": 63,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE5_ISO__",
+       "fecha_pago": "__HACE5_ISO__"
+      },
+      "datos": {},
+      "pagado": {
+       "monto": 1180,
+       "cuenta": "OCA"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "previo": [
+      {
+       "dir": "in",
+       "texto": "hola",
+       "hace_min": 30
+      }
+     ],
+     "retiros": {
+      "primera": true
+     }
+    }
+   ],
+   "espera": {
+    "envia": false,
+    "estados": {
+     "63": "guardado"
+    },
+    "hechos_no": [
+     "\"sinVentana\": \\[\\{",
+     "\"mensajes\": \\[\\{"
+    ]
+   }
+  },
+  {
+   "id": "RT04",
+   "nombre": "Sin pagar, retiro pasado y plazo vencido → no se toca, alerta 🏪 No vino ni pagó",
+   "fixture": {
+    "nombre": "Rosa Prueba",
+    "pedidos": [
+     {
+      "num": 64,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE3_ISO__",
+       "fecha_pago": "__HACE3_ISO__"
+      },
+      "datos": {
+       "retiroCuando": {
+        "texto": "x",
+        "fecha": "__HACE3_ISO__"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "retiros": {}
+    }
+   ],
+   "espera": {
+    "envia": false,
+    "estados": {
+     "64": "pendiente"
+    },
+    "hechos": [
+     "No vino ni pagó: Rosa Prueba #64, \\$1\\.180",
+     "La liberamos"
+    ]
+   }
+  },
+  {
+   "id": "RT05",
+   "nombre": "Sin pagar, retiro ayer pero plazo vigente → queda como está",
+   "fixture": {
+    "nombre": "Rosa Prueba",
+    "pedidos": [
+     {
+      "num": 65,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HOY_ISO__",
+       "fecha_pago": "__HOY_ISO__"
+      },
+      "datos": {
+       "retiroCuando": {
+        "texto": "x",
+        "fecha": "__AYER_ISO__"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "retiros": {}
+    }
+   ],
+   "espera": {
+    "envia": false,
+    "estados": {
+     "65": "pendiente"
+    },
+    "hechos": [
+     "\"vigentes\": 1"
+    ],
+    "hechos_no": [
+     "No vino"
+    ]
+   }
+  },
+  {
+   "id": "RT06",
+   "nombre": "Sin pagar, plazo vencido pero retiro mañana → espera a que pase su día",
+   "fixture": {
+    "nombre": "Rosa Prueba",
+    "pedidos": [
+     {
+      "num": 66,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE3_ISO__",
+       "fecha_pago": "__HACE3_ISO__"
+      },
+      "datos": {
+       "retiroCuando": {
+        "texto": "x",
+        "fecha": "__MANANA_ISO__"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "retiros": {}
+    }
+   ],
+   "espera": {
+    "envia": false,
+    "estados": {
+     "66": "pendiente"
+    },
+    "hechos_no": [
+     "No vino",
+     "#66"
+    ]
+   }
+  },
+  {
+   "id": "RT07",
+   "nombre": "No vino (pago, guardado) y dice 'paso el sábado' → vuelve a Retiro con esa fecha",
+   "fixture": {
+    "nombre": "Rosa Prueba",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 67,
+      "entrega": "retiro",
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE2_ISO__",
+       "fecha_pago": "__HACE2_ISO__"
+      },
+      "datos": {
+       "retiroCuando": {
+        "texto": "x",
+        "fecha": "__AYER_ISO__"
+       },
+       "noVino": {
+        "dia": "__AYER_ISO__",
+        "ts": "__AHORA__",
+        "estadoAntes": "pendiente",
+        "avisado": "__AHORA__"
+       },
+       "notas": "🏪 No vino a retirar"
+      },
+      "pagado": {
+       "monto": 1180,
+       "cuenta": "OCA"
+      },
+      "estado": "guardado"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "previo": [
+      {
+       "dir": "out",
+       "texto": "Te esperábamos ayer 🫶 Tu pedido #67 queda guardado. ¿Qué día te queda bien pasar?",
+       "hace_min": 60
+      }
+     ],
+     "texto": "Ay perdón! Paso el sábado de tarde"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "no_herramienta": [
+     "pasar_a_yanaina"
+    ],
+    "estados": {
+     "67": "pendiente"
+    },
+    "campos": {
+     "67": {
+      "entrega": "retiro"
+     }
+    }
+   }
+  }
+ ]
+}

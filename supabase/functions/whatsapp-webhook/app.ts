@@ -15,7 +15,7 @@ import { casosTexto, HERR_NOVEDAD_ENVIO, novedadEnvio, grisalTk, mensajeDeGrisal
 import { enDiciembre } from './grisal.ts';
 import { miembroEquipo, atenderEquipo, telKeysEquipo } from './equipo.ts';
 import { ponerHookDerivado, ponerHookSinAplicar } from './tools.ts';
-import { alertaDerivado, alertaSinAplicar, tareasAlertas, alertasDePrueba, limpiarAlertasPrueba } from './alertas.ts';
+import { alertaDerivado, alertaSinAplicar, tareasAlertas, alertasDePrueba, limpiarAlertasPrueba, alertarEquipo } from './alertas.ts';
 import { noVinoContexto, limpiarRetirosPrueba, tareasRetiros } from './retiros.ts';
 import { ErrorApi, clasificar, apiError, apiOk, actualizarEspera, estadoApi } from './caida.ts';
 import { extractText, getDocumentProxy } from 'npm:unpdf@0.12.1';
@@ -1167,6 +1167,9 @@ Deno.serve(async (req) => {
       const hechos = (await cerrarSolos(tks, { desde: '' })).filter((x: any) => ok.has(x.id));
       return Response.json(hechos);
     }
+    // 10/12 (retiros): {"retiros":"primera"} corre a mano la primera corrida (los pagos pasan a Guardado sin mensaje a la clienta;
+    // los sin pagar vencidos van al chat madre en una sola lista). Con el ok de Yoan.
+    if (b.retiros === 'primera') return Response.json(await tareasRetiros({ forzar: true, primera: true, alertar: (k, t, pl) => alertarEquipo(k, t, { tipo: 'retiros', pl }) }));
     // 08/12: barrido único de lo trabado por los errores de la API (con el ok de Yoan sobre la lista).
     // {"barrido":"correr","cerrar":[tels],"retomar":[tels]}: "cerrar" = ya resueltas (sale de 'yanaina', se cierran los pendientes de
     // "Error técnico"); "retomar" = pasan a espera técnica desde la falla y las atiende el repaso (24 h: contesta; fuera: silencio + texto sugerido).
