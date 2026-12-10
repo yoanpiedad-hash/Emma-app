@@ -732,6 +732,51 @@
      "solo (en )?Montevideo"
     ]
    }
+  },
+  {
+   "id": "AG18",
+   "nombre": "DAC a domicilio sin nombre y después el nombre: sigue a domicilio (segunda mirada)",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "mandalo por DAC a mi casa en Progreso, calle Los Aromos 1234, al lado de la escuela"
+    },
+    {
+     "texto": "a nombre de Ana Prueba"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "a tu casa",
+     "Progreso"
+    ],
+    "campos": {
+     "900": {
+      "entrega": "agencia",
+      "ficha_agenciaModo": "domicilio",
+      "ficha_direccion": "Aromos",
+      "ficha_nombreEnvio": "Ana Prueba"
+     }
+    }
+   }
   }
  ]
 }
