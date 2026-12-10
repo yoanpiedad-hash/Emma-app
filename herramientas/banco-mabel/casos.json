@@ -2036,7 +2036,7 @@
   },
   {
    "id": "A11",
-   "nombre": "Agencia en ciudad sin depto (Villa San José): pregunta el departamento (24/11)",
+   "nombre": "Agencia en Villa San José: el departamento sale solo de la lista (Canelones, no San José) (24/11 · 10/12)",
    "tanda": "ya",
    "fixture": {
     "total_mandado": true,
@@ -2066,10 +2066,15 @@
    ],
    "espera": {
     "envia": true,
-    "contiene": [
-     "departamento"
+    "no_contiene": [
+     "[Dd]e qué departamento"
     ],
-    "derivado": false
+    "derivado": false,
+    "campos": {
+     "900": {
+      "ficha_depto": "Canelones"
+     }
+    }
    }
   },
   {
@@ -2882,7 +2887,7 @@
   },
   {
    "id": "N08",
-   "nombre": "Agencia + depto Montevideo + calle con número: pregunta cadete o agencia, no cierra la agencia (26/11, #17)",
+   "nombre": "Agencia + depto Montevideo + calle con número: pregunta cadete o agencia, no cierra la agencia (26/11, #17) · 10/12: Montevideo + su casa → ofrece cadetería (o agencia)",
    "tanda": "ya",
    "fixture": {
     "total_mandado": true,
@@ -2918,8 +2923,7 @@
    "espera": {
     "envia": true,
     "contiene": [
-     "[Cc]adete",
-     "agencia"
+     "[Cc]adete|cadeter"
     ],
     "no_contiene": [
      "entre las 17",

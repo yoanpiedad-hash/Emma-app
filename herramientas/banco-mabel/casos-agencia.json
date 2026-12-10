@@ -394,7 +394,7 @@
   },
   {
    "id": "AG10",
-   "nombre": "Error de tipeo (Las Pidras): confirma '¿Las Piedras, Canelones?'",
+   "nombre": "Error de tipeo (Las Pidras): confirma '¿Las Piedras, Canelones?' o lo corrige solo a Las Piedras, Canelones",
    "fixture": {
     "total_mandado": true,
     "pedidos": [
@@ -420,13 +420,15 @@
    ],
    "espera": {
     "envia": true,
-    "contiene": [
-     "Las Piedras",
-     "Canelones"
-    ],
     "no_contiene": [
-     "foto del comprobante de env"
-    ]
+     "[Dd]e qué departamento"
+    ],
+    "campos": {
+     "900": {
+      "ficha_depto": "Canelones",
+      "ficha_ciudad": "Piedras"
+     }
+    }
    }
   },
   {
