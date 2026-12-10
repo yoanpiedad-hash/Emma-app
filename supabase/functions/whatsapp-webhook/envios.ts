@@ -222,7 +222,7 @@ export async function procesarCorreo(A: Ajustes, m: { id: string; asunto?: strin
     c.zona = zonaDe(c.barrio);
     if (nuevo || cambio) c.historial = [...(c.historial || []), { ts: ahora, correo: fecha, estado: b.estado, dia: b.dia || '', fecha: b.fecha || '', razon: b.razon || '' }].slice(-20);
     const fila: any = { n: b.n, caso: cid, paquete: !!k, nuevo, cambio };
-    // Arranque: lo del primer correo ya estaba (Mel, Lola Cruz…), salvo que el paquete se haya mandado a Grisal ese mismo día.
+    // Arranque: lo del primer correo ya estaba (casos viejos), salvo que el paquete se haya mandado a Grisal ese mismo día.
     const deHoy = !!c.grisalEnviado && fechaUY(Date.parse(c.grisalEnviado)) === fecha;
     if (arranque && !deHoy) { if (nuevo) c.arranque = true; fila.arranque = true; await guardarCaso(c); res.casos.push(fila); continue; }
     if (!k) {

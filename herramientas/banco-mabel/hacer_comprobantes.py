@@ -5,7 +5,8 @@ F = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
 def fnt(n):
     try: return ImageFont.truetype(F, n)
     except Exception: return ImageFont.load_default()
-def hacer(nombre, monto, fecha='19/11/2026 18:42', destino='110726574-00001', titular='YOAN PIEDAD', banco='BROU', origen='MARIA PRUEBA BANCO', oper=None, ruta=None):
+# 10/12: la cuenta de destino es inventada (la real no va en el repo público).
+def hacer(nombre, monto, fecha='19/11/2026 18:42', destino='000111222-00001', titular='YOAN PIEDAD', banco='BROU', origen='MARIA PRUEBA BANCO', oper=None, ruta=None):
     im = Image.new('RGB', (720, 1100), 'white'); d = ImageDraw.Draw(im)
     d.rectangle([0, 0, 720, 140], fill=(0, 61, 130)); d.text((40, 45), f'{banco} · eBROU' if banco == 'BROU' else banco, fill='white', font=fnt(44))
     d.text((40, 190), 'Transferencia realizada', fill=(20, 20, 20), font=fnt(40))

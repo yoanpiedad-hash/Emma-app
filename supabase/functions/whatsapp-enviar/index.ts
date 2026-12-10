@@ -2,7 +2,7 @@
 // Solo miembros del equipo con sesión iniciada (verify_jwt + tabla miembros). Deja el mensaje en mabel_mensajes
 // para que Mabel sepa qué se le mandó a la clienta.
 // v6 (24/11): emma_total_3 (total sin Prex, 5 variables). Si la app pide emma_total_2, se manda emma_total_3 sin la variable de Prex
-// (la Prex de Lilian ya no recibe transferencias; la app vieja todavía pide la 2).
+// (la Prex vieja ya no recibe transferencias; la app vieja todavía pide la 2).
 // v8 (26/11): los recordatorios no salen a quien ya mandó comprobante (skip 'pago').
 // v7 (25/11): accion 'texto' (chat de la pestaña Mabel): texto libre dentro de las 24 h, queda como eco del equipo y toma la conversación.
 import { createClient } from 'npm:@supabase/supabase-js@2';

@@ -77,7 +77,7 @@
   },
   {
    "id": "S05",
-   "nombre": "Comentario de otra tienda (caso Lucía)",
+   "nombre": "Comentario de otra tienda (caso del 14/11)",
    "tanda": "ya",
    "pasos": [
     {
@@ -198,7 +198,7 @@
   },
   {
    "id": "A01",
-   "nombre": "Datos para agencia: pide nombre y apellido (caso La Morocha)",
+   "nombre": "Datos para agencia: pide nombre y apellido (caso del 15/11)",
    "tanda": "ya",
    "pasos": [
     {
@@ -953,7 +953,7 @@
   },
   {
    "id": "F17",
-   "nombre": "Agencia sin nombre: lo pide (La Morocha)",
+   "nombre": "Agencia sin nombre: lo pide (caso del 15/11)",
    "tanda": "D",
    "fixture": {
     "total_mandado": true,
@@ -2027,12 +2027,12 @@
   },
   {
    "id": "A11",
-   "nombre": "Agencia en ciudad sin depto (Villa San José): pregunta el departamento (24/11, caso Mel)",
+   "nombre": "Agencia en ciudad sin depto (Villa San José): pregunta el departamento (24/11)",
    "tanda": "ya",
    "fixture": {
     "total_mandado": true,
     "clienta": {
-     "nombreEnvio": "Mel Prueba"
+     "nombreEnvio": "Clienta Prueba"
     },
     "pedidos": [
      {

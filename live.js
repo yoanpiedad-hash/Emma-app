@@ -332,7 +332,7 @@ renderLive = function () { _renderLiveFP.apply(this, arguments); try { pintarFec
 
 // ─── Totales por la API de WhatsApp (4/11) ─────────────────────
 // Botón en el live: manda a cada pedido sin pagar la plantilla emma_total_3 (aprobada por Meta) desde el número de Emma.
-// 24/11: la Prex de Lilian ya no recibe transferencias → plantilla emma_total_3 (sin Prex, 5 variables).
+// 24/11: la Prex vieja ya no recibe transferencias → plantilla emma_total_3 (sin Prex, 5 variables).
 function varsTotal(p) {
   const c = cliById(p.clienteId) || { nombre: '' }, live = liveById(p.liveId), t = calc(p);
   const porPrenda = new Map(); t.unidades.forEach(u => porPrenda.set(u.i, (porPrenda.get(u.i) || 0) + u.precio));

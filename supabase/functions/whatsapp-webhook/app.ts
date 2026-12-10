@@ -172,7 +172,7 @@ async function ingestar(m: any, wa: string): Promise<boolean> {
   else if (tipo === 'interactive') texto = m.interactive?.button_reply?.title || m.interactive?.list_reply?.title || '';
   else if (tipo === 'reaction') return false; // un emoji sobre un mensaje no necesita respuesta
   else if (tipo === 'unsupported') {
-    // 6/11: caso Nicole #45: mandó el comprobante en un formato que Meta no entrega (p. ej. foto de "ver una vez") y se perdía en silencio.
+    // 6/11: caso #45: mandó el comprobante en un formato que Meta no entrega (p. ej. foto de "ver una vez") y se perdía en silencio.
     // Ahora entra como mensaje normal sin contenido: Mabel pide una captura, o (si Yanaina está atendiendo) el repaso lo deja para el equipo.
     texto = UNSUP_TXT;
   }
@@ -923,7 +923,7 @@ async function repasarPendientes(soloTel = '', dry = false) {
     let soloRevisar = false;
     const sinEco = !(nEco && nEco > 0) || equipoAntes;
     if (sinResp.length && sinEco) {
-      // 14/11 (caso Lucía): con un pendiente abierto, el repaso NO le contesta lo que no es pregunta (fotos sueltas, comentarios, "jaja"):
+      // 14/11 (caso del 14/11): con un pendiente abierto, el repaso NO le contesta lo que no es pregunta (fotos sueltas, comentarios, "jaja"):
       // queda sin leer para Yanaina y se suma al pendiente. Si hay archivos, se revisan en silencio (comprobante o entrega).
       const { data: pdR } = await sb.from('derivados').select('datos').eq('datos->>telKey', telKey).eq('borrado', false).order('actualizado', { ascending: false }).limit(10);
       if ((pdR || []).some((r: any) => r.datos && !r.datos.resuelto)) {

@@ -258,7 +258,7 @@ export async function buscarPedido(ctx: Ctx) {
       fotosEquipo = [...(e1 || []).map((x: any) => x.creado), ...(e2 || []).map((x: any) => x.fecha)].map((x) => new Date(x).toISOString());
     }
     // 7/11: domingo no sale nada; sábado sale todo menos Correo.
-    // 9/12 (Grisal, caso Mel 2/12): paquete de cadetería pasado a Grisal → salió ese día. Del 9/12 al 6/1 Mabel dice la franja de su zona.
+    // 9/12 (Grisal, caso del 2/12): paquete de cadetería pasado a Grisal → salió ese día. Del 9/12 al 6/1 Mabel dice la franja de su zona.
     const paqDe = new Map<string, any>();
     if ((en || []).length) {
       const { data: ks } = await sb.from('paquetes').select('id,fecha,pedidos,datos').eq('borrado', false).eq('tipo', 'cadeteria').overlaps('pedidos', (en || []).map((r: any) => r.id)).limit(50);
@@ -1088,7 +1088,7 @@ async function anotarRevision(ctx: Ctx, r: { monto: number; destino: string }) {
 const AVISO_BARRIO = 'Falta el barrio de la cadetería';
 // 09/12 (Parte B): dijo que transfiere el envío y todavía no mandó el comprobante (el cadete cobra hasta que llegue).
 const AVISO_TRANSFIERE = 'Dijo que transfiere el envío (falta el comprobante)';
-// 15/11 (Yoan, caso La Morocha): para agencia el nombre de quien retira es obligatorio (va en la etiqueta). Si falta, se carga igual, queda el aviso en Despacho y Mabel lo pregunta.
+// 15/11 (Yoan, caso del 15/11): para agencia el nombre de quien retira es obligatorio (va en la etiqueta). Si falta, se carga igual, queda el aviso en Despacho y Mabel lo pregunta.
 const AVISO_NOMBRE = 'Falta el nombre de quien retira';
 // 09/12 (Grisal diciembre, caso #40): insistió en recibir en esa dirección con un horario fuera de la franja de su zona.
 const AVISO_FRANJA = 'Pidió horario fuera de la franja: ';
@@ -1125,7 +1125,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
   const cambiosCli: Record<string, string> = {};
   const extraCli: any = { ultimaEntrega: { tipo, fecha: hoyUY() } }; // 26/11: cómo pidió que le llegue la última vez
   const hint: any = {};
-  // 11/11 (Yoan, caso Xime): el barrio ya no frena la carga. Si falta o no se reconoce, la cadetería se carga igual con la dirección,
+  // 11/11 (Yoan, caso del 11/11): el barrio ya no frena la carga. Si falta o no se reconoce, la cadetería se carga igual con la dirección,
   // queda el aviso "Falta el barrio" en Despacho y Mabel lo pregunta una sola vez; si la clienta contesta, se vuelve a llamar con el barrio.
   let faltaBarrio = false, faltaNombre = false, opBarrio: string[] = [];
   let horarioSet: string | null = null, preguntarHorario = false; // 24/11: horario de ESTE envío ('' = sin horario)
@@ -1147,7 +1147,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
     if (s(a.nombre_retira)) cambiosCli.nombreEnvio = s(a.nombre_retira);
     // 26/11 (caso #17): la ficha no queda mezclada. La agencia de antes pasa a agenciaAnterior (no se pierde) y se vacía.
     { const f0 = ctx.clienta?.datos || {}; if (s(f0.agencia) || s(f0.ciudad)) { extraCli.agenciaAnterior = { agencia: s(f0.agencia), ciudad: s(f0.ciudad), depto: s(f0.depto) }; cambiosCli.agencia = ''; cambiosCli.ciudad = ''; cambiosCli.depto = ''; } }
-    // 24/11 (caso Carolina #85): la nota del cadete es solo lo fijo (timbre, portón, apto). Si Mabel reenvía lo que ya está en la ficha
+    // 24/11 (caso #85): la nota del cadete es solo lo fijo (timbre, portón, apto). Si Mabel reenvía lo que ya está en la ficha
     // (o el horario guardado), no se toca: el horario va aparte y nunca sale solo.
     const fichaC = ctx.clienta?.datos || {}, nc = s(a.nota_cadete);
     if (nc && normD(nc) !== normD(fichaC.notaCadete) && normD(nc) !== normD(fichaC.horarioPref)) cambiosCli.notaCadete = nc;
@@ -1156,7 +1156,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
     preguntarHorario = !!s(fichaC.horarioPref) && horarioSet === null && !objetivo.some((r) => s(r.datos.horarioEnvio) || r.datos.horarioPreguntado); // se pregunta una sola vez por envío
   } else if (tipo === 'agencia') {
     if (!s(a.agencia) || !s(a.ciudad)) return { error: 'Faltan la agencia y la ciudad.' };
-    // 24/11 (Yoan, casos Rita y Mel): el departamento es obligatorio en agencia. Vale el de la ficha solo si es la misma ciudad.
+    // 24/11 (Yoan, dos casos del 24/11): el departamento es obligatorio en agencia. Vale el de la ficha solo si es la misma ciudad.
     const fichaV = ctx.clienta?.datos || {}, mismaCiudad = normD(fichaV.ciudad) === normD(a.ciudad);
     // 26/11 (caso #17): agencia con departamento Montevideo y una ciudad de otro departamento, o con dirección de casa (calle y número):
     // no cierra. No se guarda y se pregunta una vez cadete o agencia (salvo que ya lo confirmó: confirma_agencia).
@@ -1170,7 +1170,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
     cambiosCli.agencia = s(a.agencia); cambiosCli.ciudad = s(a.ciudad);
     if (s(a.nombre_retira)) cambiosCli.nombreEnvio = s(a.nombre_retira);
     if (s(a.ci)) cambiosCli.ci = s(a.ci);
-    // 24/11 (caso Rita): si cambia la ciudad, la dirección se reemplaza entera; lo que no venga queda vacío (no se arrastra la de la ficha).
+    // 24/11 (caso del 24/11): si cambia la ciudad, la dirección se reemplaza entera; lo que no venga queda vacío (no se arrastra la de la ficha).
     if (!mismaCiudad) { cambiosCli.depto = ''; cambiosCli.direccion = ''; cambiosCli.barrio = ''; cambiosCli.notaCadete = ''; }
     if (s(a.departamento)) cambiosCli.depto = s(a.departamento);
     // 24/11 (caso esquina 33 y Río Negro): la calle o esquina va en direccion, no solo en la nota.

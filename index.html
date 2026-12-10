@@ -1347,7 +1347,7 @@ function faltaCadeteria(dir, cobro, monto) {
   else if (cobro === 'monto' && !(num(monto) > 0)) f.push('el monto a cobrar');
   return f;
 }
-/** 24/11 (caso Carolina #85): horario confirmado para ESTE envío (lo pone Mabel o el equipo en el pedido). El horario de la ficha nunca sale solo. */
+/** 24/11 (caso #85): horario confirmado para ESTE envío (lo pone Mabel o el equipo en el pedido). El horario de la ficha nunca sale solo. */
 function horarioEnvioDe(ps) { return [...new Set((ps || []).map(p => String((p && p.horarioEnvio) || '').trim()).filter(Boolean))].join(' / '); }
 /** Lo que va a Grisal: nota fija de la ficha + horario de este envío ("Portón negro · No hay quien reciba de 17 a 20"). */
 function notaCadeteEnvio(c, ps) { return [String((c && c.notaCadete) || '').trim(), horarioEnvioDe(ps)].filter(Boolean).join(' · '); }
