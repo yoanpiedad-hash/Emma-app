@@ -21,4 +21,5 @@
 // v128 (9/12): v127 + Grisal diciembre (franjas, 24/31, sin Canelones, número de puerta, "no me llegó", horario fuera de la franja) + envíos no entregados (novedad_envio, número de Grisal fuera de Mabel). Volver atrás: fijar en 5b05ad91ad195bc5d32422867f4736120881ecef (v127).
 // v129 (10/12): v128 + SEG-02: el repaso tiene su propia clave en Vault (clave_ok); unos días acepta también la vieja. Volver atrás: fijar en b4a0fae964be6d4c50dff6e8941c11c9910b2866 (v128).
 // v130 (10/12): v129 + comprobantes (caso #15): lectura al llegar, pago en espera durante el vivo, pagos en partes, varias fotos seguidas, pago de más a saldo a favor. Volver atrás: fijar en 39c36a8ec1efbe9745b65ae662cfc310206fbf87 (v129).
-import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/470e07f61516cc3deeb763df1291fd67b6216da1/supabase/functions/whatsapp-webhook/app.ts';
+// v131 (10/12): v130 + chat madre v1 (equipo.ts): órdenes del equipo por WhatsApp desde config.equipoNumeros. Volver atrás: fijar en 470e07f61516cc3deeb763df1291fd67b6216da1 (v130).
+import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/b3834ef59a2e1d073918e20a9604ca658b87fcaa/supabase/functions/whatsapp-webhook/app.ts';
