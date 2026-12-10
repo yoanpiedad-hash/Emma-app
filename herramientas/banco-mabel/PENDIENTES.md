@@ -5,10 +5,29 @@
 1. Publicación v128 (Grisal Parte 1 + envíos no entregados apagados), esta noche 23:15.
 2. Comprobantes (caso #15, ver abajo).
 3. Agencia: departamento deducido + ¿cadete o agencia? + DAC a domicilio (Mabel, ficha y etiqueta). Juntas porque tocan guardar_entrega tipo agencia.
-   - Docs (están en el Project de claude.ai, NO en el repo: pedirle a Yoan que los pegue): claude/emma-mapa.md, claude/emma-etiqueta-agencia-diseno.md,
-     claude/sistema/para-claude-code-dac-domicilio-09-12.md (actualizado: ya no dice "nunca deducir el departamento", se deduce con la lista).
-   - Casos de departamento que pasó Yoan antes (FALTAN en este chat) + "DAC Las Piedras" (7/12) y "Libertad San José" (bien). Localidad en la lista y
-     única → se completa sola. Duda chica → confirmar ("¿Las Piedras, Canelones?"). Abierto solo si no aparece.
+   Yoan pasó todo en el chat (no hacen falta los docs del Project). Diseño de la etiqueta: leerlo de despacho.js (etqAgenciaHTML).
+   - DEPARTAMENTO: 8 casos del 7 al 9/12 (teléfonos en el chat; mirar mabel_registro de esos números): "AGENCIA DAC PORTONES AV ITALIA" (preguntó
+     departamento y después "¿cadete o agencia?"), Piriápolis, Colón, Pan de Azúcar, Progreso, Parque del Plata, uno sin texto, "DAC Las Piedras".
+     Bien: "Libertad San José". Localidad en la lista y única → sola. Duda chica → confirmar ("¿Las Piedras, Canelones?"). Abierto solo si no aparece.
+   - DAC A DOMICILIO (caso #19, 9/12): pidió DAC a su casa en Colonia Nicolich y Mabel dijo, falso, "la cadetería a domicilio es solo en Montevideo".
+     Regla: DAC llega a domicilio en todo el país. En Montevideo, domicilio = cadetería (si pide DAC a domicilio en Montevideo, ofrecer cadetería).
+     Interior: DAC agencia o domicilio.
+     · Mabel: sacar toda frase "la cadetería a domicilio es solo en Montevideo". guardar_entrega tipo agencia + modo 'agencia'|'domicilio'. Domicilio
+       exige ciudad, departamento, dirección (calle y número, esquina o manzana y solar) y nombre de quien recibe; referencia opcional. Es domicilio si
+       dice "a mi casa / domicilio / mi dirección" o da una dirección sin nombrar agencia. Dirección + solo "por DAC" → preguntar una vez "¿Te lo
+       mandamos a tu casa o lo retirás en la agencia DAC?". Cierre: "Listo bella, queda por DAC a tu casa en <ciudad>, <depto>, a nombre de <nombre>.
+       Cuando salga te mandamos la foto del comprobante de envío." "¿Cadete o agencia?" solo para Montevideo (con el ajuste de sucursales).
+     · Ficha y pedido: agenciaModo junto a agencia, ciudad, depto, direccion, ref, nombreEnvio, ci. App: selector Agencia / A domicilio + campo
+       Referencia. "Como la otra vez" respeta el modo.
+     · Etiqueta (foto del caso real en el chat: hoy la dirección sale angosta, centrada, cortada con "…" a las 2 líneas):
+       1) dirección y referencia a la izquierda, desde donde arranca el texto del pin hasta el borde derecho, todo el ancho; 2) dirección hasta 3
+       líneas, referencia debajo más chica hasta 2; 3) letra que se ajusta al largo, "…" solo como último recurso; se puede achicar un poco el logo o
+       los espacios, siempre 10×15; 4) caja de abajo "DAC · A DOMICILIO" o "DAC"; 5) domicilio sin dirección → "________" para completar a mano.
+       Probar con "José Rafo esq. Victoria de Carrasco y Garcías Lago, manzana 72 solar 8 (Ruta 102)", ref "Atrás del Aeropuerto de Carrasco, a 2
+       cuadras del cementerio Martinelli", en A4 y térmica 10×15, y con un nombre de 2 líneas.
+   - PRUEBAS: DAC a mi casa en el interior (domicilio); solo "por DAC" + dirección del interior (pregunta casa o agencia); "DAC agencia de Sauce"
+     (agencia); Montevideo "DAC a mi casa" (ofrece cadetería); agencia + calle y número de Montevideo (pregunta cadete o agencia); "DAC Portones Av
+     Italia" (agencia sin preguntar); Piriápolis y Las Piedras (departamento solo).
    - Segunda mirada con Opus antes de publicar (toca la etiqueta).
 4. Pedidos del vivo que no reconoce + varios números por clienta (casos #46, #28, #47 del 9/12):
    a. Pedido del vivo en curso o del último vivo con su teléfono, sin confirmar: cualquier mensaje de identificación ("soy X", "sí", "confirmo", una
