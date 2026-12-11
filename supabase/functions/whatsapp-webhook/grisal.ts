@@ -23,7 +23,7 @@ export const entregaCadete = (f: string) => diaSemana(f) !== 0 && !SIN_CADETERIA
 export function proxDiaCadete(f: string) { let d = f; for (let i = 0; i < 10 && !entregaCadete(d); i++) d = sumarDias(d, 1); return d; }
 
 // ─── Zonas y franjas ─────────────────────────────────────────────
-// Zona céntrica: entrega en el día, de 15 a 21. Resto de Montevideo: de 17 a 22, ese día o el siguiente.
+// Zona céntrica: entrega en el día, de 15 a 21. Resto de Montevideo: de 17 a 22 (el día de salida).
 const CENTRICOS = new Set(['ciudad vieja', 'centro', 'barrio sur', 'palermo', 'cordon']);
 // Canelones: lo que en la lista de barrios de Grisal viene desde "Canelones" en adelante, más otras localidades comunes.
 const CANELONES = (() => {

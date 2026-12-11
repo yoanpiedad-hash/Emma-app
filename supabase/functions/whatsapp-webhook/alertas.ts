@@ -32,14 +32,39 @@ const nombreDe = (c: any) => String(c?.nombre || c?.datos?.nombre || 'Sin nombre
 
 // ─── Registro ─────────────────────────────────────────────────────
 const claveReg = (prueba: boolean) => prueba ? 'alertasEquipoPrueba' : 'alertasEquipo';
+// 11/12: el registro ya no se pisa entero. leerReg guarda una foto de lo leído; guardarReg escribe solo lo que cambió
+// (claves nuevas, cambiadas o borradas) sobre la versión actual de la base, con control de versión (actualizado).
+// Así dos alertas en el mismo segundo (dos clientas, o el repaso y un turno) ya no se pierden.
+const fotos = new WeakMap<object, string>();
 async function leerReg(prueba: boolean): Promise<Record<string, any>> {
   const { data } = await sb.from('config').select('valor').eq('clave', claveReg(prueba)).maybeSingle();
-  return data?.valor && typeof data.valor === 'object' ? { ...data.valor } : {};
+  const reg = data?.valor && typeof data.valor === 'object' ? { ...data.valor } : {};
+  fotos.set(reg, JSON.stringify(reg));
+  return reg;
 }
 async function guardarReg(prueba: boolean, reg: Record<string, any>) {
   const corte = new Date(Date.now() - 7 * 864e5).toISOString();
-  for (const [k, v] of Object.entries(reg)) if (String((v as any)?.ts || '') < corte) delete reg[k];
-  await sb.from('config').upsert({ clave: claveReg(prueba), valor: reg, actualizado: new Date().toISOString() }, { onConflict: 'clave' });
+  const antes: Record<string, any> = JSON.parse(fotos.get(reg) || '{}');
+  const cambios: Record<string, any> = {}, borrados: string[] = [];
+  for (const [k, v] of Object.entries(reg)) if (JSON.stringify(v) !== JSON.stringify(antes[k])) cambios[k] = v;
+  for (const k of Object.keys(antes)) if (!(k in reg)) borrados.push(k);
+  for (let i = 0; i < 5; i++) {
+    const { data } = await sb.from('config').select('valor,actualizado').eq('clave', claveReg(prueba)).maybeSingle();
+    const base: Record<string, any> = data?.valor && typeof data.valor === 'object' ? { ...data.valor } : {};
+    for (const k of borrados) delete base[k];
+    Object.assign(base, cambios);
+    for (const [k, v] of Object.entries(base)) if (String((v as any)?.ts || '') < corte) delete base[k];
+    const ahora = new Date().toISOString();
+    if (!data) {
+      const { error } = await sb.from('config').insert({ clave: claveReg(prueba), valor: base, actualizado: ahora });
+      if (!error) { fotos.set(reg, JSON.stringify(base)); return; }
+    } else {
+      const { data: ok } = await sb.from('config').update({ valor: base, actualizado: ahora }).eq('clave', claveReg(prueba)).eq('actualizado', data.actualizado).select('clave');
+      if (ok?.length) { fotos.set(reg, JSON.stringify(base)); return; }
+    }
+    await new Promise((r) => setTimeout(r, 80 + Math.random() * 200));
+  }
+  throw new Error('registro de alertas: no se pudo guardar (muchos cambios a la vez)');
 }
 /** Modo prueba: borra del registro lo de ese número. */
 export async function limpiarAlertasPrueba(tk: string) {
