@@ -14,13 +14,13 @@ import { HERR_LIBERAR, liberarPedido, revisarLiberados, liberacionContexto, limp
 import { casosTexto, HERR_NOVEDAD_ENVIO, novedadEnvio, grisalTk, mensajeDeGrisal } from './envios.ts';
 import { enDiciembre } from './grisal.ts';
 import { miembroEquipo, atenderEquipo, telKeysEquipo } from './equipo.ts';
-import { ponerHookDerivado, ponerHookSinAplicar } from './tools.ts';
+import { ponerHookDerivado, ponerHookSinAplicar, ponerHookAlerta } from './tools.ts';
 import { alertaDerivado, alertaSinAplicar, tareasAlertas, alertasDePrueba, limpiarAlertasPrueba, alertarEquipo } from './alertas.ts';
 import { noVinoContexto, limpiarRetirosPrueba, tareasRetiros } from './retiros.ts';
 import { ErrorApi, clasificar, apiError, apiOk, actualizarEspera, estadoApi } from './caida.ts';
 import { extractText, getDocumentProxy } from 'npm:unpdf@0.12.1';
 // 10/12: alertas del chat madre (📦 entrega, 💸 pago sin aplicar) se disparan al registrar un derivado o un pago sin aplicar
-ponerHookDerivado(alertaDerivado); ponerHookSinAplicar(alertaSinAplicar);
+ponerHookDerivado(alertaDerivado); ponerHookSinAplicar(alertaSinAplicar); ponerHookAlerta(alertarEquipo);
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 // Secretos de la función primero; si no están, la tabla mabel_ajustes (solo la ve la función): ruta secreta, WABA ID, phone number ID, host de la API.
