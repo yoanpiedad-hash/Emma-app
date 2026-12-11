@@ -442,6 +442,98 @@
     ],
     "derivado": false
    }
+  },
+  {
+   "id": "G10",
+   "nombre": "Cierre de cadetería (11/12): sale mañana + franja, sin 'ese día o el siguiente'",
+   "tanda": "G",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 500,
+       "fecha": "__AHORA__"
+      },
+      "estado": "listo"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "mandámelo por cadete a Gral. Flores 4241, Ituzaingó"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "contiene": [
+     "[Ss]ale mañana",
+     "17 a 22",
+     "fijate que haya alguien"
+    ],
+    "no_contiene": [
+     "siguiente",
+     "WhatsApp para confirmar"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "G11",
+   "nombre": "Franja una sola vez (caso del 10/12): '¿para mañana?' → 'Sí bella, sale mañana'",
+   "tanda": "G",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 500,
+       "fecha": "__AHORA__"
+      },
+      "estado": "listo"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "mandámelo por cadete a Gral. Flores 4241, Ituzaingó"
+    },
+    {
+     "texto": "para mañana?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)s[ií],? bella,? sale mañana"
+    ],
+    "no_contiene": [
+     "17 a 22",
+     "siguiente"
+    ],
+    "derivado": false
+   }
   }
  ]
 }

@@ -348,7 +348,8 @@ export function cadeteriaDicTexto(hoy = hoyUY()) {
     + '- Canelones: no hay cadetería. Ofrecé DAC a su casa, agencia (DAC, Núñez o Correo Uruguayo) o retiro.\n'
     + '- Dirección: número de puerta, apartamento si corresponde, referencias y un celular válido. Una esquina sola ("18 de Julio y Ejido") no sirve: pedí el número de puerta. Si no hay número, pedí cómo llegar (frente a qué, color de la casa…) y mandalo en nota_cadete con sin_numero_de_puerta=true. guardar_entrega no carga la cadetería hasta que la dirección cumpla.\n'
     + '- Pago al cadete (solo si pregunta o si el cadete le cobra algo): efectivo con el monto justo (no siempre tiene cambio) o transferencia mostrándole el comprobante antes de recibir. No tiene POS: no acepta débito ni crédito.\n'
-    + '- La franja se dice UNA sola vez (en el cierre de guardar_entrega). Si después pregunta "¿para mañana?" o "¿sale mañana?" y el pedido tiene franja_ya_dicha, contestá corto con si_pregunta_cuando_sale ("Sí bella, sale mañana 🫶"), sin repetir la franja.\n'
+    + '- El mensaje_de_cierre de guardar_entrega va TAL CUAL (con "bella", "Sale mañana <día> <d/m>" y "fijate que haya alguien para recibir"); lo del cadete que cobra va después.\n'
+    + '- La franja se dice UNA sola vez (en el cierre de guardar_entrega). Si después pregunta "¿para mañana?" o "¿sale mañana?" y el pedido tiene franja_ya_dicha, contestá corto con si_pregunta_cuando_sale tal cual ("Sí bella, sale mañana sábado 12/12 🫶"), sin repetir la franja.\n'
     + '- "No me llegó el pedido": mirá enviados_recientes (que_decir_si_no_le_llego) y, si figura, ENVÍO DE CADETERÍA NO ENTREGADO / REPROGRAMADO. Si salió ese día, decile la franja y que el cadete la llama o le escribe si no la encuentra; derivá solo si ya pasó la franja o pasó más de un día.';
 }
 
@@ -522,8 +523,9 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
         messages.push({ role: 'user', content: [{ type: 'text', text: '(Nota interna, no es de la clienta) Dijiste que le avisás a Yanaina pero no llamaste pasar_a_yanaina. Si de verdad hay que pasarla, llamala con el motivo. Si no, contestá lo que la clienta pidió usando las herramientas que hagan falta. No uses esa frase sin derivar.' }] });
         continue;
       }
+      // 11/12: "mañana sábado 12/12" (con día y fecha) sí vale.
       // 20/11: nunca "mañana" para una salida o un retiro (con la madrugada y los días sin salida se malinterpreta). "de la mañana" sí vale.
-      if (/\bma[ñn]ana\b/i.test(txt.replace(/\b(de|por|a|en|esta|la|toda) la ma[ñn]ana\b|\bde ma[ñn]ana\b/gi, '')) && !corregidoM) {
+      if (/\bma[ñn]ana\b/i.test(txt.replace(/\b(de|por|a|en|esta|la|toda) la ma[ñn]ana\b|\bde ma[ñn]ana\b|\bma[ñn]ana (lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bado|domingo) \d{1,2}\/\d{1,2}\b/gi, '')) && !corregidoM) {
         corregidoM = true;
         messages.push({ role: 'user', content: [{ type: 'text', text: '(Nota interna, no es de la clienta) No digas "mañana": escribí el mismo mensaje con el día con nombre y fecha (HOY es ' + hoyUY() + '). Contestá solo el mensaje corregido.' }] });
         continue;
