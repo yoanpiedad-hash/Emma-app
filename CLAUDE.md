@@ -280,3 +280,10 @@ Se arma en sus propias cuentas (otro GitHub, otro Supabase), con base vacía. Ca
 - La franja se dice una vez: el pedido guarda `p.franjaDicha`; el listado de pedidos trae `franja_ya_dicha` y `si_pregunta_cuando_sale` ("Sí bella, sale mañana sábado 12/12 🫶").
 - La guardia de "mañana" (app.ts, 20/11) deja pasar "mañana <día> <d/m>"; "mañana" a secas sigue prohibido.
 - Banco: `casos-grisal.json` G10–G11.
+
+## Guardados pagos que salen al confirmar envío (11/12, sin publicar: va con la próxima Mabel, junto con el paso 6 y 7d)
+- Caso #40 / #34 (11/12): la clienta confirmaba agencia o cadetería de un pedido pago guardado, Mabel le prometía el envío y el pedido seguía en Guardado (Despacho no lo muestra).
+- `guardarEntrega` (tools.ts): con tipo cadetería o agencia suma **todos** los guardados pagos de la clienta (no `noVino`, que ya tenía su camino) y los pasa a `listo` (`fechas.listo` = hoy, `p.salioDeGuardado`, nota "↩️ Sale de guardado"). Retiro no los mueve.
+- Los que esperan a propósito (`esperaDe`: `p.esperaPedido` o la última nota ⏸️ "espera el pedido #X" / "para el próximo vivo") quedan en Guardado salvo que el pedido esperado salga pago en la misma carga; van al resumen del equipo (`alertarHook` → `alertarEquipo`, tipo entrega). Si solo hay de esos, Mabel dice "lo reviso con el equipo y te confirmo".
+- El día de salida de lo que sale de Guardado se cuenta desde ahora (no desde el pago viejo).
+- Banco: `casos-guardados.json` (GU01–GU04). Probado en mabel-prueba con el commit `c701444`.
