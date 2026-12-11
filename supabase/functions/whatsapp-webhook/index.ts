@@ -34,4 +34,5 @@
 // v141 (11/12): alertas en un solo resumen (8, 13, 19 y fin del vivo); en el momento solo 📦 de pedido pago. Volver atrás: fijar en 0fd7ff163d119bb3082d41cfa4be54126333c503 (v140).
 // v142 (11/12): durante el vivo (o hasta 3 h después) el código busca el pedido de quien se presenta ('soy X') antes del modelo; ficha vacía borrada; 'usuario no encontrado' solo si hay uno en ±10 min. Volver atrás: fijar en c2795a5817a4134756bd30f559fd4f7c5f7ae923 (v141).
 // v143 (11/12): cadetería 'Sale mañana <día> <d/m>' + franja una sola vez, sin 'ese día o el siguiente'; registro de alertas sin pisarse. Volver atrás: fijar en f8b38ef7ef6bf24d3bc038fdf34844f4a40ce8d9 (v142).
-import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/beccf79700eebe0f934946ff8d976cbaf8547ed4/supabase/functions/whatsapp-webhook/app.ts';
+// v144 (11/12): guardados pagos salen al confirmar envío + paso 6 (repaso solo con la clave de Vault) + 7d (clave de prueba en Vault). Volver atrás: fijar en beccf79700eebe0f934946ff8d976cbaf8547ed4 (v143).
+import 'https://raw.githubusercontent.com/yoanpiedad-hash/Emma-app/4b3ab50b10da0bfb67da056347ddba631545a53a/supabase/functions/whatsapp-webhook/app.ts';

@@ -134,9 +134,9 @@ Se arma en sus propias cuentas (otro GitHub, otro Supabase), con base vacía. Ca
 
 ## Seguridad (10/12, migraciones `20261210_*.sql`)
 - **Usuario de prueba borrado** (Auth y `miembros`). Los scripts `herramientas/prueba-*.py` leen `EMMA_EMAIL` / `EMMA_PASS` del entorno: nunca una contraseña en el repo.
-- **Claves en Vault** (cifradas; nadie las ve en texto): `repaso_clave`, `recordatorios_clave`, `grisal_clave`, `plantillas_clave` (y `mabel_test_clave`, pendiente). Las funciones preguntan `clave_ok(nombre, clave)` (solo `service_role`, responde sí/no). pg_cron las lee de `vault.decrypted_secrets`: ningún comando tiene una clave escrita.
+- **Claves en Vault** (cifradas; nadie las ve en texto): `repaso_clave`, `recordatorios_clave`, `grisal_clave`, `plantillas_clave` y `mabel_test_clave` (en Vault desde el 11/12). Las funciones preguntan `clave_ok(nombre, clave)` (solo `service_role`, responde sí/no). pg_cron las lee de `vault.decrypted_secrets`: ningún comando tiene una clave escrita.
   - Para probar una función desde el SQL Editor sin ver la clave: `net.http_post(..., headers := jsonb_build_object('x-…', (select decrypted_secret from vault.decrypted_secrets where name = '…')))` y leer `net._http_response`.
-  - `WEBHOOK_PATH_SECRET` queda solo para la ruta del webhook de WhatsApp. El repaso acepta también la vieja hasta el **paso 6** (sacarla y publicar Mabel, junto con 7d: `MABEL_TEST_KEY` al Vault).
+  - `WEBHOOK_PATH_SECRET` queda solo para la ruta del webhook de WhatsApp. Paso 6 y 7d hechos (v144, 11/12): el repaso solo acepta `repaso_clave` y el modo prueba solo la clave de Vault `mabel_test_clave` (o el secreto `MABEL_TEST_KEY` de la función); `mabel_ajustes.MABEL_TEST_KEY` ya no se lee (se puede borrar con ok de Yoan).
   - `whatsapp-plantillas` (clave `plantillas_clave`) tiene las cuentas bancarias: su código **no va al repo**; copias en el Drive de Yoan (`whatsapp-plantillas-respaldo (antes/después, 10-12).ts`).
   - `media-revision` quedó apagada (devuelve 401); copia en el Drive (`media-revision-respaldo.ts`). Yoan la borra desde el panel.
 - `mabel_ajustes` sin permisos para anon/authenticated (además de RLS sin políticas).
@@ -281,7 +281,8 @@ Se arma en sus propias cuentas (otro GitHub, otro Supabase), con base vacía. Ca
 - La guardia de "mañana" (app.ts, 20/11) deja pasar "mañana <día> <d/m>"; "mañana" a secas sigue prohibido.
 - Banco: `casos-grisal.json` G10–G11.
 
-## Guardados pagos que salen al confirmar envío (11/12, sin publicar: va con la próxima Mabel, junto con el paso 6 y 7d)
+## Guardados pagos que salen al confirmar envío (11/12, v144)
+- **Publicado 11/12 18:20:** Mabel v144 fijada a `4b3ab50b10da0bfb67da056347ddba631545a53a` (guardados + paso 6 + 7d de Seguridad). Volver atrás: v143 `beccf79700eebe0f934946ff8d976cbaf8547ed4`. Comprobado: Mabel contesta, chat madre contesta, repaso 200.
 - Caso #40 / #34 (11/12): la clienta confirmaba agencia o cadetería de un pedido pago guardado, Mabel le prometía el envío y el pedido seguía en Guardado (Despacho no lo muestra).
 - `guardarEntrega` (tools.ts): con tipo cadetería o agencia suma **todos** los guardados pagos de la clienta (no `noVino`, que ya tenía su camino) y los pasa a `listo` (`fechas.listo` = hoy, `p.salioDeGuardado`, nota "↩️ Sale de guardado"). Retiro no los mueve.
 - Los que esperan a propósito (`esperaDe`: `p.esperaPedido` o la última nota ⏸️ "espera el pedido #X" / "para el próximo vivo") quedan en Guardado salvo que el pedido esperado salga pago en la misma carga; van al resumen del equipo (`alertarHook` → `alertarEquipo`, tipo entrega). Si solo hay de esos, Mabel dice "lo reviso con el equipo y te confirmo".
