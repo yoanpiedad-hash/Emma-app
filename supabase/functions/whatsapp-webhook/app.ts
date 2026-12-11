@@ -7,7 +7,7 @@
 // y siempre se chequean el WABA ID y el phone number ID de cada aviso.
 // Interruptores en la tabla config: mabelActiva (false = Mabel muda) y mabelSolo (lista de teléfonos; si tiene algo, solo atiende a esos).
 import { resolverPendientes } from './tools.ts';
-import { sb, cargarClienta, hoyUY, ahoraTxtUY, uid, telKeyDe, leerConfig, conCfgPrueba, novedadesVigentes, horariosRetiroTexto, tarifaDe, mpDe, buscarPedido, ejecutar, HERRAMIENTAS, pasarAYanaina, sinSalida, pausaTexto, salidaPrevista, FRASE_PASE_AUSENTE, registrarDerivado, resolverPorEquipo, FRASE_PASE, RE_PASE, categoriaDe, esAck, esPregunta, vincularPedido, confirmarPedido, revisarEsperas, marcarPregunta, cerrarSolos, vivoEnCurso, pareceCatalogo, vencerPedidosWeb, aplicarEspera, revisarParciales, conservarEspera, type Ctx } from './tools.ts';
+import { sb, cargarClienta, hoyUY, ahoraTxtUY, uid, telKeyDe, leerConfig, conCfgPrueba, novedadesVigentes, horariosRetiroTexto, tarifaDe, mpDe, buscarPedido, ejecutar, HERRAMIENTAS, pasarAYanaina, sinSalida, pausaTexto, salidaPrevista, FRASE_PASE_AUSENTE, registrarDerivado, resolverPorEquipo, FRASE_PASE, RE_PASE, categoriaDe, esAck, esPregunta, vincularPedido, nombreCandidato, vivoReciente, confirmarPedido, revisarEsperas, marcarPregunta, cerrarSolos, vivoEnCurso, pareceCatalogo, vencerPedidosWeb, aplicarEspera, revisarParciales, conservarEspera, type Ctx } from './tools.ts';
 import { SYSTEM_BASE } from './prompt.ts';
 import { proximosVivosTexto, respuestaStockTexto } from './vivo.ts';
 import { HERR_LIBERAR, liberarPedido, revisarLiberados, liberacionContexto, limpiarRegPrueba } from './liberar.ts';
@@ -355,7 +355,7 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
   const ctx: Ctx = { telKey, wa, clienta: null, clientas: [], media: null, llamadas: [], inicio: new Date().toISOString(), sinPase: !!opt.sinPase };
   if (opt.paseSinAviso) { ctx.derivado = true; ctx.paseSinAviso = true; } // ya está derivada: decir la frase del pase no es "avisar sin derivar"
   const cfg = await leerCfg();
-  const estado = await buscarPedido(ctx);
+  let estado = await buscarPedido(ctx);
   ctx.repaso = repaso; ctx.ausente = ausenteAtiende(cfg); ctx.anteriores = JSON.stringify(estado || {}).includes('anterior_a_mabel_sin_marcar_pago');
   // 8/11: Mabel se presenta en el primer mensaje de cada día (no cada 24 h): una clienta que vuelve otro día puede no acordarse de quién es.
   const desde24 = new Date(hoyUY() + 'T00:00:00-03:00').toISOString();
@@ -385,6 +385,28 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
   ctx.vivoFecha = liveActivo;
   ctx.vivo = !!liveActivo; // 20/11 (D-9): el pase durante el vivo usa otra frase
   ctx.textos = lote.map((m: any) => String(m.texto || '')); ctx.mensajeIds = lote.map((m: any) => String(m.id || '')); // 10/12: antes del contexto de liberaciones ("ya dice que viene")
+  // 11/12 (vivo del 10/12): "Hola chicas, soy Paula" durante el vivo → el código busca el pedido ANTES de llamar al modelo (antes lo decidía
+  // el modelo y a un saludo con nombre no le buscaba nada). Vivo en curso o terminado hace menos de 3 h, y el número sin pedido en ese vivo.
+  let vincTxt = '';
+  if (!repaso && !ctx.textos.some(pareceCatalogo)) {
+    try {
+      const fv = liveActivo || await vivoReciente(ctx, cfg);
+      const tiene = (estado?.pedidos_abiertos || []).some((p: any) => p.fecha_live === fv);
+      const nom = fv && !tiene ? ctx.textos.map(nombreCandidato).find(Boolean) : null;
+      if (nom) {
+        const ts = String(lote[0]?.creado || new Date().toISOString());
+        const r: any = await vincularPedido(ctx, { nombre: nom, confirmar: true, ts });
+        tr.herr.push({ nombre: 'vincular_pedido', datos: { nombre: nom, antes_del_modelo: true }, resultado: corto(r) });
+        if (r?.ok) {
+          estado = await buscarPedido(ctx);
+          vincTxt = r.confirmado ? 'PEDIDO ENCONTRADO: se presentó como "' + nom + '" y el sistema ya le puso su número al pedido #' + r.pedido + ' y lo confirmó. Contestá corto: "¡Gracias por confirmar tu pedido bella! 🫶" (con la presentación si es tu primer mensaje de hoy). No digas que lo buscaste ni le pases el total; si además preguntó otra cosa, contestala. No llames vincular_pedido.'
+            : 'PEDIDO ENCONTRADO: se presentó como "' + nom + '" y su pedido #' + r.pedido + ' ya está a su número. ' + (r.que_hacer || '') + ' No llames vincular_pedido.';
+        } else if (r?.derivado) vincTxt = 'PEDIDO DUDOSO: se presentó como "' + nom + '" y ya se le pasó a Yanaina para que lo revise. Decile la frase del pase. No le digas "estamos en vivo, conectate".';
+        else if (r?.varios_genericos) vincTxt = 'VARIOS PEDIDOS CON ESE NOMBRE: ' + r.que_hacer;
+        else if (r?.en_espera) vincTxt = 'PEDIDO EN BÚSQUEDA: se presentó como "' + nom + '" y su pedido todavía no aparece (lo están cargando en el vivo). El sistema lo busca cada minuto y le escribe solo cuando aparece. Si su mensaje era solo para presentarse, saludar o confirmar, tu respuesta final tiene que ser exactamente: silencio. Si preguntó otra cosa, contestá solo eso, sin hablar del pedido. Nunca le digas "estamos en vivo, conectate", no le pidas el usuario y no llames vincular_pedido.';
+      }
+    } catch (e) { console.error('vincular (antes del modelo):', (e as Error).message || e); }
+  }
   // 10/12 (v135): pago pendiente primero, tono serio si se le liberó un pedido por no pagar, marca 💳 Pago en el momento (liberar.ts)
   const libCtx = repaso ? { lineas: [] as string[], serio: false, intro: false, pendiente: false } : await liberacionContexto(ctx, cfg, liveActivo, !!salientes).catch((e) => { console.error('liberaciones (contexto):', (e as Error).message || e); return { lineas: [] as string[], serio: false, intro: false, pendiente: false }; });
   // 23/11 (Paso 2): ¿el mensaje viene del catálogo web? Es la única excepción a "vendemos solo en los vivos".
@@ -422,6 +444,7 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
     `HOY: ${ahoraTxtUY()} (hora de Uruguay, ${hoyUY()}).`,
     ausenteTxt,
     salientes ? 'Ya te presentaste hoy con esta clienta: no vuelvas a presentarte.' : libCtx.serio ? 'Es tu primer mensaje de hoy con esta clienta: presentate sin "bella": "Hola, soy Mabel, la asistente virtual de Emma." (ver TONO SERIO).' : 'Es tu primer mensaje de hoy con esta clienta (aunque ya hayan hablado otro día): arrancá presentándote como indican las instrucciones ("Hola bella, soy Mabel, la asistente virtual de Emma") y después seguí con lo que corresponde.',
+    vincTxt,
     ...libCtx.lineas,
     ...noVinoLin,
     horariosRetiroTexto(cfg),
@@ -898,6 +921,37 @@ async function repasarEsperaTecnica(convs: any[], soloTel: string, dry: boolean,
   }
   return hechos;
 }
+// Reintento de la búsqueda del pedido de una clienta en espera (vincular_pedido sin resultado durante el vivo). 11/12: función aparte para el banco (simular: no manda).
+async function buscarDeNuevo(c: any, simular = false): Promise<any> {
+  const b = c.datos.buscar, ctx: Ctx = { telKey: c.id, wa: '598' + c.id, clienta: null, clientas: [], media: null, llamadas: [] };
+  const enviados: string[] = [];
+  await cargarClienta(ctx);
+  const r: any = await vincularPedido(ctx, { ...b, reintento: true });
+  if (r.ok || r.derivado) {
+    const { data: cv } = await sb.from('conversaciones').select('datos').eq('id', c.id).maybeSingle();
+    const nd = { ...(cv?.datos || c.datos) }; delete nd.buscar;
+    await sb.from('conversaciones').update({ datos: nd }).eq('id', c.id);
+  }
+  if (r.ok && !r.ya_vinculado) {
+    let conf = !!r.confirmado;
+    if (!conf && b.confirmar) { const rc: any = await confirmarPedido(ctx); conf = !!rc?.ok; }
+    const txt = conf ? '¡Gracias por confirmar tu pedido bella! 🫶' : `¡Listo bella, ya tenemos tu pedido #${r.pedido}! 🫶`;
+    const id = simular ? uid('sim') : await enviar('598' + c.id, txt); enviados.push(txt);
+    await sb.from('mabel_mensajes').insert({ id, tel_key: c.id, wa_id: '598' + c.id, direccion: 'out', tipo: 'text', texto: txt, procesado: true });
+  }
+  // 25/11 (idea de Yoan del 20/11): con vivo en curso Mabel no contesta enseguida si el pedido no aparece. Si a los 2 minutos
+  // sigue sin aparecer, recién ahí le dice "apenas aparezca te aviso" (una sola vez) y sigue buscando como antes.
+  if (!r.ok && !r.derivado && b.avisarEn && !b.avisado && b.avisarEn <= new Date().toISOString()) {
+    const txt = 'Dale bella, apenas aparezca tu pedido te aviso 🫶';
+    const id = simular ? uid('sim') : await enviar('598' + c.id, txt); enviados.push(txt);
+    await sb.from('mabel_mensajes').insert({ id, tel_key: c.id, wa_id: '598' + c.id, direccion: 'out', tipo: 'text', texto: txt, procesado: true });
+    const { data: cvA } = await sb.from('conversaciones').select('datos').eq('id', c.id).maybeSingle();
+    const da = { ...(cvA?.datos || c.datos) }; if (da.buscar) da.buscar = { ...da.buscar, avisado: true };
+    await sb.from('conversaciones').update({ datos: da }).eq('id', c.id);
+  }
+  return ({ tel: c.id, textos: enviados, buscar: r.ok ? 'vinculado #' + r.pedido : (r.derivado ? 'a Yanaina' : 'sigue sin aparecer') });
+}
+
 async function repasarPendientes(soloTel = '', dry = false) {
   const ahora = new Date().toISOString(), hechos: any[] = [];
   const cfg = await leerConfig();
@@ -919,35 +973,9 @@ async function repasarPendientes(soloTel = '', dry = false) {
   if (eCv) return [{ motivo: 'error al leer conversaciones: ' + eCv.message }];
   // Clientas en espera de que aparezca su pedido (vincular_pedido sin resultado durante el vivo)
   for (const c of (convs || []).filter((c: any) => c.datos?.buscar && c.datos.buscar.hasta > ahora && !equipo.includes(c.id) && !/^99000\d{3}$/.test(c.id)).slice(0, 10)) {
-    const b = c.datos.buscar, ctx: Ctx = { telKey: c.id, wa: '598' + c.id, clienta: null, clientas: [], media: null, llamadas: [] };
-    try {
-      await cargarClienta(ctx);
-      const r: any = await vincularPedido(ctx, { ...b, reintento: true });
-      if (r.ok || r.derivado) {
-        const { data: cv } = await sb.from('conversaciones').select('datos').eq('id', c.id).maybeSingle();
-        const nd = { ...(cv?.datos || c.datos) }; delete nd.buscar;
-        await sb.from('conversaciones').update({ datos: nd }).eq('id', c.id);
-      }
-      if (r.ok && !r.ya_vinculado) {
-        let conf = !!r.confirmado;
-        if (!conf && b.confirmar) { const rc: any = await confirmarPedido(ctx); conf = !!rc?.ok; }
-        const txt = conf ? '¡Gracias por confirmar tu pedido bella! 🫶' : `¡Listo bella, ya tenemos tu pedido #${r.pedido}! 🫶`;
-        const id = await enviar('598' + c.id, txt);
-        await sb.from('mabel_mensajes').insert({ id, tel_key: c.id, wa_id: '598' + c.id, direccion: 'out', tipo: 'text', texto: txt, procesado: true });
-      }
-      // 25/11 (idea de Yoan del 20/11): con vivo en curso Mabel no contesta enseguida si el pedido no aparece. Si a los 2 minutos
-      // sigue sin aparecer, recién ahí le dice "apenas aparezca te aviso" (una sola vez) y sigue buscando como antes.
-      if (!r.ok && !r.derivado && b.avisarEn && !b.avisado && b.avisarEn <= new Date().toISOString()) {
-        const txt = 'Dale bella, apenas aparezca tu pedido te aviso 🫶';
-        const id = await enviar('598' + c.id, txt);
-        await sb.from('mabel_mensajes').insert({ id, tel_key: c.id, wa_id: '598' + c.id, direccion: 'out', tipo: 'text', texto: txt, procesado: true });
-        const { data: cvA } = await sb.from('conversaciones').select('datos').eq('id', c.id).maybeSingle();
-        const da = { ...(cvA?.datos || c.datos) }; if (da.buscar) da.buscar = { ...da.buscar, avisado: true };
-        await sb.from('conversaciones').update({ datos: da }).eq('id', c.id);
-      }
-      hechos.push({ tel: c.id, buscar: r.ok ? 'vinculado #' + r.pedido : (r.derivado ? 'a Yanaina' : 'sigue sin aparecer') });
-    } catch (e) { hechos.push({ tel: c.id, buscar: 'error ' + String((e as Error).message || e).slice(0, 120) }); }
+    try { hechos.push(await buscarDeNuevo(c)); } catch (e) { hechos.push({ tel: c.id, buscar: 'error ' + String((e as Error).message || e).slice(0, 120) }); }
   }
+
   // 26/11 (caso #24): pases de Mabel de hace más de 30 min a los que nunca les salió la frase (y la clienta escribió último): se manda
   // la frase del motivo UNA vez (datos.avisado). Si el equipo ya le escribió, o el pase fue en silencio a propósito, no se manda nada.
   for (const c of (convs || []).filter((c: any) => c.datos?.estado === 'yanaina' && c.datos.derivadoEn && !equipo.includes(c.id) && (!solo.length || solo.includes(c.id)) && (soloTel ? c.id === soloTel : !/^99000\d{3}$/.test(c.id))).slice(0, 30)) {
@@ -1230,6 +1258,7 @@ Deno.serve(async (req) => {
         await sb.from('pagos').delete().like('pedido_id', 'pb' + telKey + '-%');
         await sb.from('pedidos').delete().like('id', 'pb' + telKey + '-%');
         await sb.from('clientas').delete().eq('id', 'cb' + telKey);
+        await sb.from('clientas').delete().like('id', 'cb' + telKey + '-%'); // 11/12: fichas sin teléfono de pedidos del vivo (sin_tel_nombre)
         await sb.from('lives').delete().like('id', 'lbanco-' + telKey + '%');
         await sb.from('paquetes').delete().like('id', 'kb' + telKey + '%');
         await sb.from('lives').delete().eq('id', 'lbventas-' + telKey);
@@ -1251,7 +1280,7 @@ Deno.serve(async (req) => {
         const lid = 'lbanco-' + telKey, lv = { id: lid, fecha: lf, nombre: 'BANCO MABEL (prueba, no tocar)', descuento: 0, fechaPago: fx.fecha_pago ? (() => { const d = new Date(String(fx.fecha_pago) + 'T12:00:00Z'); return 'el ' + ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d.getUTCDay()] + ' ' + d.getUTCDate() + '/' + (d.getUTCMonth() + 1); })() : 'el sábado 21/11', fechaPagoISO: String(fx.fecha_pago || '2026-11-21'), pedidoCounter: 999 };
         await sb.from('lives').upsert({ id: lid, nombre: lv.nombre, fecha: lf, datos: lv, borrado: false, actualizado: ahoraIso });
         const cid = 'cb' + telKey, cd = { id: cid, tel: '0' + telKey, telKey, nombre: fx.nombre || 'Prueba Banco', alias: [], creado: ahoraIso, saldoFavor: 0, historialViejo: [], ...(fx.clienta || {}) };
-        await sb.from('clientas').upsert({ id: cid, nombre: cd.nombre, tel_key: telKey, datos: cd, borrado: false, actualizado: ahoraIso });
+        if (!fx.sin_ficha) await sb.from('clientas').upsert({ id: cid, nombre: cd.nombre, tel_key: telKey, datos: cd, borrado: false, actualizado: ahoraIso }); // 11/12: sin_ficha = el número todavía no tiene ficha
         for (const [i, q] of (Array.isArray(fx.pedidos) ? fx.pedidos : []).entries()) {
           // 26/11: un pedido puede ir en otro vivo (q.live = { fecha, fecha_pago }): live lbanco-<tel>-<n>
           let lidQ = lid;
@@ -1260,13 +1289,20 @@ Deno.serve(async (req) => {
             await sb.from('lives').upsert({ id: lidQ, nombre: 'BANCO MABEL ' + (i + 1) + ' (prueba)', fecha: lf2, datos: { ...lv, id: lidQ, fecha: lf2, nombre: 'BANCO MABEL ' + (i + 1) + ' (prueba)', fechaPagoISO: String(q.live.fecha_pago || fx.fecha_pago || '2026-11-21') }, borrado: false, actualizado: ahoraIso });
           }
           const pid = 'pb' + telKey + '-' + (i + 1), num = q.num || 900 + i, estado = q.estado || 'pendiente', entrega = q.entrega || 'sin_definir';
+          // 11/12: q.sin_tel_nombre = pedido cargado en el vivo a una ficha sin teléfono (cb<tel>-N), como las que crea la app al cargar por nombre de TikTok
+          let cidQ = cid;
+          if (q.sin_tel_nombre) {
+            cidQ = cid + '-' + (i + 1);
+            await sb.from('clientas').upsert({ id: cidQ, nombre: String(q.sin_tel_nombre), tel_key: null, datos: { id: cidQ, tel: '', nombre: String(q.sin_tel_nombre), alias: [], creado: ahoraIso, saldoFavor: 0, historialViejo: [] }, borrado: false, actualizado: ahoraIso });
+          }
           const hace = (d: number) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 10);
-          const pd: any = { id: pid, num, codigo: 'B' + telKey.slice(-3) + num, estado, entrega, liveId: lidQ, clienteId: cid, notas: '', avisos: [], descuento: null, saldoAplicado: 0,
+          const pd: any = { id: pid, num, codigo: 'B' + telKey.slice(-3) + num, estado, entrega, liveId: lidQ, clienteId: cidQ, notas: '', avisos: [], descuento: null, saldoAplicado: 0,
             prendas: (q.prendas || [['REMERA', 500, 1]]).map((x: any[]) => ({ qty: x[2] || 1, codigo: null, nombre: x[0], precio: x[1], stockId: null, precioLista: x[1] })),
             fechas: { creado: String(q.live?.fecha || lf), ...(estado === 'enviado' ? { listo: hace(q.enviado_hace_dias || 2), enviado: hace(q.enviado_hace_dias || 2) } : {}) },
             promoCalc: { fecha: lf, promos: [], vipPct: 0 }, ...(q.datos || {}) };
           if (q.pagado) pd.pago = { id: 'gb' + telKey + '-' + (i + 1), cuenta: q.pagado.cuenta || 'BROU', fecha: q.pagado.fecha || new Date(new Date(Date.now() - 864e5).toISOString().slice(0, 10) + 'T17:00:00Z').toISOString() }; // ayer 14:00 de Uruguay
-          const { error: ePd } = await sb.from('pedidos').upsert({ id: pid, live_id: lidQ, clienta_id: cid, num, codigo: pd.codigo, estado, entrega, datos: pd, borrado: false, actualizado: ahoraIso });
+          if (q.creado_hace_min !== undefined) pd.creadoTs = new Date(Date.now() - (+q.creado_hace_min) * 60e3).toISOString();
+          const { error: ePd } = await sb.from('pedidos').upsert({ id: pid, live_id: lidQ, clienta_id: cidQ, num, codigo: pd.codigo, estado, entrega, datos: pd, borrado: false, actualizado: ahoraIso });
           if (ePd) return Response.json({ error: 'fixture pedido: ' + ePd.message }, { status: 500 });
           if (q.pagado) await sb.from('pagos').upsert({ id: pd.pago.id, pedido_id: pid, cuenta: pd.pago.cuenta, monto: q.pagado.monto || 500, fecha: pd.pago.fecha, comprobante: null, datos: { id: pd.pago.id, pedidoId: pid, clienteId: cid, cuenta: pd.pago.cuenta, monto: q.pagado.monto || 500, fecha: pd.pago.fecha, origen: 'prueba', ajuste: 0 }, borrado: false, actualizado: ahoraIso });
           for (const x of Array.isArray(pd.pagosParciales) ? pd.pagosParciales : []) // 10/12: pagos en partes / a cuenta de prueba (con su fila en pagos)
@@ -1315,7 +1351,7 @@ Deno.serve(async (req) => {
         await sb.from('derivados').upsert({ id: dd.id, datos: dd, borrado: false }, { onConflict: 'id' });
       }
       // 26/11 (banco): pasos que corren el repaso de esperas (Parte A) o el cierre solo (Parte B) de esta clienta, sin Claude
-      const verPedidos = async () => { const { data: pp } = await sb.from('pedidos').select('num,estado,datos').eq('clienta_id', 'cb' + telKey).eq('borrado', false); const { data: cf } = await sb.from('clientas').select('datos').eq('id', 'cb' + telKey).maybeSingle(); const fi = cf?.datos || {}; const ficha = Object.fromEntries(['agencia', 'ciudad', 'depto', 'direccion', 'agenciaModo', 'refEnvio', 'nombreEnvio'].map((k) => ['ficha_' + k, fi[k] ?? null])); return (pp || []).map((x: any) => ({ ...ficha, num: x.num, estado: x.estado, parciales: (x.datos?.pagosParciales || []).reduce((a: number, y: any) => a + (+y.monto || 0), 0) || null, pagado: !!x.datos?.pago, esperaPedido: x.datos?.esperaPedido || null, preguntaEnvio: x.datos?.preguntaEnvio || null, entrega: x.datos?.entrega, avisoDespacho: x.datos?.avisoDespacho || null, horarioEnvio: x.datos?.horarioEnvio || null })); };
+      const verPedidos = async () => { const { data: pp } = await sb.from('pedidos').select('num,estado,clienta_id,datos').like('clienta_id', 'cb' + telKey + '%').eq('borrado', false); const { data: cf } = await sb.from('clientas').select('datos').eq('id', 'cb' + telKey).maybeSingle(); const fi = cf?.datos || {}; const ficha = Object.fromEntries(['agencia', 'ciudad', 'depto', 'direccion', 'agenciaModo', 'refEnvio', 'nombreEnvio'].map((k) => ['ficha_' + k, fi[k] ?? null])); return (pp || []).map((x: any) => ({ ...ficha, num: x.num, estado: x.estado, parciales: (x.datos?.pagosParciales || []).reduce((a: number, y: any) => a + (+y.monto || 0), 0) || null, pagado: !!x.datos?.pago, esperaPedido: x.datos?.esperaPedido || null, preguntaEnvio: x.datos?.preguntaEnvio || null, entrega: x.datos?.entrega, avisoDespacho: x.datos?.avisoDespacho || null, horarioEnvio: x.datos?.horarioEnvio || null, confirmado: x.datos?.confirmado || null, clienta: x.clienta_id })); };
       const verDv = async () => { const { data: dv } = await sb.from('derivados').select('datos').eq('datos->>telKey', telKey).eq('borrado', false); return (dv || []).map((x: any) => x.datos); };
       if (b.liberados) { // 10/12 (v135, banco): corre el aviso de liberaciones de esta clienta sin esperar los 10 min y sin mandar nada
         const cpL: Record<string, any> = b.cfg && typeof b.cfg === 'object' ? { ...b.cfg } : {};
@@ -1330,6 +1366,14 @@ Deno.serve(async (req) => {
         if (typeof b.retiros === 'object' && b.retiros.ahora) cpR.ahoraPrueba = b.retiros.ahora;
         const hechos = await conCfgPrueba(cpR, () => tareasRetiros({ soloClienta: 'cb' + telKey, tk: telKey, forzar: true, primera: !!b.retiros?.primera, simular: true, alertar: async (_k, t) => ({ simulado: t }) }));
         return Response.json({ respuesta: (hechos?.mensajes || []).map((x: any) => x.texto).join('\n') || null, motivo: JSON.stringify(hechos).slice(0, 400), hechos, pedidos: await verPedidos(), derivados: (await verDv()).filter((d: any) => !d.resuelto) });
+      }
+      if (b.buscar) { // 11/12 (banco): corre el reintento de la búsqueda del pedido de esta clienta (como el repaso), sin mandar nada
+        const cpB: Record<string, any> = b.cfg && typeof b.cfg === 'object' ? { ...b.cfg } : {};
+        const { data: cvB } = await sb.from('conversaciones').select('id,datos').eq('id', telKey).maybeSingle();
+        if (!cvB?.datos?.buscar) return Response.json({ respuesta: null, motivo: 'no estaba en espera', hechos: { buscar: 'no estaba en espera' }, pedidos: await verPedidos() });
+        const h = await conCfgPrueba(cpB, () => buscarDeNuevo(cvB, true));
+        const { data: fB } = await sb.from('clientas').select('id,tel_key,borrado,datos').like('id', 'cb' + telKey + '%');
+        return Response.json({ respuesta: (h.textos || []).join('\n') || null, motivo: JSON.stringify(h).slice(0, 300), hechos: { ...h, fichas: fB }, pedidos: await verPedidos() });
       }
       if (b.alertas) { // 10/12 (banco): corre las tareas de alertas (cola, resumen, re-aviso) solo para esta clienta, sin mandar nada
         const cpA: Record<string, any> = b.cfg && typeof b.cfg === 'object' ? { ...b.cfg } : {};
@@ -1373,7 +1417,7 @@ Deno.serve(async (req) => {
         if (b.detalle) { // herramientas del turno y pendientes abiertos, para el banco de casos
           const { data: rg } = await sb.from('mabel_registro').select('resultado,motivo,herramientas').eq('tel_key', telKey).order('creado', { ascending: false }).limit(1);
           const { data: dv } = await sb.from('derivados').select('datos').eq('datos->>telKey', telKey).eq('borrado', false);
-          r.registro = rg?.[0] || null; r.derivados = (dv || []).map((x: any) => x.datos); r.derivados_todos = (dv || []).map((x: any) => x.datos); r.pedidos = await verPedidos(); r.ficha = (await sb.from('clientas').select('datos').eq('id', 'cb' + telKey).maybeSingle()).data?.datos || null; r.alertas = await alertasDePrueba(telKey);
+          r.registro = rg?.[0] || null; r.derivados = (dv || []).map((x: any) => x.datos); r.derivados_todos = (dv || []).map((x: any) => x.datos); r.pedidos = await verPedidos(); r.fichas = (await sb.from('clientas').select('id,tel_key,borrado').like('id', 'cb' + telKey + '%')).data || []; r.ficha = (await sb.from('clientas').select('datos').eq('id', 'cb' + telKey).maybeSingle()).data?.datos || null; r.alertas = await alertasDePrueba(telKey);
         }
         return Response.json(r);
       });

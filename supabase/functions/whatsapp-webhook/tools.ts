@@ -1673,12 +1673,59 @@ function parecido(a: string, b: string) {
 // Si no aparece y hoy hay vivo, puede que el pedido todavía no esté cargado: queda en espera y el repaso (cada 5 min) lo vuelve a buscar.
 // 20/11 (D-7): una sola secuencia para el pedido que no aparece.
 const NO_ENC = 'No aparece. Si todavía no le preguntaste el usuario de TikTok o el número de pedido, preguntáselo una vez. Si ya lo dijo, pasá a Yanaina (pedido) con lo que dijo.';
+// 11/12 (vivo del 10/12): la hora en que se cargó un pedido sale de su id (p + Date.now() en base 36, como uid de la app).
+// En el banco, datos.creadoTs manda.
+export const creadoPedido = (r: any) => { const t = Date.parse(String(r?.datos?.creadoTs || '')); if (Number.isFinite(t)) return t; const n = parseInt(String(r?.id || '').slice(1, 9), 36); return n > 1.5e12 && n < 4e12 ? n : 0; };
+// Nombres que pone TikTok cuando no hay usuario: "usuario no encontrado", "usuario de TikTok". No se buscan por parecido.
+const sinTildes = (v: any) => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+export const nombreGenerico = (v: any) => { const t = sinTildes(v); return !!t && /^(usuari[oa]|user)( de)?( tik ?tok)?( no encontrad[oa])?( de)?( tik ?tok)?$/.test(t); };
+// 11/12: "¿hay un vivo en curso o terminó hace menos de 3 horas?" → fecha del vivo, o null. Terminó = el botón ya se apagó y el último
+// pedido del live actual (Config liveActualId, de hoy o ayer, no 'ventas') se cargó hace menos de 3 h.
+export async function vivoReciente(ctx?: Ctx | null, cfg?: Record<string, any>): Promise<string | null> {
+  const enCurso = await vivoEnCurso(ctx, cfg); if (enCurso) return enCurso;
+  const pv = pruebaDe('vivoRecientePrueba'); if (pv !== undefined) return pv ? hoyUY() : null;
+  if (pruebaDe('vivoPrueba') === false) return null;
+  const c = cfg || await leerConfig(), id = String(c.liveActualId || ''); if (!id) return null;
+  const { data: lv } = await sb.from('lives').select('datos').eq('id', id).eq('borrado', false).maybeSingle();
+  const f = String(lv?.datos?.fecha || ''), ayer = new Date(Date.now() - 36 * 3600e3).toISOString().slice(0, 10);
+  if (!f || f < ayer || lv?.datos?.tipo === 'ventas') return null;
+  const { data: ps } = await sb.from('pedidos').select('id,datos').eq('live_id', id).eq('borrado', false);
+  const ult = Math.max(0, ...(ps || []).map(creadoPedido));
+  return ult && Date.now() - ult < 3 * 3600e3 ? f : null;
+}
+// 11/12: el nombre que da la clienta al presentarse ("Hola chicas, soy Paula" → "Paula"; "Soy Luciana de tiktok" → "Luciana").
+// Sin "soy", solo un mensaje corto que parece un nombre (1 a 3 palabras, sin pregunta). null si no se presenta.
+const SALUDO_RE = /^(hola+s?|holis|holi|buen[oa]s?|buen dia|buenas (tardes|noches|dias)|que tal|como (estan|andan|va)|chic[oa]s|bell[ao]s?|hermos[ao]s?|amig[ao]s|gente|emma|mabel|perdon|disculpa(n|me)?|y)\b[\s,.!¡:;-]*/;
+const NO_NOMBRE = new Set(['si', 'no', 'dale', 'ok', 'oka', 'okey', 'okay', 'gracias', 'graciass', 'mil', 'confirmo', 'confirmado', 'listo', 'lista', 'perfecto', 'genial', 'bien', 'joya', 'ya', 'pague', 'pago', 'transferi', 'amo', 'divino', 'divina', 'precioso', 'preciosa', 'consulta', 'pregunta', 'quiero', 'queria', 'tengo', 'pedido', 'pedi', 'total', 'cuanto', 'precio', 'talle', 'hay', 'stock', 'envio', 'retiro', 'agencia', 'cadete', 'estoy', 'esta', 'vivo', 'live', 'link', 'entro', 'me', 'te', 'que', 'cuando', 'donde', 'como', 'tienen', 'tenes', 'quedo', 'queda', 'mio', 'mia', 'lo', 'la', 'el', 'un', 'una', 'mi', 'tu', 'su', 'para', 'por', 'con', 'buenisimo', 'barbaro', 'super', 'claro', 'obvio', 'hola', 'buenas', 'besos', 'beso', 'saludos', 'chau', 'jaja', 'jajaja', 'ahi', 'aca', 'voy', 'paso', 'sale', 'mando', 'mande', 'compre', 'compro', 'llevo']);
+export function nombreCandidato(texto: string): string | null {
+  let t = String(texto || '').replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u200d\uFE0F]/gu, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || t.length > 160) return null;
+  const m = /(?:^|[\s,.!¡])(?:soy|me llamo|mi nombre es|mi usuario(?: de tik ?tok| en tik ?tok)? es|mi user es|mi usuario)\s+(.+)$/i.exec(t);
+  let nom = '';
+  if (m) nom = m[1];
+  else {
+    if (/[?¿]/.test(t)) return null;
+    let r = sinTildes(t), prev = '';
+    while (r && r !== prev) { prev = r; r = r.replace(SALUDO_RE, '').trim(); }
+    const w = r.split(' ').filter(Boolean);
+    if (!w.length || w.length > 3 || w.some((x) => NO_NOMBRE.has(x) || x.length < 2 || /^\d+$/.test(x))) return null;
+    // el nombre tal como lo escribió (con tildes), sin el saludo
+    const orig = t.split(/\s+/); nom = orig.slice(Math.max(0, orig.length - w.length)).join(' ');
+  }
+  nom = nom.split(/[,.!?¿;:\n]| y | que | te | por | quer[ií]a| compr| ped[ií]| mi pedido| del (vivo|live)| de(l)? tik ?tok| en tik ?tok| en el (vivo|live)| del tik ?tok/i)[0];
+  nom = nom.replace(/\s+(de )?tik ?tok$/i, '').replace(/^[\s"'“”-]+|[\s"'“”-]+$/g, '').trim();
+  const pal = nom.split(/\s+/).filter(Boolean).slice(0, 5);
+  nom = pal.join(' ');
+  if (nom.length < 2 || NO_NOMBRE.has(sinTildes(nom)) || /^(yo|ella|la clienta|nueva|nuevo|(la|el|una|un) (de|que|del)\b)/.test(sinTildes(nom))) return null;
+  return nom;
+}
 async function dejarEnEspera(ctx: Ctx, a: any) {
   // 25/11: vivo en curso = botón de la app (vivo.ts). La primera respuesta se calla: el repaso (cada minuto) lo vuelve a buscar
   // y, si a los 2 minutos sigue sin aparecer, le manda "apenas aparezca te aviso" (avisarEn / avisado).
-  if (a?.reintento || !(await vivoEnCurso(ctx))) return null;
+  // 11/12: también si el vivo terminó hace menos de 3 h (vivoReciente): la clienta que escribe al final del vivo.
+  if (a?.reintento || !(await vivoReciente(ctx))) return null;
   const { data: cv } = await sb.from('conversaciones').select('datos').eq('id', ctx.telKey).maybeSingle();
-  const buscar = { nombre: String(a?.nombre || ''), num: a?.num || null, confirmar: !!a?.confirmar, hasta: new Date(Date.now() + 3 * 3600e3).toISOString(), avisarEn: new Date(Date.now() + 2 * 60e3).toISOString(), avisado: false };
+  const buscar = { nombre: String(a?.nombre || ''), num: a?.num || null, prenda: String(a?.prenda || ''), ts: String(a?.ts || new Date().toISOString()), confirmar: !!a?.confirmar, hasta: new Date(Date.now() + 3 * 3600e3).toISOString(), avisarEn: new Date(Date.now() + 2 * 60e3).toISOString(), avisado: false };
   const datos = { ...(cv?.datos || { id: ctx.telKey, tel: '0' + ctx.telKey, estado: 'agente' }), buscar };
   if (cv) await sb.from('conversaciones').update({ datos }).eq('id', ctx.telKey); else await sb.from('conversaciones').insert({ id: ctx.telKey, datos });
   return { ok: false, no_encontrado: true, en_espera: true, que_hacer: 'Todavía no aparece (lo están cargando en el vivo). El sistema lo vuelve a buscar cada minuto y le escribe solo cuando aparece (o, si en 2 minutos no aparece, le avisa que la vas a avisar). Si su mensaje era solo para identificarse o confirmar el pedido, tu respuesta final tiene que ser exactamente: silencio. Si además preguntó otra cosa, contestá solo eso, sin hablar del pedido. No pases a Yanaina ni le vuelvas a pedir el usuario.' };
@@ -1690,9 +1737,13 @@ async function limpiarEspera(ctx: Ctx) {
 export async function vincularPedido(ctx: Ctx, a: any) {
   const num = parseInt(String(a?.num ?? '').replace(/\D/g, ''), 10) || 0, nombre = String(a?.nombre || '').trim(), prenda = String(a?.prenda || '').trim();
   if (!num && !nombre && !prenda) return { ok: false, que_hacer: 'Pedile el número de pedido o su usuario de TikTok.' };
+  if (!ctx.clienta) await cargarClienta(ctx); // 11/12: el reintento del repaso llega sin la ficha cargada (el número puede ya tener ficha)
   const ayer = new Date(Date.now() - 36 * 3600e3).toISOString().slice(0, 10);
-  const { data: lvs } = await sb.from('lives').select('id,datos').gte('datos->>fecha', ayer);
-  const lids = (lvs || []).map((l: any) => l.id);
+  const { data: lvs0 } = await sb.from('lives').select('id,datos').gte('datos->>fecha', ayer).eq('borrado', false);
+  // 11/12: los números de prueba (099000xxx) solo ven los lives del banco, y las clientas reales nunca los ven
+  const deBanco = /^99000\d{3}$/.test(ctx.telKey);
+  const lvs = (lvs0 || []).filter((l: any) => String(l.id).startsWith('lbanco-') === deBanco && l.datos?.tipo !== 'ventas');
+  const lids = lvs.map((l: any) => l.id);
   if (!lids.length) return (await dejarEnEspera(ctx, a)) || { ok: false, no_encontrado: true, que_hacer: NO_ENC };
   const { data: ps } = await sb.from('pedidos').select('*').in('live_id', lids).eq('borrado', false).in('estado', ['pendiente', 'listo']);
   const cids = [...new Set((ps || []).map((p: any) => p.clienta_id))];
@@ -1705,13 +1756,24 @@ export async function vincularPedido(ctx: Ctx, a: any) {
     return { p, c, sim, porNum: !!num && Number(p.datos.num) === num };
   });
   let elegido: any = null;
-  if (num) {
+  const telDe = (x: any) => String(x.c.datos.tel || '').replace(/\D/g, '');
+  const conPrendaDe = (xs: any[]) => { const pw = normN(prenda).split(' ').filter((w) => w.length >= 4); return pw.length ? xs.filter((x) => pw.some((w) => (x.p.datos.prendas || []).some((pr: any) => normN(pr.nombre).split(' ').some((y) => y === w || edRatio(y, w) >= 0.8)))) : xs; };
+  // 11/12: nombre genérico de TikTok ("usuario no encontrado"): solo si hay UN pedido sin teléfono con ese nombre cargado ±10 min del mensaje
+  if (!num && nombre && nombreGenerico(nombre)) {
+    const t0 = Date.parse(String(a?.ts || '')) || Date.now();
+    const xs = cand.filter((x) => !telDe(x) && [x.c.datos.nombre, ...(x.c.datos.alias || [])].some(nombreGenerico) && Math.abs(creadoPedido(x.p) - t0) <= 10 * 60e3);
+    const cp = prenda ? conPrendaDe(xs) : xs;
+    if (cp.length === 1) elegido = cp[0];
+    else if (xs.length > 1) return { ok: false, varios_genericos: true, que_hacer: 'En el vivo hay más de un pedido a nombre de "' + nombre + '". Preguntale una sola vez qué compró: "¿Qué prendas pediste en el vivo, bella? Así encuentro tu pedido 🫶". Con lo que conteste, llamá vincular_pedido con nombre y prenda. No digas "estamos en vivo, conectate".' };
+    else return (await dejarEnEspera(ctx, { ...a, ts: new Date(t0).toISOString() })) || { ok: false, no_encontrado: true, que_hacer: NO_ENC };
+  }
+  if (!elegido && num) {
     const xs = cand.filter((x) => x.porNum).sort((x, y) => y.sim - x.sim);
     if (xs.length === 1 && (!nombre || xs[0].sim >= 0.6)) elegido = xs[0];
     else if (xs.length > 1 && nombre && xs[0].sim >= 0.6 && xs[0].sim - (xs[1]?.sim || 0) >= 0.2) elegido = xs[0];
   }
-  if (!elegido && nombre) {
-    const xs = cand.filter((x) => x.sim >= 0.8).sort((x, y) => y.sim - x.sim);
+  if (!elegido && nombre && !nombreGenerico(nombre)) {
+    const xs = cand.filter((x) => x.sim >= 0.8 && ![x.c.datos.nombre].some(nombreGenerico)).sort((x, y) => y.sim - x.sim);
     // Si hay varias con ese nombre, se descartan las que tienen otro teléfono y, si dijo la prenda, las que no la compraron
     const libres = xs.filter((x) => { const tl = String(x.c.datos.tel || '').replace(/\D/g, ''); return !tl || telKeyDe(tl) === ctx.telKey; });
     const pwN = normN(prenda).split(' ').filter((w) => w.length >= 4);
@@ -1743,9 +1805,17 @@ export async function vincularPedido(ctx: Ctx, a: any) {
     });
     await conReintento(async () => {
       const { data: c } = await sb.from('clientas').select('*').eq('id', ctx.clienta.id).single();
-      const alias = [...new Set([...(c.datos.alias || []), elegido.c.datos.nombre].filter(Boolean))];
+      const alias = [...new Set([...(c.datos.alias || []), nombreGenerico(elegido.c.datos.nombre) ? '' : elegido.c.datos.nombre].filter(Boolean))];
       await guardarClienta(c, { ...c.datos, alias });
     });
+    // 11/12: la ficha que se creó en el vivo (sin teléfono) queda vacía → se marca borrada, si no tiene otros pedidos ni plata a favor
+    try {
+      const { count } = await sb.from('pedidos').select('id', { count: 'exact', head: true }).eq('clienta_id', elegido.c.id).eq('borrado', false);
+      const { data: cv0 } = await sb.from('clientas').select('*').eq('id', elegido.c.id).maybeSingle();
+      const dv = cv0?.datos || {};
+      if (cv0 && !count && !String(dv.tel || '').replace(/\D/g, '') && !(+dv.saldoFavor > 0) && !(dv.pagosSinAplicar || []).length)
+        await sb.from('clientas').update({ borrado: true, datos: { ...dv, borrado: true, unidaA: ctx.clienta.id }, actualizado: new Date().toISOString() }).eq('id', cv0.id).eq('actualizado', cv0.actualizado);
+    } catch (e) { console.error('vincular (ficha vacía):', (e as Error).message || e); }
   } else {
     await conReintento(async () => {
       const { data: c } = await sb.from('clientas').select('*').eq('id', elegido.c.id).single();
@@ -1757,7 +1827,7 @@ export async function vincularPedido(ctx: Ctx, a: any) {
   await cargarClienta(ctx);
   await limpiarEspera(ctx);
   // Si es del vivo de hoy, escribir para identificarse ya cuenta como confirmación (4/11)
-  const lvHoy = (lvs || []).find((l: any) => l.id === elegido.p.live_id && l.datos?.fecha === hoyUY());
+  const lvHoy = lvs.find((l: any) => l.id === elegido.p.live_id && l.datos?.fecha === hoyUY());
   if (lvHoy) {
     const rc: any = await confirmarPedido(ctx).catch(() => null);
     return { ok: true, pedido: elegido.p.datos.num, confirmado: !!rc?.ok, que_hacer: 'Quedó con su número y confirmado. Contestá corto: "¡Gracias por confirmar tu pedido bella! 🫶" (con la presentación si es tu primer mensaje). No digas que lo buscaste ni que lo encontraste, y no le pases el total (puede seguir sumando en el vivo).' };

@@ -113,7 +113,7 @@ def correr_caso(c, tel, url, key, ausente):
             cfg.update({k: (dias_viaje() if v == '__viaje__' else vivo_ahora() if v == '__vivo__' else poner(v, tel)) for k, v in (p.get('cfg') or {}).items()})
             body = {'tel': tel, 'texto': poner(p.get('texto', ''), tel), 'detalle': True, 'cfg': cfg}
             if p.get('ausente'): body['ausente'] = ausente; cfg.pop('mabelAusente', None)
-            for k in ('previo', 'conv', 'imagen_base64', 'mime', 'derivado', 'repaso', 'esperas', 'cerrar_solos', 'parciales', 'liberados', 'alertas', 'retiros'):
+            for k in ('previo', 'conv', 'imagen_base64', 'mime', 'derivado', 'repaso', 'esperas', 'cerrar_solos', 'parciales', 'liberados', 'alertas', 'retiros', 'buscar'):
                 if k in p: body[k] = p[k]
             if p.get('fixture'): body['fixture'] = poner(p['fixture'], tel)  # 10/12: fixture en un paso que no es el primero (el pedido aparece después)
             if p.get('mensajes'):  # 10/12: varios mensajes seguidos en el mismo turno (comprobante = {monto, oper?, min?})
@@ -167,6 +167,9 @@ def revisar(c, r, pasos):
         if not re.search(pat, aj, re.I | re.S): fallas.append(f'las alertas no tienen /{pat}/')
     for pat in e.get('alertas_no', []):
         if re.search(pat, aj, re.I | re.S): fallas.append(f'las alertas no debían tener /{pat}/')
+    fz = json.dumps(r.get('fichas') or [], ensure_ascii=False)  # 11/12: fichas del número (vincular: ficha vacía borrada)
+    for pat in e.get('fichas', []):
+        if not re.search(pat, fz, re.I | re.S): fallas.append(f'las fichas no tienen /{pat}/')
     hj = json.dumps(r.get('hechos') or {}, ensure_ascii=False)  # 10/12: lo que hizo una tarea (retiros)
     for pat in e.get('hechos', []):
         if not re.search(pat, hj, re.I | re.S): fallas.append(f'lo hecho no tiene /{pat}/')
