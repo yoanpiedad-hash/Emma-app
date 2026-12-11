@@ -1,5 +1,11 @@
 # Pendientes del banco de Mabel
 
+## Tanda del 11/12 · texto de cadetería (va junto con "vincular"; plan → ok de Yoan → mabel-prueba → publicar sin vivo)
+- Sacar en todos lados "puede ser ese día o el siguiente" (grisal.ts, app.ts `cadeteriaDicTexto`, tools.ts: cierre de `guardarEntrega` y "no me llegó"). La entrega es para el día de salida.
+- Cierre: "Listo bella, ya lo tenemos anotado. Sale mañana [día dd/mm] y la cadetería entrega de 17 a 22 hs, sin horario puntual: fijate que haya alguien para recibir 🚚" (franja según la zona: céntrica 15 a 21).
+- Decirlo una sola vez. Caso del 10/12: se lo dijo en el cierre y lo repitió cuando preguntó "para mañana". Si ya se lo dijo: "Sí bella, sale mañana 🫶".
+- Revisar que la frase no quede en las plantillas (whatsapp-plantillas.ts, envíos no entregados) ni en los avisos a Grisal.
+
 ## Cola de tandas (orden de Yoan, 9/12, de a una). Cada una: plan y archivos primero → ok de Yoan → mabel-prueba (0990000xx, base real) → publicar sin vivo con pin anterior → la siguiente
 (Los teléfonos de las clientas no van acá: el repo es público. Están en el chat con Yoan.)
 1. Publicación v128 (Grisal Parte 1 + envíos no entregados apagados), esta noche 23:15.
