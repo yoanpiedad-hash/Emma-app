@@ -34,7 +34,7 @@
 `;
   document.head.appendChild(st);
 })();
-UI.limp = { ver: 'pend', chat: 'todos', q: '', leyendo: false, verReg: false };
+UI.limp = { ver: 'pend', chat: 'todos', q: '', leyendo: false, verReg: false, auto: null };
 
 const LIMP_CORTE = '2026-12-08';   // vivos anteriores al 8/12: los del 8 y 9/12 se resuelven por el Cierre
 const quienLimp = () => (typeof NUBE !== 'undefined' && NUBE.user && (NUBE.user.email || NUBE.user.id)) || '';
@@ -67,7 +67,7 @@ function limpGrupos(ps) {
 // ─── Acciones ─────────────────────────────────────────────────
 const CAMPOS_ANTES = ['guardadoSinPagar', 'plazoLibre', 'deudaSaldada', 'libError', 'esperaPedido'];
 /** Aplica una decisión SIN mover stock ni saldo (no usa setEstado). */
-function limpAplicar(p, accion, lote) {
+function limpAplicar(p, accion, lote, motivo) {
   const ts = ahoraISO(), por = quienLimp(), hoy = hoyISO();
   const antes = { estado: p.estado, fechas: Object.assign({}, p.fechas || {}) };
   CAMPOS_ANTES.forEach(k => { if (p[k] !== undefined) antes[k] = JSON.parse(JSON.stringify(p[k])); });
@@ -83,7 +83,8 @@ function limpAplicar(p, accion, lote) {
     delete p.guardadoSinPagar; delete p.esperaPedido;
   }
   p.limpieza = { accion, ts, por, lote: lote || ts, antes };
-  p.limpiezaLog = (p.limpiezaLog || []).concat({ accion, ts, por });
+  if (motivo) p.limpieza.auto = motivo;                     // cierre automático: sin_datos | chat_salio | no_contesto | chat_no_vino
+  p.limpiezaLog = (p.limpiezaLog || []).concat(motivo ? { accion, ts, por, auto: motivo } : { accion, ts, por });
 }
 /** Vuelve el pedido a como estaba antes de la decisión. Si alguien lo cambió después, no lo toca. */
 function limpRevertir(p) {
@@ -137,6 +138,74 @@ async function limpLeerChats(cids) {
   }
 }
 
+
+// ─── 🤖 Cerrar los casos obvios (11/12) ───────────────────────
+// Solo vivos hasta AUTO_HASTA inclusive, sin revisar, sin ningún pago (ni parcial) y no guardados pagos:
+//   1. sin teléfono o sin ningún mensaje en el chat → ✅ Ya salió · "sin datos"
+//   2. lectura del chat "probable: ya salió"        → ✅ Ya salió
+//   3. nunca escribió desde el día del vivo, o lectura "probable: no vino" → 🔓 Liberar
+// Lo demás queda en la lista. Se aplica como UN lote (↩️ Deshacer lo vuelve entero).
+const AUTO_HASTA = '2026-11-30';
+const AUTO_TXT = { sin_datos: 'sin datos (no hay chat)', chat_salio: 'el chat dice que salió', no_contesto: 'nunca contestó desde el pedido', chat_no_vino: 'el chat dice que no vino' };
+const k8 = t => String(t || '').replace(/\D/g, '').slice(-8);
+const autoCands = () => limpTodos().filter(p => !limpRevisado(p) && !tienePago(p) && !esGuarPago(p) && String((liveById(p.liveId) || {}).fecha || '') <= AUTO_HASTA);
+/** Para cada teléfono: ¿tiene algún mensaje? ¿escribió ella desde el día del vivo? (lee mabel_mensajes, solo lectura) */
+async function autoChats(ps) {
+  const porTel = new Map();
+  ps.forEach(p => { const k = k8((cliById(p.clienteId) || {}).tel); if (k.length < 8) return; const f = String((liveById(p.liveId) || {}).fecha || ''); if (!porTel.has(k) || f < porTel.get(k)) porTel.set(k, f); });
+  const res = new Map(), ks = [...porTel.keys()];
+  for (let i = 0; i < ks.length; i += 6) {
+    await Promise.all(ks.slice(i, i + 6).map(async k => {
+      const a = await NUBE.sb.from('mabel_mensajes').select('id').eq('tel_key', k).limit(1);
+      if (a.error) throw a.error;
+      res.set(k, { hay: (a.data || []).length > 0, desde: {} });
+    }));
+  }
+  // "escribió desde el vivo": por pedido (cada vivo tiene su fecha)
+  const pares = new Map();
+  ps.forEach(p => { const k = k8((cliById(p.clienteId) || {}).tel); const f = String((liveById(p.liveId) || {}).fecha || ''); if (res.get(k) && res.get(k).hay) pares.set(k + '|' + f, { k, f }); });
+  const ls = [...pares.values()];
+  for (let i = 0; i < ls.length; i += 6) {
+    await Promise.all(ls.slice(i, i + 6).map(async ({ k, f }) => {
+      const b = await NUBE.sb.from('mabel_mensajes').select('id').eq('tel_key', k).eq('direccion', 'in').gte('creado', f + 'T03:00:00Z').limit(1);
+      if (b.error) throw b.error;
+      res.get(k).desde[f] = (b.data || []).length > 0;
+    }));
+  }
+  return res;
+}
+function autoClasificar(ps, chats) {
+  const out = { sin_datos: [], chat_salio: [], no_contesto: [], chat_no_vino: [], queda: [] };
+  ps.forEach(p => {
+    const k = k8((cliById(p.clienteId) || {}).tel), f = String((liveById(p.liveId) || {}).fecha || ''), c = chats.get(k), v = p.limpiezaChat && p.limpiezaChat.veredicto;
+    if (k.length < 8 || !c || !c.hay) out.sin_datos.push(p);
+    else if (v === 'salio') out.chat_salio.push(p);
+    else if (!c.desde[f]) out.no_contesto.push(p);
+    else if (v === 'no_vino') out.chat_no_vino.push(p);
+    else out.queda.push(p);
+  });
+  return out;
+}
+const AUTO_ACC = { sin_datos: 'salio', chat_salio: 'salio', no_contesto: 'liberar', chat_no_vino: 'liberar' };
+function autoHTML() {
+  const A = UI.limp.auto;
+  if (!A) return `<div class="row mt"><button class="b blk" data-act="limpAuto">🤖 Cerrar los casos obvios (vivos hasta el 30/11)</button></div>`;
+  if (A.cargando) return '<div class="small mt">🤖 Mirando los chats…</div>';
+  if (A.error) return `<div class="small mt" style="color:var(--dan)">🤖 No se pudo: ${esc(A.error)}</div><div class="row mt"><button class="b sm" data-act="limpAutoNo">Cerrar</button></div>`;
+  const G = A.g, n = G.sin_datos.length + G.chat_salio.length + G.no_contesto.length + G.chat_no_vino.length;
+  const fila = p => { const l = liveById(p.liveId) || {}, c = cliById(p.clienteId) || {}, x = p.limpiezaChat;
+    return `<div class="small" style="padding:2px 0">#${p.num} · ${esc(c.nombre || '?')} · vivo ${esc(fechaUY(l.fecha || '', 1))}${x && x.frase ? ` · <span class="muted">«${esc(x.frase)}»${x.fecha ? ' (' + esc(x.fecha) + ')' : ''}</span>` : ''}</div>`; };
+  const sec = (t, xs) => `<div class="mt"><b>${t} (${xs.length})</b>${xs.map(fila).join('')}</div>`;
+  return `<div class="card" style="background:var(--s2);margin-top:8px"><div class="card-t">🤖 Casos obvios · vivos hasta el 30/11</div>
+    <div class="small muted">Sin pago y sin revisar. Los pedidos con pago y los guardados pagos no se tocan. No crea pagos, no toca el stock y la clienta no recibe mensajes.</div>
+    ${sec('✅ Ya salió · sin datos (sin teléfono o sin chat)', G.sin_datos)}
+    ${sec('✅ Ya salió · el chat dice que salió', G.chat_salio)}
+    ${sec('🔓 Liberar · nunca contestó desde el pedido', G.no_contesto)}
+    ${sec('🔓 Liberar · el chat dice que no vino', G.chat_no_vino)}
+    <div class="small mt muted">Quedan en la lista para revisar a mano: ${G.queda.length}${A.sinLeer ? ` · ⚠️ ${A.sinLeer} con el chat todavía sin leer (quedan en la lista salvo que no tengan chat o nunca hayan contestado)` : ''}</div>
+    <div class="row mt" style="gap:6px">${n ? `<button class="b ok" data-act="limpAutoSi">Aplicar a ${n} pedidos (un solo lote)</button>` : ''}<button class="b" data-act="limpAutoNo">Cancelar</button></div></div>`;
+}
+
 // ─── Pantalla ─────────────────────────────────────────────────
 function chatHTML(p) {
   const x = p.limpiezaChat;
@@ -150,7 +219,7 @@ function pedLimpHTML(p) {
   const pago = p.pago ? '<span class="chip ok">✓ Pago</span>' : (typeof parcialP === 'function' && parcialP(p) > 0) ? `<span class="chip pe">💸 Pagó ${fmt(parcialP(p))}</span>` : '<span class="chip pe">Sin pagar</span>';
   const est = `<span class="chip">${esc((L ? ESTADO_TXT[L.antes.estado] : ESTADO_TXT[p.estado]) || p.estado)}</span>`;
   let btns;
-  if (L) btns = `<div class="small mt"><b>${LIMP_TXT[L.accion] || esc(L.accion)}</b> <span class="muted">· ${esc(String(L.por || '').split('@')[0])} · ${fechaUY(localISO(new Date(L.ts)), 1)} ${horaCorta(L.ts)}</span></div>`;
+  if (L) btns = `<div class="small mt"><b>${LIMP_TXT[L.accion] || esc(L.accion)}</b>${L.auto ? ` · 🤖 ${esc(AUTO_TXT[L.auto] || L.auto)}` : ''} <span class="muted">· ${esc(String(L.por || '').split('@')[0])} · ${fechaUY(localISO(new Date(L.ts)), 1)} ${horaCorta(L.ts)}</span></div>`;
   else if (esGuarPago(p)) btns = `<div class="lp-btns"><button class="b ok" data-act="limpSalio" data-id="${p.id}">✅ Ya salió</button><button class="b" data-act="limpGuardado" data-id="${p.id}">📅 Guardado para el próximo vivo</button></div>`;
   else btns = `<div class="lp-btns"><button class="b ok" data-act="limpSalio" data-id="${p.id}">✅ Ya salió</button>${tienePago(p) ? '' : `<button class="b dan" data-act="limpLiberar" data-id="${p.id}">🔓 Liberar</button>`}<button class="b" data-act="limpSigue" data-id="${p.id}">⏳ Sigue pendiente</button></div>${tienePago(p) ? '<div class="small muted mt">Tiene pago: desde acá no se libera.</div>' : ''}`;
   return `<div class="lp-ped${L ? ' hecho' : ''}">
@@ -193,6 +262,7 @@ function limpiezaHTML() {
     <div class="row small"><b>Revisados ${N} de ${M}</b><span class="grow"></span>${ult ? `<button class="b sm" data-act="limpDeshacer">↩️ Deshacer el último</button>` : ''}</div>
     <div class="row mt">${L ? `<span class="grow small">💡 Leyendo chats… ${L.hechas} de ${L.total} clientas</span><button class="b sm" data-act="limpParar">Parar</button>`
       : sinLeer ? `<button class="b blk" data-act="limpLeer">💡 Leer los chats (${sinLeer} pedidos sin leer)</button>` : '<span class="small muted">💡 Todos los chats leídos</span>'}</div>
+    ${autoHTML()}
     <div class="lp-fil mt">${bt('ver', 'pend', `Por revisar (${M - N})`)}${bt('ver', 'hechos', `Revisados (${N})`)}${bt('ver', 'todos', 'Todos')}</div>
     <div class="lp-fil mt">${bt('chat', 'todos', 'Todos')}${bt('chat', 'salio', `💡 Probable salió (${cv('salio')})`)}${bt('chat', 'no_vino', `💡 Probable no vino (${cv('no_vino')})`)}${bt('chat', 'no_se', `No se sabe (${cv('no_se') + cv('sin_chat')})`)}${bt('chat', 'sin', `Sin leer (${sinLeer})`)}</div>
     <div class="row mt"><input id="lp-q" placeholder="🔎 Buscar clienta, teléfono o #pedido" value="${esc(U.q || '')}" data-inp="limpQ" autocomplete="off" style="flex:1"></div></div>`;
@@ -204,7 +274,7 @@ function limpiezaHTML() {
   // Registro: todo lo hecho acá (quién, cuándo, qué)
   const reg = todos.flatMap(p => (p.limpiezaLog || []).map(e => ({ p, e }))).sort((a, b) => String(b.e.ts).localeCompare(String(a.e.ts)));
   if (reg.length) h += `<div class="card"><div class="row" data-act="limpReg" style="cursor:pointer"><span class="small muted">Registro (${reg.length})</span><span class="grow"></span><span class="muted">${U.verReg ? '▲' : '▼'}</span></div>
-    ${U.verReg ? reg.slice(0, 300).map(({ p, e }) => `<div class="small" style="padding:3px 0">${fechaUY(localISO(new Date(e.ts)), 1)} ${horaCorta(e.ts)} · #${p.num} ${esc((cliById(p.clienteId) || {}).nombre || '?')} · ${e.accion === 'deshacer' ? '↩️ Deshizo ' + (LIMP_TXT[e.de] || e.de || '') : LIMP_TXT[e.accion] || esc(e.accion)} · <span class="muted">${esc(String(e.por || '').split('@')[0])}</span></div>`).join('') : ''}</div>`;
+    ${U.verReg ? reg.slice(0, 300).map(({ p, e }) => `<div class="small" style="padding:3px 0">${fechaUY(localISO(new Date(e.ts)), 1)} ${horaCorta(e.ts)} · #${p.num} ${esc((cliById(p.clienteId) || {}).nombre || '?')} · ${e.accion === 'deshacer' ? '↩️ Deshizo ' + (LIMP_TXT[e.de] || e.de || '') : (LIMP_TXT[e.accion] || esc(e.accion)) + (e.auto ? ' · 🤖 ' + esc(AUTO_TXT[e.auto] || e.auto) : '')} · <span class="muted">${esc(String(e.por || '').split('@')[0])}</span></div>`).join('') : ''}</div>`;
   return h;
 }
 
@@ -227,10 +297,32 @@ Object.assign(ACT, {
   limpDeshacer: () => {
     const ps = limpUltima(); if (!ps || !ps.length) return toast('No hay nada tuyo para deshacer');
     const L = ps[0].limpieza, c = cliById(ps[0].clienteId) || { nombre: '?' };
-    if (!confirm(`¿Deshacer "${LIMP_TXT[L.accion]}" de ${c.nombre} (${ps.map(p => '#' + p.num).join(' · ')})?\n\nVuelve a como estaba.`)) return;
+    const qu = String(L.lote || '').startsWith('auto-') ? `el cierre automático (${ps.length} pedidos)` : `"${LIMP_TXT[L.accion]}" de ${c.nombre} (${ps.map(p => '#' + p.num).join(' · ')})`;
+    if (!confirm(`¿Deshacer ${qu}?\n\nVuelve a como estaba.`)) return;
     const no = ps.filter(p => !limpRevertir(p));
     saveLives(); render();
     toast(no.length ? `↩️ Deshecho, salvo ${no.map(p => '#' + p.num).join(' · ')} (lo cambiaron después)` : '↩️ Deshecho', 4000);
+  },
+  limpAuto: async () => {
+    if (typeof NUBE === 'undefined' || !NUBE.sb) return toast('Sin conexión con la base');
+    UI.limp.auto = { cargando: true }; render();
+    try {
+      const ps = autoCands(), chats = await autoChats(ps);
+      UI.limp.auto = { g: autoClasificar(ps, chats), sinLeer: ps.filter(p => !p.limpiezaChat).length };
+    } catch (e) { console.warn('limpAuto', e); UI.limp.auto = { error: (e && e.message) || 'error' }; }
+    render();
+  },
+  limpAutoNo: () => { UI.limp.auto = null; render(); },
+  limpAutoSi: () => {
+    const A = UI.limp.auto; if (!A || !A.g) return;
+    const xs = []; Object.keys(AUTO_ACC).forEach(m => A.g[m].forEach(p => { if (!p.limpieza && !tienePago(p) && !esGuarPago(p)) xs.push([p, m]); }));
+    if (!xs.length) return;
+    const nS = xs.filter(x => AUTO_ACC[x[1]] === 'salio').length;
+    if (!confirm(`¿Cerrar ${xs.length} pedidos?\n\n✅ Ya salió: ${nS}\n🔓 Liberar: ${xs.length - nS}\n\nSin pagos, sin tocar el stock y sin mensajes. Se deshace entero con ↩️ Deshacer el último.`)) return;
+    const lote = 'auto-' + ahoraISO();
+    xs.forEach(([p, m]) => limpAplicar(p, AUTO_ACC[m], lote, m));
+    UI.limp.auto = null; saveLives(); render();
+    toast(`🤖 ${xs.length} pedidos cerrados en un lote`, 4000);
   },
   limpLeer: () => limpLeerChats(null),
   limpLeerCli: d => limpLeerChats([d.cid]),
