@@ -245,4 +245,13 @@ Se arma en sus propias cuentas (otro GitHub, otro Supabase), con base vacía. Ca
 - R1/R2 (`colaRecordatorio`): solo lives con fecha ≥ `2026-12-09` (recordatorios v6; las liberaciones sin aviso siguen con `LIMPIEZA_CORTE` = 10/12).
 - `revisarLiberados`: lo liberado de vivos anteriores al 10/12 se anota `via: 'no (modo limpieza: vivo anterior al 10/12)'`: sin mensaje y sin entrar en `datos.liberaciones` (no cuenta para 💳).
 - Banco: `casos-limpieza.json` (LM01–LM05). `correr.py` manda `modoLimpieza: False` por defecto para que los casos viejos sigan probando el comportamiento normal.
+- **Publicado 10/12 22:33:** whatsapp-recordatorios v6 (vivo del 09/12 incluido; el R1 automático no sale desde las 21:00, solo el automático) fijado a `c2795a5817a4134756bd30f559fd4f7c5f7ae923`, app v90. Volver atrás: v5 `0fd7ff163d119bb3082d41cfa4be54126333c503`. Comprobado: cola R1 200 con el live del 09/12 y nadie pendiente de R1; ~20 clientas del 09/12 para el R2 del 11/12.
+
+## Alertas en un solo resumen (11/12, v141, `alertas.ts`)
+- **Publicado 10/12 22:33:** Mabel v141 fijada a `c2795a5817a4134756bd30f559fd4f7c5f7ae923`. Volver atrás: v140 `0fd7ff163d119bb3082d41cfa4be54126333c503`. Comprobado: Mabel contesta, chat madre contesta, repaso 200.
+- En el momento solo: 📦 entrega para mañana de un pedido **pago** (`alertarEquipo(..., {inmediata: true})`) y ⚠️ Mabel caída (caida.ts, sin cambios). De noche (23 a 8) o con vivo en curso, la 📦 queda en cola.
+- Todo lo demás (💸 sin aplicar, 🏪 no vino ni pagó, ⏰ sin respuesta hace más de 1 h, 📋 viejos, 💳, 🚚 para salir) queda `estado: 'resumen'` y va en un solo mensaje "🗒️ Resumen de las HH:MM" a las 08:00, 13:00 y 19:00 (`HORAS_RESUMEN`, ventana de 50 min, una vez por día cada una; `armarResumen`). Sin nada, no se manda.
+- Vivo en curso (`vivoEnCurso`): no sale nada (salvo Mabel caída); se marca `vivo|<tk>` y al apagarse el botón sale un resumen "(terminó el vivo)".
+- Misma clienta y mismo tema: una vez por día (`repetida`). Modo limpieza: sin alertas de pagos de pedidos de vivos anteriores al 09/12 (`LIMPIEZA_ALERTAS`, `soloViejos`; retiros.ts saca esos sin pagar de "No vino ni pagó").
+- Banco: `casos-alertas.json` AL06–AL09.
 
