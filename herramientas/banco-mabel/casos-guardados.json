@@ -23,7 +23,8 @@
       },
       "pagado": {
        "monto": 1180,
-       "cuenta": "BROU"
+       "cuenta": "BROU",
+       "fecha": "2026-10-28T15:00:00Z"
       },
       "estado": "guardado"
      },
@@ -42,7 +43,8 @@
       },
       "pagado": {
        "monto": 1180,
-       "cuenta": "BROU"
+       "cuenta": "BROU",
+       "fecha": "2026-10-28T15:00:00Z"
       },
       "estado": "guardado"
      }
@@ -72,7 +74,13 @@
      "72": {
       "entrega": "cadeteria"
      }
-    }
+    },
+    "contiene": [
+     "[Ss]ale (hoy|mañana|el lunes)"
+    ],
+    "no_contiene": [
+     "28/10"
+    ]
    }
   },
   {

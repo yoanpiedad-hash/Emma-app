@@ -1636,7 +1636,9 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
   const zonaC = tipo === 'cadeteria' ? zonaDe(s(a.barrio) || s(ctx.clienta?.datos?.barrio), s(a.direccion)) : '';
   // 11/12: "Sale mañana jueves 11/12 y la cadetería entrega de 17 a 22 hs…" (día de salida solo si ya está pago y el día es seguro).
   const pagosF = objetivo.map((r) => r.datos).filter((p: any) => pagado(p) && p.pago?.fecha).map((p: any) => String(p.pago.fecha)).sort();
-  const salC = tipo === 'cadeteria' && pagosF.length === objetivo.length && pagosF.length ? salidaPrevista('cadeteria', '', pagosF[pagosF.length - 1], cfg) : null;
+  // 11/12: lo que sale de Guardado (o un pago viejo) sale con el próximo corte desde ahora, no desde la fecha del pago.
+  let salC: any = tipo === 'cadeteria' && pagosF.length === objetivo.length && pagosF.length ? salidaPrevista('cadeteria', '', salenDeGuardado.size ? new Date().toISOString() : pagosF[pagosF.length - 1], cfg) : null;
+  if (salC?.iso && salC.iso < hoyUY()) salC = salidaPrevista('cadeteria', '', new Date().toISOString(), cfg);
   const saleTxt = saleCuandoTxt(salC);
   const frC = dic && tipo === 'cadeteria' ? (saleTxt ? 'Sale ' + saleTxt + ' y la cadetería' : 'La cadetería') + ' entrega de ' + franjaTxt(zonaC as any, (salC as any)?.iso || '') + ', sin horario puntual: fijate que haya alguien para recibir 🚚' : 'La cadetería te manda un WhatsApp para confirmar la entrega 🚚';
   const telMal = dic && tipo === 'cadeteria' && !telValido(ctx.clienta?.datos?.tel);
