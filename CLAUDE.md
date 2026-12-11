@@ -242,10 +242,27 @@ Se arma en sus propias cuentas (otro GitHub, otro Supabase), con base vacía. Ca
 - **Publicado 10/12 17:46:** Mabel v140 y whatsapp-recordatorios v5 fijados a `0fd7ff163d119bb3082d41cfa4be54126333c503`, app v89. Volver atrás: Mabel v139 `fa9e1af2bffc10a77e4106dcc4f407a159bbf2bf` · recordatorios v4 `b3834ef59a2e1d073918e20a9604ca658b87fcaa`. Comprobado: Mabel contesta, repaso 200, chat madre contesta, cola de recordatorios 200.
 - Interruptor en Mabel → Ajustes (`config.modoLimpieza`; **prendido salvo que valga `false`**, también si no existe la fila; `modoLimpieza()` en liberar.ts, `ACT.mbLimpieza` en mabeltab.js). Para cuando el equipo limpia a mano los pedidos viejos que salieron sin marcarse.
 - Prendido: Mabel no recuerda ningún pago (línea "MODO LIMPIEZA" en el contexto; si pregunta la deuda, solo lo del último vivo y a Yanaina; si ya vino o lo retiró, no menciona el pago). Sin alerta 📋 de viejos. Sin TONO SERIO por liberados de vivos anteriores al 10/12.
-- R1/R2 (`colaRecordatorio`): solo lives con fecha ≥ `2026-12-10` (`LIMPIEZA_CORTE`).
+- R1/R2 (`colaRecordatorio`): solo lives con fecha ≥ `2026-12-09` (recordatorios v6; las liberaciones sin aviso siguen con `LIMPIEZA_CORTE` = 10/12).
 - `revisarLiberados`: lo liberado de vivos anteriores al 10/12 se anota `via: 'no (modo limpieza: vivo anterior al 10/12)'`: sin mensaje y sin entrar en `datos.liberaciones` (no cuenta para 💳).
 - Banco: `casos-limpieza.json` (LM01–LM05). `correr.py` manda `modoLimpieza: False` por defecto para que los casos viejos sigan probando el comportamiento normal.
+- **Publicado 10/12 22:33:** whatsapp-recordatorios v6 (vivo del 09/12 incluido; el R1 automático no sale desde las 21:00, solo el automático) fijado a `c2795a5817a4134756bd30f559fd4f7c5f7ae923`, app v90. Volver atrás: v5 `0fd7ff163d119bb3082d41cfa4be54126333c503`. Comprobado: cola R1 200 con el live del 09/12 y nadie pendiente de R1; ~20 clientas del 09/12 para el R2 del 11/12.
 
+## Alertas en un solo resumen (11/12, v141, `alertas.ts`)
+- **Publicado 10/12 22:33:** Mabel v141 fijada a `c2795a5817a4134756bd30f559fd4f7c5f7ae923`. Volver atrás: v140 `0fd7ff163d119bb3082d41cfa4be54126333c503`. Comprobado: Mabel contesta, chat madre contesta, repaso 200.
+- En el momento solo: 📦 entrega para mañana de un pedido **pago** (`alertarEquipo(..., {inmediata: true})`) y ⚠️ Mabel caída (caida.ts, sin cambios). De noche (23 a 8) o con vivo en curso, la 📦 queda en cola.
+- Todo lo demás (💸 sin aplicar, 🏪 no vino ni pagó, ⏰ sin respuesta hace más de 1 h, 📋 viejos, 💳, 🚚 para salir) queda `estado: 'resumen'` y va en un solo mensaje "🗒️ Resumen de las HH:MM" a las 08:00, 13:00 y 19:00 (`HORAS_RESUMEN`, ventana de 50 min, una vez por día cada una; `armarResumen`). Sin nada, no se manda.
+- Vivo en curso (`vivoEnCurso`): no sale nada (salvo Mabel caída); se marca `vivo|<tk>` y al apagarse el botón sale un resumen "(terminó el vivo)".
+- Misma clienta y mismo tema: una vez por día (`repetida`). Modo limpieza: sin alertas de pagos de pedidos de vivos anteriores al 09/12 (`LIMPIEZA_ALERTAS`, `soloViejos`; retiros.ts saca esos sin pagar de "No vino ni pagó").
+- Banco: `casos-alertas.json` AL06–AL09.
+
+
+## Vincular a quien se presenta en el vivo (11/12, v142, `app.ts` + `tools.ts`)
+- **Publicado 10/12 23:06:** Mabel v142 fijada a `f8b38ef7ef6bf24d3bc038fdf34844f4a40ce8d9`. Volver atrás: v141 `c2795a5817a4134756bd30f559fd4f7c5f7ae923`. Comprobado: Mabel contesta, chat madre contesta, repaso 200.
+- Caso vivo 10/12 (#4, #12, #21): "Hola chicas, soy X" y el modelo no llamaba a `vincular_pedido`. Ahora lo hace el código **antes del modelo** (`atender`): con vivo en curso o terminado hace menos de 3 h (`vivoReciente`: botón apagado y último pedido del `liveActualId` cargado hace < 3 h; la hora sale del id del pedido, `creadoPedido`) y el número sin pedido en ese vivo, saca el nombre del mensaje (`nombreCandidato`: "soy / me llamo / mi usuario es …", o un mensaje corto de 1 a 3 palabras que parece un nombre; sin saludos, "de tiktok" ni emojis) y llama `vincularPedido`. Encontrado → confirma y "¡Gracias por confirmar tu pedido bella! 🫶"; no aparece → espera callada (reintento cada minuto en el repaso, `buscarDeNuevo`). Línea `vincTxt` en el contexto: nunca "estamos en vivo, conectate" a quien se presenta.
+- Número con otra ficha: el pedido pasa a esa ficha y la ficha sin teléfono que quedó vacía se marca `borrado` (si no tiene otros pedidos, saldo ni pagos sin aplicar; `unidaA`). El reintento carga la ficha del número (antes podía dejar el teléfono en dos fichas).
+- Nombres genéricos de TikTok (`nombreGenerico`: "usuario no encontrado", "usuario de TikTok"): solo si hay UN pedido sin teléfono con ese nombre cargado ±10 min del mensaje; más de uno → pregunta qué compró; no se usan como alias.
+- Los números de prueba (099000xxx) solo ven su propio live del banco (`lbanco-<tel>…`) y las clientas reales nunca ven los del banco. `vincularPedido` ya no mira lives `ventas`.
+- Banco: `casos-vincular.json` (VI01–VI05; fixture `sin_ficha`, pedido `sin_tel_nombre` = ficha sin teléfono `cb<tel>-N`, `creado_hace_min`; paso `buscar: true` corre el reintento sin mandar; chequeo `fichas`).
 
 ## Revisión de pendientes (11/12, `limpieza.js` + función `limpieza-chat`)
 - Despacho → "🧹 Revisión": pedidos de vivos anteriores al **8/12** (`LIMP_CORTE`; los del 8 y 9/12 van por el Cierre; no `ventas`, no cambios) que siguen pendientes, listos o guardados, o que ya se revisaron acá (`limpEntra`). Agrupados por clienta, la del vivo más viejo primero. Barra "Revisados N de M". 11/12 en la base: 162 pedidos (117 clientas), de ellos 61 guardados pagos.

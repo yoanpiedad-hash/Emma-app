@@ -1,12 +1,11 @@
-// Alertas del chat madre (10/12): avisos por WhatsApp a los números del equipo (config.equipoNumeros).
-// · 📦 Entrega para mañana: cuando Mabel deja un derivado de entrega (no lo pudo cargar sola). En el momento.
-// · 💸 Pago sin aplicar: comprobante que no se pudo asignar a ningún pedido (queda en la ficha, datos.pagosSinAplicar).
-// · 🚚 Para salir mañana: resumen a las 8:00 y a las 19:00 (una hora antes del corte de las 20): pedidos pagos con la
-//   entrega sin definir o con un derivado de entrega sin resolver.
-// · ⏰ Re-aviso: derivado de entrega o de pago que sigue sin resolver 1 h después: se avisa una vez más.
-// Nada sale entre las 23 y las 8: queda en cola y sale a las 8. Dentro de las 24 h de WhatsApp va como texto común; si no,
-// con la plantilla emma_aviso_equipo. Registro (solo el servidor): config 'alertasEquipo' (en prueba 'alertasEquipoPrueba').
-import { sb, hoyUY, leerConfig, telKeyDe, pagado, calcTotal, cargarModelos, parcialDe, motivosDe, pruebaDe } from './tools.ts';
+// Alertas del chat madre: avisos por WhatsApp a los números del equipo (config.equipoNumeros).
+// 11/12 (eran demasiadas): en el momento SOLO 📦 entrega de un pedido pago que espera la entrega (y ⚠️ Mabel caída, por caida.ts).
+// Todo lo demás (💳 pagos para revisar, 💸 pagos sin aplicar, 🏪 no vino ni pagó, 📋 pedidos viejos, ⏰ sin respuesta 1 h,
+// 🚚 para salir mañana) va en UN mensaje a las 8, 13 y 19 (HORAS_RESUMEN). Con vivo en curso no sale nada; al terminar, un resumen.
+// Misma clienta y mismo tema: una vez por día. Modo limpieza: sin alertas de pagos de pedidos de vivos anteriores al 09/12.
+// Nada sale entre las 23 y las 8. Dentro de las 24 h de WhatsApp va como texto común; si no, plantillas (emma_aviso_pedido…).
+// Registro (solo el servidor): config 'alertasEquipo' (en prueba 'alertasEquipoPrueba').
+import { sb, hoyUY, leerConfig, telKeyDe, pagado, calcTotal, cargarModelos, parcialDe, motivosDe, pruebaDe, vivoEnCurso } from './tools.ts';
 import { listaEquipo } from './equipo.ts';
 import { leerAjustes, api, ultimaEntrada } from './envios.ts';
 import { PLANTILLAS_ENVIOS as PL, varOk } from '../whatsapp-plantillas.ts';
@@ -14,7 +13,12 @@ import { tareasRetiros, resumenRetiros } from './retiros.ts';
 
 const TZ = 'America/Montevideo';
 const VENTANA_MS = 23.5 * 3600e3;
-export const HORAS_RESUMEN = ['08:00', '19:00'];  // 19:00 = una hora antes del corte de las 20 (lo pagado después sale un día más tarde)
+export const HORAS_RESUMEN = ['08:00', '13:00', '19:00'];  // 11/12: un solo resumen con todo lo no urgente (19:00 = una hora antes del corte de las 20)
+// 11/12 (eran demasiadas): en el momento solo 📦 entrega de un pedido PAGO sin entrega cargada (y Mabel caída, que va por caida.ts).
+// Todo lo demás espera al resumen. Con vivo en curso no sale nada: al terminar el vivo, un resumen. Misma clienta y mismo tema: una vez por día.
+// Modo limpieza: sin alertas de pagos de pedidos de vivos anteriores al 09/12.
+export const LIMPIEZA_ALERTAS = '2026-12-09';
+const TITULOS: Record<string, string> = { entrega: '📦 Entregas', pago: '💳 Pagos para revisar', sin_aplicar: '💸 Pagos sin aplicar', retiros: '🏪 No vinieron ni pagaron', viejos: '📋 Pedidos viejos para revisar', aviso: 'Otros' };
 const REAVISO_MS = 60 * 60e3;
 const esPruebaTk = (tk: string) => /^99000\d{3}$/.test(tk);
 const esIdPrueba = (id: string) => /^(cb|pb|pw)99000\d{3}/.test(id);
@@ -88,15 +92,19 @@ async function mandarEquipo(texto: string, simular: boolean, pl?: PL3 | PL3[] | 
   return { via: vias.join(', ') || 'falló', ...(errs.length ? { error: errs.join(' · ') } : {}) };
 }
 
-/** Alerta al equipo. Una sola vez por clave. De noche queda en cola (sale a las 8). */
-export async function alertarEquipo(clave: string, texto: string, o: { tk?: string; tipo: string; dv?: string; categoria?: string; sinAviso?: boolean; pl?: PL3 | PL3[] | null } = { tipo: 'aviso' }) {
+/** Alerta al equipo. Una sola vez por clave. Solo `inmediata` sale en el momento (de día y sin vivo); el resto va al próximo resumen. */
+export async function alertarEquipo(clave: string, texto: string, o: { tk?: string; tipo: string; dv?: string; categoria?: string; sinAviso?: boolean; inmediata?: boolean; pl?: PL3 | PL3[] | null } = { tipo: 'aviso' }) {
   try {
-    const prueba = !!o.tk && esPruebaTk(o.tk), ms = ahoraMs();
+    const prueba = !!o.tk && esPruebaTk(o.tk), ms = ahoraMs(), hoy = fechaMs(ms);
     const reg = await leerReg(prueba);
     if (reg[clave]) return { ya: true };
     const base: any = { ts: new Date(ms).toISOString(), tipo: o.tipo, texto, ...(o.tk ? { tk: o.tk } : {}), ...(o.dv ? { dv: o.dv } : {}), ...(o.categoria ? { categoria: o.categoria } : {}), ...(o.pl ? { pl: o.pl } : {}) };
-    if (o.sinAviso) reg[clave] = { ...base, estado: 'anotado' };          // solo para el re-aviso de 1 h
-    else if (deNoche(ms)) reg[clave] = { ...base, estado: 'cola' };
+    // Misma clienta y mismo tema: una sola vez por día.
+    const repetida = !!o.tk && !o.sinAviso && Object.values(reg).some((v: any) => v?.tk === o.tk && v.tipo === o.tipo && v.estado !== 'anotado' && v.estado !== 'repetida' && fechaMs(Date.parse(v.ts)) === hoy);
+    if (repetida) reg[clave] = { ...base, estado: 'repetida' };
+    else if (o.sinAviso) reg[clave] = { ...base, estado: 'anotado' };          // solo para el "sin respuesta 1 h" del resumen
+    else if (!o.inmediata) reg[clave] = { ...base, estado: 'resumen' };
+    else if (deNoche(ms) || await vivoEnCurso(null)) reg[clave] = { ...base, estado: 'cola' };
     else { const r = await mandarEquipo(texto, prueba, o.pl); reg[clave] = { ...base, estado: 'enviado', enviado: new Date().toISOString(), via: r.via, ...(r.error ? { error: r.error } : {}) }; }
     await guardarReg(prueba, reg);
     return reg[clave];
@@ -112,6 +120,14 @@ async function abiertosTxt(cids: string[]): Promise<{ txt: string; filas: any[] 
   return { txt, filas };
 }
 
+/** Modo limpieza: ¿todos esos pedidos son de vivos anteriores al 09/12? (entonces no se alerta por pagos). */
+async function soloViejos(filas: any[]): Promise<boolean> {
+  if (!filas.length || (await leerConfig()).modoLimpieza === false) return false;
+  const { data } = await sb.from('lives').select('id,fecha').in('id', [...new Set(filas.map((r: any) => r.live_id))]);
+  const f = new Map((data || []).map((l: any) => [l.id, String(l.fecha || '').slice(0, 10)]));
+  return filas.every((r: any) => (f.get(r.live_id) || '') < LIMPIEZA_ALERTAS);
+}
+
 /** Hook de registrarDerivado (tools.ts): 📦 en el momento para los de entrega; los de pago quedan anotados para el re-aviso. */
 export async function alertaDerivado(telKey: string, c: any, motivo: string, categoria: string, dvId: string, origen: string) {
   if (!['entrega', 'pago'].includes(categoria) || origen === 'grisal' || !dvId || telKey === 'mabel-sistema') return;
@@ -121,8 +137,10 @@ export async function alertaDerivado(telKey: string, c: any, motivo: string, cat
   const nums = filas.map((r: any) => r.datos.num).join(', #');
   if (categoria === 'entrega') {
     const texto = `📦 Entrega para mañana: ${nom}${txt ? ' ' + txt : ''}. ${String(motivo).replace(/\s+/g, ' ').trim().replace(/\.$/, '')}. Falta cargar.`;
-    await alertarEquipo(clave, texto, { tk: telKey, tipo: 'entrega', dv: dvId, categoria, pl: nums ? [nums, nom, 'entrega para mañana: ' + mot.slice(0, 200) + '. Falta cargar'] : null });
+    const inmediata = filas.some((r: any) => pagado(r.datos || {}));  // en el momento solo si hay un pedido pago esperando la entrega
+    await alertarEquipo(clave, texto, { tk: telKey, tipo: 'entrega', dv: dvId, categoria, inmediata, pl: nums ? [nums, nom, 'entrega para mañana: ' + mot.slice(0, 200) + '. Falta cargar'] : null });
   } else {
+    if (await soloViejos(filas.filter((r: any) => !pagado(r.datos || {})))) return;
     await alertarEquipo(clave, `💳 Pago para revisar: ${nom}${txt ? ' ' + txt : ''}. ${String(motivo).replace(/\s+/g, ' ').trim().replace(/\.$/, '')}.`, { tk: telKey, tipo: 'pago', dv: dvId, categoria, sinAviso: true, pl: nums ? [nums, nom, 'pago para revisar: ' + mot.slice(0, 200)] : null });
   }
 }
@@ -133,6 +151,7 @@ export async function alertaSinAplicar(telKey: string, c: any, g: { id: string; 
     + (deben.length ? ` y no coincide con lo que debe: ${deben.map((x) => '#' + x.num + ' ' + pesos(x.falta)).join(', ')}` : ' y no tiene pedidos sin pagar')
     + '. Quedó a cuenta en su ficha: repartilo desde Pagos (Emma Pedidos). A la clienta no se le dijo que quedó saldado.';
   const nums = deben.map((x) => x.num).join(', #');
+  if (deben.length) { const { filas } = await abiertosTxt(c?.id ? [c.id] : []); if (await soloViejos(filas.filter((r: any) => deben.some((x) => x.num === +r.datos?.num)))) return; }
   await alertarEquipo('sa|' + g.id, texto, { tk: telKey, tipo: 'sin_aplicar', categoria: 'pago', pl: nums ? [nums, nombreDe(c), `pago de ${pesos(g.monto)} (${g.cuenta}) que no coincide con lo que debe, quedó a cuenta: repartilo desde Pagos`] : null });
 }
 
@@ -175,6 +194,45 @@ export async function resumenParaSalir(soloClienta?: string): Promise<{ texto: s
   return { texto: '🚚 Para salir mañana (pagos sin entrega lista):\n' + lineas.join('\n'), items, pl };
 }
 
+// ─── El resumen (8, 13, 19 y al terminar el vivo): un solo mensaje con todo ──
+async function armarResumen(reg: Record<string, any>, cuando: string, ms: number, prueba: boolean, opt: { soloClienta?: string; tk?: string }): Promise<{ texto: string; pl: PL3[]; n: number }> {
+  const partes: string[] = []; let pl: PL3[] = []; let n = 0;
+  const ps = await resumenParaSalir(prueba ? opt.soloClienta : undefined);
+  if (ps.texto) { partes.push(ps.texto); pl = [...pl, ...(ps.pl || [])]; n += ps.items.length; }
+  if (cuando === '08:00') { // retiros que no vinieron y siguen igual (los de hoy a las 07:50 ya están en la cola de abajo)
+    const rr = await resumenRetiros(prueba ? opt.soloClienta : undefined, opt.tk).catch(() => ({ lineas: [] as string[], pl: [] as PL3[] }));
+    if (rr.lineas.length) { partes.push('🏪 Retiros que no vinieron:\n' + rr.lineas.join('\n')); pl = [...pl, ...rr.pl]; n += rr.lineas.length; }
+  }
+  // lo que esperaba el resumen (y lo urgente que quedó en cola de noche o durante el vivo)
+  const esp = (Object.entries(reg) as [string, any][]).filter(([, v]) => ['resumen', 'cola'].includes(v?.estado) && (!prueba || v.tk === opt.tk)).sort((a, b) => String(a[1].ts).localeCompare(String(b[1].ts)));
+  const grupos = new Map<string, string[]>();
+  for (const [k, v] of esp) {
+    const t = TITULOS[v.tipo] ? v.tipo : 'aviso', l = grupos.get(t) || [];
+    l.push('• ' + String(v.texto || '').replace(/^\S+\s/, '').replace(/\n/g, '\n  ')); grupos.set(t, l);
+    if (v.pl) pl = [...pl, ...(Array.isArray(v.pl[0]) ? v.pl : [v.pl])];
+    reg[k] = { ...v, estado: 'enviado', enResumen: cuando, enviado: new Date().toISOString() }; n++;
+  }
+  for (const [t, ls] of grupos) partes.push(TITULOS[t] + ':\n' + ls.join('\n'));
+  // derivados de entrega o pago que siguen abiertos 1 h después (una sola vez)
+  const cand = (Object.entries(reg) as [string, any][]).filter(([, v]) => v?.dv && !v.reaviso && ['entrega', 'pago'].includes(v.categoria) && v.tipo !== 'sin_aplicar' && v.enResumen !== cuando && ms - Date.parse(v.enviado || v.ts) >= REAVISO_MS && (!prueba || v.tk === opt.tk));
+  if (cand.length) {
+    const { data: dvs } = await sb.from('derivados').select('id,datos').in('id', [...new Set(cand.map(([, v]) => v.dv))]);
+    const abiertos = new Set((dvs || []).filter((r: any) => r.datos && !r.datos.resuelto).map((r: any) => r.id));
+    const ls: string[] = [];
+    for (const [k, v] of cand) {
+      if (!abiertos.has(v.dv)) { reg[k] = { ...v, reaviso: 'resuelto antes' }; continue; }
+      ls.push('• ' + String(v.texto || '').replace(/^\S+\s/, ''));
+      if (v.pl) pl.push([v.pl[0], v.pl[1], 'sigue sin respuesta (más de 1 h): ' + v.pl[2]] as PL3);
+      reg[k] = { ...v, reaviso: new Date().toISOString(), reavisoEn: cuando }; n++;
+    }
+    if (ls.length) partes.push('⏰ Sin respuesta hace más de 1 h:\n' + ls.join('\n'));
+  }
+  if (!partes.length) return { texto: '', pl: [], n: 0 };
+  // una plantilla por clienta como mucho
+  const vistos = new Set<string>(); pl = pl.filter((x) => { const k = x[1]; if (vistos.has(k)) return false; vistos.add(k); return true; });
+  return { texto: '🗒️ Resumen' + (cuando === 'fin del vivo' ? ' (terminó el vivo)' : ' de las ' + cuando) + ':\n\n' + partes.join('\n\n'), pl, n };
+}
+
 // ─── Repaso (cada minuto) ─────────────────────────────────────────
 export async function tareasAlertas(opt: { soloClienta?: string; tk?: string } = {}): Promise<any[]> {
   const ms = ahoraMs(), h = hhmm(ms), hoy = fechaMs(ms), hechos: any[] = [];
@@ -186,41 +244,31 @@ export async function tareasAlertas(opt: { soloClienta?: string; tk?: string } =
     if (hr) hechos.push({ retiros: hr });
   } catch (e) { hechos.push({ retiros: 'error ' + String((e as Error).message || e).slice(0, 120) }); }
   const reg = await leerReg(prueba); let cambio = false;
-  // 1) Lo que quedó en cola de noche sale a las 8.
-  for (const [k, v] of Object.entries(reg) as [string, any][]) {
-    if (v?.estado !== 'cola' || (prueba && v.tk !== opt.tk)) continue;
-    const r = await mandarEquipo(v.texto, prueba, v.pl);
-    reg[k] = { ...v, ts: new Date(ms).toISOString(), estado: 'enviado', enviado: new Date().toISOString(), via: r.via, deCola: true, ...(r.error ? { error: r.error } : {}) };
-    cambio = true; hechos.push({ cola: k, via: r.via });
+  const kv = 'vivo|' + (prueba ? opt.tk : '');
+  // Con vivo en curso no sale nada (salvo Mabel caída, que va por caida.ts). Al terminar el vivo, un resumen.
+  if (await vivoEnCurso(null)) {
+    if (!reg[kv]) { reg[kv] = { ts: new Date(ms).toISOString(), tipo: 'vivo', estado: 'vivo', ...(prueba ? { tk: opt.tk } : {}) }; await guardarReg(prueba, reg); }
+    hechos.push({ vivo: 'en curso: las alertas esperan' });
+    return hechos;
   }
-  // 2) Resumen a las 8:00 y a las 19:00 (una vez por día y horario; dentro de los 50 min siguientes).
-  for (const hr of HORAS_RESUMEN) {
+  let cuando = '';
+  if (reg[kv]) { cuando = 'fin del vivo'; delete reg[kv]; cambio = true; }
+  else for (const hr of HORAS_RESUMEN) {
     const k = 'resumen|' + hoy + '|' + hr + (prueba ? '|' + opt.tk : '');
     const [H, M] = hr.split(':').map(Number), [hh, mm] = h.split(':').map(Number), dif = (hh * 60 + mm) - (H * 60 + M);
     if (reg[k] || dif < 0 || dif > 50) continue;
-    let { texto, items, pl } = await resumenParaSalir(prueba ? opt.soloClienta : undefined);
-    if (hr === '08:00') { // 10/12: retiros que no vinieron y siguen igual (los avisados hoy a las 07:50 no se repiten)
-      const rr = await resumenRetiros(prueba ? opt.soloClienta : undefined, opt.tk).catch(() => ({ lineas: [] as string[], pl: [] as PL3[] }));
-      if (rr.lineas.length) { texto = (texto ? texto + '\n\n' : '') + '🏪 Retiros que no vinieron:\n' + rr.lineas.join('\n'); items = [...items, ...rr.lineas]; pl = [...(pl || []), ...rr.pl]; }
-    }
-    if (!texto) { reg[k] = { ts: new Date(ms).toISOString(), tipo: 'resumen', estado: 'nada', ...(prueba ? { tk: opt.tk } : {}) }; cambio = true; continue; }
-    const r = await mandarEquipo(texto, prueba, pl);
-    reg[k] = { ts: new Date(ms).toISOString(), tipo: 'resumen', texto, n: items.length, estado: 'enviado', via: r.via, ...(r.error ? { error: r.error } : {}), ...(prueba ? { tk: opt.tk } : {}) };
-    cambio = true; hechos.push({ resumen: hr, n: items.length });
+    reg[k] = { ts: new Date(ms).toISOString(), tipo: 'resumen', estado: 'hecho', ...(prueba ? { tk: opt.tk } : {}) }; cambio = true;
+    cuando = hr; break;
   }
-  // 3) Derivados de entrega o pago sin resolver 1 h después: un re-aviso.
-  const cand = (Object.entries(reg) as [string, any][]).filter(([, v]) => v?.dv && !v.reaviso && ['entrega', 'pago'].includes(v.categoria) && v.tipo !== 'sin_aplicar' && ms - Date.parse(v.ts) >= REAVISO_MS && (!prueba || v.tk === opt.tk));
-  if (cand.length) {
-    const ids = [...new Set(cand.map(([, v]) => v.dv))];
-    const { data: dvs } = await sb.from('derivados').select('id,datos').in('id', ids);
-    const abiertos = new Set((dvs || []).filter((r: any) => r.datos && !r.datos.resuelto).map((r: any) => r.id));
-    for (const [k, v] of cand) {
-      if (!abiertos.has(v.dv)) { reg[k] = { ...v, reaviso: 'resuelto antes' }; cambio = true; continue; }
-      const texto = '⏰ Sigue sin respuesta (más de 1 h): ' + String(v.texto || '').replace(/^\S+\s/, '');
-      const r = await mandarEquipo(texto, prueba, v.pl ? [v.pl[0], v.pl[1], 'sigue sin respuesta (más de 1 h): ' + v.pl[2]] as PL3 : null);
-      reg[k] = { ...v, reaviso: new Date().toISOString(), reavisoTexto: texto, reavisoVia: r.via };
-      cambio = true; hechos.push({ reaviso: k, via: r.via });
-    }
+  if (cuando) {
+    const r = await armarResumen(reg, cuando, ms, prueba, opt);
+    if (r.texto) {
+      const env = await mandarEquipo(r.texto, prueba, r.pl);
+      const kr = 'resumenEnviado|' + new Date(ms).toISOString() + (prueba ? '|' + opt.tk : '');
+      reg[kr] = { ts: new Date(ms).toISOString(), tipo: 'resumen', texto: r.texto, n: r.n, estado: 'enviado', via: env.via, ...(env.error ? { error: env.error } : {}), ...(prueba ? { tk: opt.tk } : {}) };
+      hechos.push({ resumen: cuando, n: r.n, via: env.via });
+    } else hechos.push({ resumen: cuando, n: 0 });
+    cambio = true;
   }
   if (cambio) await guardarReg(prueba, reg);
   return hechos;

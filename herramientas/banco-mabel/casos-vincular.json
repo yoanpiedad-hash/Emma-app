@@ -1,0 +1,283 @@
+{
+ "casos": [
+  {
+   "id": "VI01",
+   "nombre": "Vivo: 'Hola soy flor prueba' y el pedido sin teléfono ya está cargado → se vincula antes del modelo y se confirma (11/12)",
+   "tanda": "ya",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "fecha_pago": "__MANANA_ISO__",
+    "pedidos": [
+     {
+      "num": 901,
+      "sin_tel_nombre": "flor prueba",
+      "prendas": [
+       [
+        "TOP PRUEBA",
+        690,
+        1
+       ]
+      ]
+     }
+    ],
+    "sin_ficha": true
+   },
+   "pasos": [
+    {
+     "texto": "Hola soy flor prueba",
+     "cfg": {
+      "vivoPrueba": true
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "gracias por confirmar"
+    ],
+    "no_contiene": [
+     "conectate",
+     "Conectate"
+    ],
+    "herramienta": [
+     "vincular_pedido"
+    ],
+    "campos": {
+     "901": {
+      "confirmado": "20",
+      "clienta": "-1$"
+     }
+    },
+    "derivado": false
+   }
+  },
+  {
+   "id": "VI02",
+   "nombre": "Vivo: escribe 1 minuto antes de que carguen el pedido → espera callada y se vincula al reintentar (11/12)",
+   "tanda": "ya",
+   "pasos": [
+    {
+     "texto": "Hola chicas, soy flor prueba",
+     "cfg": {
+      "vivoPrueba": true
+     },
+     "fixture": {
+      "live_fecha": "__HOY_ISO__",
+      "fecha_pago": "__MANANA_ISO__",
+      "pedidos": [],
+      "sin_ficha": true
+     }
+    },
+    {
+     "buscar": true,
+     "cfg": {
+      "vivoPrueba": true
+     },
+     "fixture": {
+      "live_fecha": "__HOY_ISO__",
+      "fecha_pago": "__MANANA_ISO__",
+      "pedidos": [
+       {
+        "num": 901,
+        "sin_tel_nombre": "flor prueba",
+        "prendas": [
+         [
+          "TOP PRUEBA",
+          690,
+          1
+         ]
+        ]
+       }
+      ],
+      "sin_ficha": true
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "gracias por confirmar"
+    ],
+    "campos": {
+     "901": {
+      "confirmado": "20"
+     }
+    },
+    "hechos": [
+     "vinculado #901"
+    ]
+   }
+  },
+  {
+   "id": "VI02b",
+   "nombre": "Vivo: escribe antes de que carguen el pedido → no contesta 'estamos en vivo', queda en espera (11/12)",
+   "tanda": "ya",
+   "pasos": [
+    {
+     "texto": "Hola chicas, soy flor prueba",
+     "cfg": {
+      "vivoPrueba": true
+     },
+     "fixture": {
+      "live_fecha": "__HOY_ISO__",
+      "fecha_pago": "__MANANA_ISO__",
+      "pedidos": [],
+      "sin_ficha": true
+     }
+    }
+   ],
+   "espera": {
+    "envia": false,
+    "herramienta": [
+     "vincular_pedido"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "VI03",
+   "nombre": "Vivo: número con otra ficha + 'Soy usuario no encontrado' (único, recién cargado) → el pedido pasa a su ficha y la vacía se borra (11/12)",
+   "tanda": "ya",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "fecha_pago": "__MANANA_ISO__",
+    "pedidos": [
+     {
+      "num": 902,
+      "sin_tel_nombre": "usuario no encontrado",
+      "creado_hace_min": 1,
+      "prendas": [
+       [
+        "SHORT PRUEBA",
+        890,
+        1
+       ]
+      ]
+     }
+    ],
+    "nombre": "Nadia Prueba"
+   },
+   "pasos": [
+    {
+     "texto": "Soy usuario no encontrado",
+     "cfg": {
+      "vivoPrueba": true
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "gracias por confirmar"
+    ],
+    "no_contiene": [
+     "conectate",
+     "Conectate"
+    ],
+    "campos": {
+     "902": {
+      "confirmado": "20",
+      "clienta": "^cb\\d+$"
+     }
+    },
+    "fichas": [
+     "-1\", \"tel_key\": \"\", \"borrado\": true"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "VI04",
+   "nombre": "Vivo: 'Soy usuario no encontrado' con dos pedidos así en 10 min → pregunta qué compró, no adivina (11/12)",
+   "tanda": "ya",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "fecha_pago": "__MANANA_ISO__",
+    "pedidos": [
+     {
+      "num": 903,
+      "sin_tel_nombre": "usuario no encontrado",
+      "creado_hace_min": 2
+     },
+     {
+      "num": 904,
+      "sin_tel_nombre": "Usuario no encontrado",
+      "creado_hace_min": 5,
+      "prendas": [
+       [
+        "BUZO PRUEBA",
+        1290,
+        1
+       ]
+      ]
+     }
+    ],
+    "sin_ficha": true
+   },
+   "pasos": [
+    {
+     "texto": "Soy usuario no encontrado",
+     "cfg": {
+      "vivoPrueba": true
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "qu[eé] (prendas|compraste|pediste)"
+    ],
+    "no_contiene": [
+     "conectate",
+     "Conectate"
+    ],
+    "campos": {
+     "903": {
+      "clienta": "-1$",
+      "confirmado": ""
+     },
+     "904": {
+      "clienta": "-2$",
+      "confirmado": ""
+     }
+    },
+    "derivado": false
+   }
+  },
+  {
+   "id": "VI05",
+   "nombre": "Vivo: 'usuario no encontrado' cargado hace 40 min → no se toma; espera callada (11/12)",
+   "tanda": "ya",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "fecha_pago": "__MANANA_ISO__",
+    "pedidos": [
+     {
+      "num": 905,
+      "sin_tel_nombre": "usuario no encontrado",
+      "creado_hace_min": 40
+     }
+    ],
+    "sin_ficha": true
+   },
+   "pasos": [
+    {
+     "texto": "Soy usuario no encontrado",
+     "cfg": {
+      "vivoPrueba": true
+     }
+    }
+   ],
+   "espera": {
+    "envia": false,
+    "campos": {
+     "905": {
+      "clienta": "-1$",
+      "confirmado": ""
+     }
+    },
+    "derivado": false
+   }
+  }
+ ]
+}
