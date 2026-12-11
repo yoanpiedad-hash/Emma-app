@@ -1,0 +1,308 @@
+{
+ "casos": [
+  {
+   "id": "GU01",
+   "nombre": "2 guardados pagos y pide cadetería → los dos pasan a Listo (salen en Despacho)",
+   "tanda": "GU",
+   "fixture": {
+    "nombre": "Ana Prueba",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 71,
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE7_ISO__",
+       "fecha_pago": "__HACE7_ISO__"
+      },
+      "pagado": {
+       "monto": 1180,
+       "cuenta": "BROU",
+       "fecha": "2026-10-28T15:00:00Z"
+      },
+      "estado": "guardado"
+     },
+     {
+      "num": 72,
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE7_ISO__",
+       "fecha_pago": "__HACE7_ISO__"
+      },
+      "pagado": {
+       "monto": 1180,
+       "cuenta": "BROU",
+       "fecha": "2026-10-28T15:00:00Z"
+      },
+      "estado": "guardado"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "mandámelos por cadete a Gral. Flores 4241, Ituzaingó"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "no_herramienta": [
+     "pasar_a_yanaina"
+    ],
+    "estados": {
+     "71": "listo",
+     "72": "listo"
+    },
+    "campos": {
+     "71": {
+      "entrega": "cadeteria"
+     },
+     "72": {
+      "entrega": "cadeteria"
+     }
+    },
+    "contiene": [
+     "[Ss]ale (hoy|mañana|el lunes)"
+    ],
+    "no_contiene": [
+     "28/10"
+    ]
+   }
+  },
+  {
+   "id": "GU02",
+   "nombre": "2 guardados pagos y confirma Núñez a Maldonado con nombre → los dos a Listo",
+   "tanda": "GU",
+   "fixture": {
+    "nombre": "Ana Prueba",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 71,
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE7_ISO__",
+       "fecha_pago": "__HACE7_ISO__"
+      },
+      "pagado": {
+       "monto": 1180,
+       "cuenta": "BROU"
+      },
+      "estado": "guardado"
+     },
+     {
+      "num": 72,
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE7_ISO__",
+       "fecha_pago": "__HACE7_ISO__"
+      },
+      "pagado": {
+       "monto": 1180,
+       "cuenta": "BROU"
+      },
+      "estado": "guardado"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "mandalos por Núñez a Maldonado a nombre de Ana Prueba, cédula 1.234.567-8"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "no_herramienta": [
+     "pasar_a_yanaina"
+    ],
+    "estados": {
+     "71": "listo",
+     "72": "listo"
+    },
+    "campos": {
+     "71": {
+      "entrega": "agencia"
+     },
+     "72": {
+      "entrega": "agencia"
+     }
+    }
+   }
+  },
+  {
+   "id": "GU03",
+   "nombre": "Un guardado espera a propósito al #73 (sin pagar): ese no sale, el otro sí, y aviso al equipo",
+   "tanda": "GU",
+   "fixture": {
+    "nombre": "Ana Prueba",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 71,
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE7_ISO__",
+       "fecha_pago": "__HACE7_ISO__"
+      },
+      "pagado": {
+       "monto": 1180,
+       "cuenta": "BROU"
+      },
+      "estado": "guardado"
+     },
+     {
+      "num": 72,
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE7_ISO__",
+       "fecha_pago": "__HACE7_ISO__"
+      },
+      "pagado": {
+       "monto": 1180,
+       "cuenta": "BROU"
+      },
+      "estado": "guardado",
+      "datos": {
+       "notas": "⏸️ Guardado: espera el pedido #73 para salir junto (le dijo a Mabel)"
+      }
+     },
+     {
+      "num": 73,
+      "prendas": [
+       [
+        "BLUSA",
+        990,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE7_ISO__",
+       "fecha_pago": "__HACE7_ISO__"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "mandame el que está pago por cadete a Gral. Flores 4241, Ituzaingó"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "estados": {
+     "71": "listo",
+     "72": "guardado"
+    },
+    "alertas": [
+     "espera el #73",
+     "No los saqué de Guardado"
+    ]
+   }
+  },
+  {
+   "id": "GU04",
+   "nombre": "Guardados pagos y elige retiro → siguen en Guardado (no cambia)",
+   "tanda": "GU",
+   "fixture": {
+    "nombre": "Ana Prueba",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 71,
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE7_ISO__",
+       "fecha_pago": "__HACE7_ISO__"
+      },
+      "pagado": {
+       "monto": 1180,
+       "cuenta": "BROU"
+      },
+      "estado": "guardado"
+     },
+     {
+      "num": 72,
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE7_ISO__",
+       "fecha_pago": "__HACE7_ISO__"
+      },
+      "pagado": {
+       "monto": 1180,
+       "cuenta": "BROU"
+      },
+      "estado": "guardado"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "los paso a buscar yo"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "estados": {
+     "71": "guardado",
+     "72": "guardado"
+    }
+   }
+  }
+ ]
+}

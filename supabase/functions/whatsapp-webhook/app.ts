@@ -14,13 +14,13 @@ import { HERR_LIBERAR, liberarPedido, revisarLiberados, liberacionContexto, limp
 import { casosTexto, HERR_NOVEDAD_ENVIO, novedadEnvio, grisalTk, mensajeDeGrisal } from './envios.ts';
 import { enDiciembre } from './grisal.ts';
 import { miembroEquipo, atenderEquipo, telKeysEquipo } from './equipo.ts';
-import { ponerHookDerivado, ponerHookSinAplicar } from './tools.ts';
+import { ponerHookDerivado, ponerHookSinAplicar, ponerHookAlerta } from './tools.ts';
 import { alertaDerivado, alertaSinAplicar, tareasAlertas, alertasDePrueba, limpiarAlertasPrueba, alertarEquipo } from './alertas.ts';
 import { noVinoContexto, limpiarRetirosPrueba, tareasRetiros } from './retiros.ts';
 import { ErrorApi, clasificar, apiError, apiOk, actualizarEspera, estadoApi } from './caida.ts';
 import { extractText, getDocumentProxy } from 'npm:unpdf@0.12.1';
 // 10/12: alertas del chat madre (📦 entrega, 💸 pago sin aplicar) se disparan al registrar un derivado o un pago sin aplicar
-ponerHookDerivado(alertaDerivado); ponerHookSinAplicar(alertaSinAplicar);
+ponerHookDerivado(alertaDerivado); ponerHookSinAplicar(alertaSinAplicar); ponerHookAlerta(alertarEquipo);
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 // Secretos de la función primero; si no están, la tabla mabel_ajustes (solo la ve la función): ruta secreta, WABA ID, phone number ID, host de la API.
@@ -1185,10 +1185,9 @@ Deno.serve(async (req) => {
   const rk = req.headers.get('x-mabel-repaso');
   if (rk) {
     // 10/12 (SEG-02): el repaso tiene su propia clave, en Vault ('repaso_clave'); la base solo responde sí/no (clave_ok).
-    // Transición: unos días se acepta también la clave vieja (la de la ruta del webhook). Se saca en el paso 6.
-    const viejaOk = !!AJ['WEBHOOK_PATH_SECRET'] && rk === AJ['WEBHOOK_PATH_SECRET'];
-    const nuevaOk = !viejaOk && rk.length >= 32 && (await sb.rpc('clave_ok', { p_nombre: 'repaso_clave', p_clave: rk }).then((r: any) => r.data === true, () => false));
-    if (!viejaOk && !nuevaOk) return new Response('forbidden', { status: 403 });
+    // 11/12 (paso 6): ya no se acepta la clave vieja (la de la ruta del webhook): solo la de Vault.
+    const nuevaOk = rk.length >= 32 && (await sb.rpc('clave_ok', { p_nombre: 'repaso_clave', p_clave: rk }).then((r: any) => r.data === true, () => false));
+    if (!nuevaOk) return new Response('forbidden', { status: 403 });
     let b: any = {}; try { b = JSON.parse(raw || '{}'); } catch (_) { /* vacío */ }
     // 26/11 (Parte B, limpieza): {"cerrar_solos":"simular"} lista los pendientes abiertos que se cerrarían (todos, sin fecha), sin tocar nada;
     // {"cerrar_solos":"cerrar","ids":[...]} cierra solo esos (con el ok de Yoan).
@@ -1235,11 +1234,11 @@ Deno.serve(async (req) => {
   // Modo prueba (sin Meta): corre el agente con el texto/imagen que mandes y devuelve la respuesta sin enviarla por WhatsApp
   const tk = req.headers.get('x-mabel-test');
   if (tk) {
-    // 14/11: la clave puede estar en los secretos o en mabel_ajustes (solo la lee la función; ahí, mínimo 24 caracteres)
-    const kEnv = Deno.env.get('MABEL_TEST_KEY') || '', kAj = AJ['MABEL_TEST_KEY'] || '';
-    // 10/12 (SEG-02, paso 7): también la clave de Vault ('mabel_test_clave'); mabel_ajustes queda de respaldo mientras exista.
-    const kVault = !((kEnv && tk === kEnv) || (kAj.length >= 24 && tk === kAj)) && tk.length >= 24 && (await sb.rpc('clave_ok', { p_nombre: 'mabel_test_clave', p_clave: tk }).then((r: any) => r.data === true, () => false));
-    if (!((kEnv && tk === kEnv) || (kAj.length >= 24 && tk === kAj) || kVault)) return new Response('forbidden', { status: 403 });
+    // 11/12 (7d): la clave del modo prueba vive en Vault ('mabel_test_clave'; la base solo responde sí/no) o en los secretos de la función.
+    // Ya no se lee de mabel_ajustes.
+    const kEnv = Deno.env.get('MABEL_TEST_KEY') || '';
+    const okTest = (kEnv && tk === kEnv) || (tk.length >= 24 && (await sb.rpc('clave_ok', { p_nombre: 'mabel_test_clave', p_clave: tk }).then((r: any) => r.data === true, () => false)));
+    if (!okTest) return new Response('forbidden', { status: 403 });
     try {
       const b = JSON.parse(raw), wa = '598' + telKeyDe(b.tel), telKey = telKeyDe(b.tel);
       // 08/12: "simular": "credito" | "sobrecarga" | "caida" → error simulado de la API de Claude (solo números 099000xxx)

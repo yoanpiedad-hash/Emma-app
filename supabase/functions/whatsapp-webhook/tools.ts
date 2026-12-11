@@ -657,6 +657,19 @@ const fechaCorta = (iso: string) => { try { return new Intl.DateTimeFormat('es-U
 export const motivosDe = (d: any): any[] => Array.isArray(d?.motivos) && d.motivos.length ? d.motivos : [{ fecha: d?.ultimo || d?.creado || new Date().toISOString(), categoria: d?.categoria || 'otros', motivo: String(d?.motivo || 'Sin motivo'), ...(d?.silencio ? { silencio: true } : {}) }];
 const textoMotivos = (ms: any[]) => ms.slice(-6).reverse().map((m) => fechaCorta(m.fecha) + ' · ' + m.motivo).join('\n') + (ms.length > 6 ? '\n(+' + (ms.length - 6) + ' anteriores)' : '');
 async function dosVeces<T>(f: () => PromiseLike<{ data?: T; error: any }>) { let r = await f(); if (r.error) { await new Promise((x) => setTimeout(x, 400)); r = await f(); } return r; }
+// 11/12: alerta al resumen del equipo (app.ts engancha alertarEquipo; sin enganche no hace nada).
+let HOOK_AL: null | ((clave: string, texto: string, o: any) => Promise<any>) = null;
+export const ponerHookAlerta = (f: typeof HOOK_AL) => { HOOK_AL = f; };
+export async function alertarHook(clave: string, texto: string, o: any) { try { if (HOOK_AL) await HOOK_AL(clave, texto, o); } catch (e) { console.error('alerta:', (e as Error).message); } }
+/** 11/12: ¿el guardado espera a propósito? esperaPedido (id) o la última nota ⏸️ ("espera el pedido #X" / "para el próximo vivo"). */
+export function esperaDe(p: any): { pedido?: string; proximoVivo?: boolean } {
+  if (p?.esperaPedido) return { pedido: String(p.esperaPedido) };
+  const ls = String(p?.notas || '').split('\n').filter((l: string) => l.trim().startsWith('⏸️'));
+  const u = ls[ls.length - 1] || '';
+  const m = u.match(/espera el pedido #(\d+)/i); if (m) return { pedido: m[1] };
+  if (/pr[óo]ximo vivo/i.test(u)) return { proximoVivo: true };
+  return {};
+}
 // 10/12 (alertas del chat madre): app.ts engancha alertaDerivado (alertas.ts) acá; grisal-envios no lo engancha.
 let HOOK_DV: null | ((telKey: string, c: any, motivo: string, categoria: string, id: string, origen: string) => Promise<void>) = null;
 export const ponerHookDerivado = (f: typeof HOOK_DV) => { HOOK_DV = f; };
@@ -1435,6 +1448,28 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
   if (cobros.length) { const ids = cobros[0].datos.pedidos || []; objetivo = filas.filter((r) => ids.includes(r.id)); }
   // 10/12 (retiros): el pago que pasó a Guardado porque no vino a retirar (p.noVino) vuelve con la entrega que elija ahora
   if (!cobros.length) for (const r of filas) if (r.datos.estado === 'guardado' && r.datos.noVino && pagado(r.datos) && !objetivo.includes(r)) objetivo.push(r);
+  // 11/12 (#40, #34): confirma envío (cadetería o agencia) → TODOS sus guardados pagos salen juntos (pasan a Listo y aparecen en Despacho).
+  // Un guardado que espera a propósito a otro pedido (esperaPedido / "espera el pedido #X") o "para el próximo vivo" no se saca solo: va al resumen del equipo.
+  const salenDeGuardado = new Set<string>(), retenidos: any[] = [];
+  if (!cobros.length && tipo !== 'retiro') {
+    const guar = filas.filter((r) => r.datos.estado === 'guardado' && pagado(r.datos) && !r.datos.noVino);
+    for (const r of guar) if (!objetivo.includes(r)) objetivo.push(r);
+    for (let vuelta = 0; vuelta < 3; vuelta++) for (const r of guar) {
+      if (!objetivo.includes(r)) continue;
+      const esp = esperaDe(r.datos), sale = (x: any) => objetivo.some((o) => o !== r && (o.id === x || +o.datos.num === +x) && pagado(o.datos));
+      if (esp.proximoVivo || (esp.pedido && !sale(esp.pedido))) { objetivo.splice(objetivo.indexOf(r), 1); retenidos.push({ r, esp }); }
+    }
+    for (const r of guar) if (objetivo.includes(r)) salenDeGuardado.add(r.id);
+    if (retenidos.length) {
+      const nom = String(ctx.clienta?.datos?.nombre || ctx.clienta?.nombre || 'Sin nombre').trim();
+      const det = retenidos.map(({ r, esp }) => '#' + r.datos.num + (esp.proximoVivo ? ' (guardado para el próximo vivo)' : ' (espera el #' + (filas.find((o) => o.id === esp.pedido)?.datos?.num || esp.pedido) + ')')).join(', ');
+      const pend = objetivo.filter((o) => salenDeGuardado.has(o.id)).map((o) => '#' + o.datos.num);
+      await alertarHook('guardado|' + ctx.telKey + '|' + retenidos.map(({ r }) => r.datos.num).join('-') + '|' + hoyUY(),
+        `📦 ${nom} pidió ${tipo === 'cadeteria' ? 'cadetería' : 'agencia'} y tiene guardados que esperan a propósito: ${det}. No los saqué de Guardado${pend.length ? ' (sí salen ' + pend.join(', ') + ')' : ''}: decidí si salen ahora.`,
+        { tk: ctx.telKey, tipo: 'entrega' });
+    }
+    if (!objetivo.length && retenidos.length) return { ok: false, guardados_en_espera: retenidos.map(({ r }) => r.datos.num), mensaje_para_la_clienta: 'Dale bella, lo reviso con el equipo y te confirmo cuándo sale 🫶', que_hacer: 'Sus pedidos están guardados esperando a propósito (a otro pedido o al próximo vivo): no se cargó la entrega. Decile solo mensaje_para_la_clienta; el equipo ya quedó avisado. No la pases a Yanaina.' };
+  }
   // 4/11: con varios pedidos abiertos la entrega se carga en todos (salen juntos)
   if (!objetivo.length && !a?.desde_espera && await esperaPosible(ctx)) return guardarEntregaEspera(ctx, a); // 10/12 (caso #15): datos que manda antes del total
   if (!objetivo.length) return { error: 'No hay pedido abierto al que cargarle la entrega. Pasalo a Yanaina.' };
@@ -1553,6 +1588,11 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
       if (s(a.nota_interna) && !String(p.notas || '').includes(s(a.nota_interna))) { const n = '📦 ' + s(a.nota_interna).slice(0, 150); p.notas = p.notas ? String(p.notas) + '\n' + n : n; marcarNotaMabel(p, n); }
       if (tipo === 'retiro') { if (!pagado(p)) p.pagaAlRetirar = true; else delete p.pagaAlRetirar; if (s(a.horario_retiro)) { const f = s(a.retiro_fecha), hh = s(a.retiro_hora).match(/^(\d{1,2}):(\d{2})$/); p.retiroCuando = { texto: s(a.horario_retiro).slice(0, 80), ...(/^\d{4}-\d{2}-\d{2}$/.test(f) ? { fecha: f } : {}), ...(hh && +hh[1] < 24 && +hh[2] < 60 ? { hora: hh[1].padStart(2, '0') + ':' + hh[2] } : {}) }; if (!p.retiroCuando.fecha) delete p.retiroCuando.hora; } if (s(a.horario_retiro)) { const n = '🕒 Pasa a retirar: ' + s(a.horario_retiro).slice(0, 80) + ' (le dijo a Mabel)'; p.notas = p.notas ? String(p.notas).replace(/🕒 Pasa a retirar:[^\n]*/, '').trim() + (String(p.notas).replace(/🕒 Pasa a retirar:[^\n]*/, '').trim() ? '\n' : '') + n : n; marcarNotaMabel(p, n); } }
       else { delete p.pagaAlRetirar; delete p.retiroCuando; }
+      if (salenDeGuardado.has(r.id) && p.estado === 'guardado') {
+        p.estado = 'listo'; p.fechas = p.fechas || {}; p.fechas.listo = hoyUY(); delete p.esperaPedido;
+        p.salioDeGuardado = { ts: new Date().toISOString(), como: tipo, por: 'Mabel' };
+        notaMas(p, `↩️ Sale de guardado: eligió ${tipo === 'cadeteria' ? 'cadetería' : 'agencia'} (le dijo a Mabel)`); marcarNotaMabel(p, `↩️ Sale de guardado: eligió ${tipo === 'cadeteria' ? 'cadetería' : 'agencia'} (le dijo a Mabel)`);
+      }
       // 10/12 (retiros): no vino a retirar y ahora dice qué día pasa (o elige envío) → sale de Guardado
       if (p.estado === 'guardado' && p.noVino && (tipo !== 'retiro' || p.retiroCuando?.fecha)) {
         p.estado = ['pendiente', 'listo'].includes(p.noVino.estadoAntes) ? p.noVino.estadoAntes : 'pendiente';
@@ -1596,7 +1636,9 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
   const zonaC = tipo === 'cadeteria' ? zonaDe(s(a.barrio) || s(ctx.clienta?.datos?.barrio), s(a.direccion)) : '';
   // 11/12: "Sale mañana jueves 11/12 y la cadetería entrega de 17 a 22 hs…" (día de salida solo si ya está pago y el día es seguro).
   const pagosF = objetivo.map((r) => r.datos).filter((p: any) => pagado(p) && p.pago?.fecha).map((p: any) => String(p.pago.fecha)).sort();
-  const salC = tipo === 'cadeteria' && pagosF.length === objetivo.length && pagosF.length ? salidaPrevista('cadeteria', '', pagosF[pagosF.length - 1], cfg) : null;
+  // 11/12: lo que sale de Guardado (o un pago viejo) sale con el próximo corte desde ahora, no desde la fecha del pago.
+  let salC: any = tipo === 'cadeteria' && pagosF.length === objetivo.length && pagosF.length ? salidaPrevista('cadeteria', '', salenDeGuardado.size ? new Date().toISOString() : pagosF[pagosF.length - 1], cfg) : null;
+  if (salC?.iso && salC.iso < hoyUY()) salC = salidaPrevista('cadeteria', '', new Date().toISOString(), cfg);
   const saleTxt = saleCuandoTxt(salC);
   const frC = dic && tipo === 'cadeteria' ? (saleTxt ? 'Sale ' + saleTxt + ' y la cadetería' : 'La cadetería') + ' entrega de ' + franjaTxt(zonaC as any, (salC as any)?.iso || '') + ', sin horario puntual: fijate que haya alguien para recibir 🚚' : 'La cadetería te manda un WhatsApp para confirmar la entrega 🚚';
   const telMal = dic && tipo === 'cadeteria' && !telValido(ctx.clienta?.datos?.tel);
@@ -1611,6 +1653,8 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
   return {
     ...(envioASaldo ? { envio_a_saldo: envioASaldo, que_hacer_saldo: `Decile que los $${envioASaldo} del envío que transfirió le quedan como saldo a favor para la próxima compra.` } : {}),
     ok: true, tipo, pedidos: objetivo.map((r) => r.datos.num), ...hint,
+    ...(salenDeGuardado.size ? { salen_de_guardado: objetivo.filter((r) => salenDeGuardado.has(r.id)).map((r) => r.datos.num) } : {}),
+    ...(retenidos.length ? { siguen_guardados: retenidos.map(({ r }) => r.datos.num), que_hacer_guardados: 'Esos pedidos siguen guardados esperando a propósito (a otro pedido o al próximo vivo): NO le digas que salen; si pregunta, "lo reviso con el equipo y te confirmo". El equipo ya quedó avisado.' } : {}),
     ...(cadete !== null ? { el_cadete_cobra: cadete } : {}),
     ...(envioNoFigura ? { envio_no_figura_en_el_pago: true, que_hacer_envio: vaATransferir && sinPagarObj.length ? `Va a transferir el envío junto con el pedido: queda pendiente de transferencia. NO le digas que el cadete cobra. Decile que transfiera $${totalSinPagar + (cadete || 0)} en total (pedido + envío) y que mande el comprobante.` : !vaATransferir ? `En lo que ya pagó hay solo $${Math.max(x, xa)} para el envío: el cadete cobra $${cadete}. Decile cuánto le cobra el cadete, sin discutir.` : `Dijo que el envío lo transfiere y todavía no llegó ese comprobante: queda pendiente de transferencia. NO le digas que el cadete cobra. Decile "Dale bella, cuando transfieras los $${cadete} mandame el comprobante" (si dice que ya lo transfirió, pedile la captura). Cuando llegue el comprobante, registralo con marcar_pagado: queda pago el envío. No la pases a Yanaina.` } : {}),
     ...(tipo === 'retiro' ? { paga_al_retirar: objetivo.some((r) => !pagado(r.datos)) } : {}),
