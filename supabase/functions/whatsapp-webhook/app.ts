@@ -1293,7 +1293,7 @@ Deno.serve(async (req) => {
           let cidQ = cid;
           if (q.sin_tel_nombre) {
             cidQ = cid + '-' + (i + 1);
-            await sb.from('clientas').upsert({ id: cidQ, nombre: String(q.sin_tel_nombre), tel_key: null, datos: { id: cidQ, tel: '', nombre: String(q.sin_tel_nombre), alias: [], creado: ahoraIso, saldoFavor: 0, historialViejo: [] }, borrado: false, actualizado: ahoraIso });
+            await sb.from('clientas').upsert({ id: cidQ, nombre: String(q.sin_tel_nombre), tel_key: '', datos: { id: cidQ, tel: '', nombre: String(q.sin_tel_nombre), alias: [], creado: ahoraIso, saldoFavor: 0, historialViejo: [] }, borrado: false, actualizado: ahoraIso });
           }
           const hace = (d: number) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 10);
           const pd: any = { id: pid, num, codigo: 'B' + telKey.slice(-3) + num, estado, entrega, liveId: lidQ, clienteId: cidQ, notas: '', avisos: [], descuento: null, saldoAplicado: 0,
