@@ -1740,9 +1740,9 @@ export async function vincularPedido(ctx: Ctx, a: any) {
   if (!ctx.clienta) await cargarClienta(ctx); // 11/12: el reintento del repaso llega sin la ficha cargada (el número puede ya tener ficha)
   const ayer = new Date(Date.now() - 36 * 3600e3).toISOString().slice(0, 10);
   const { data: lvs0 } = await sb.from('lives').select('id,datos').gte('datos->>fecha', ayer).eq('borrado', false);
-  // 11/12: los números de prueba (099000xxx) solo ven los lives del banco, y las clientas reales nunca los ven
+  // 11/12: un número de prueba (099000xxx) solo ve su propio live del banco (lbanco-<tel>…), y las clientas reales nunca ven los del banco
   const deBanco = /^99000\d{3}$/.test(ctx.telKey);
-  const lvs = (lvs0 || []).filter((l: any) => String(l.id).startsWith('lbanco-') === deBanco && l.datos?.tipo !== 'ventas');
+  const lvs = (lvs0 || []).filter((l: any) => (deBanco ? String(l.id).startsWith('lbanco-' + ctx.telKey) : !String(l.id).startsWith('lbanco-')) && l.datos?.tipo !== 'ventas');
   const lids = lvs.map((l: any) => l.id);
   if (!lids.length) return (await dejarEnEspera(ctx, a)) || { ok: false, no_encontrado: true, que_hacer: NO_ENC };
   const { data: ps } = await sb.from('pedidos').select('*').in('live_id', lids).eq('borrado', false).in('estado', ['pendiente', 'listo']);
