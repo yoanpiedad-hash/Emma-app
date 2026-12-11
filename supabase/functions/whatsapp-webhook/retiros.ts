@@ -9,7 +9,7 @@
 //  3. Sin pagar con el plazo vigente → queda como está.
 // Primera corrida (manual, `primera: true`): los pagos pasan a Guardado sin mensaje a la clienta.
 // Registro: config 'retirosNoVino' (prueba: 'retirosNoVinoPrueba'): { corridas: {fecha: ts}, avisados: {pid: fecha} }.
-import { sb, hoyUY, pagado, calcTotal, cargarModelos, guardarPedido, conReintento, notaMas, pruebaDe } from './tools.ts';
+import { sb, hoyUY, pagado, calcTotal, cargarModelos, guardarPedido, conReintento, notaMas, pruebaDe, leerConfig } from './tools.ts';
 import { leerAjustes, api, ultimaEntrada } from './envios.ts';
 
 const TZ = 'America/Montevideo';
@@ -114,6 +114,8 @@ async function casosRetiro(ms: number, soloClienta?: string): Promise<{ casos: C
   const cids = [...new Set(casos.map((x) => x.cid).filter(Boolean))];
   const ult = await ultimoVivoDe(cids);
   for (const x of casos) x.viejo = esViejo(x.live, ult.get(x.cid));
+  // 11/12 · modo limpieza: sin alertas de pagos de pedidos de vivos anteriores al 09/12 (los pagos que no vinieron se mueven igual).
+  if ((await leerConfig()).modoLimpieza !== false) for (let i = casos.length - 1; i >= 0; i--) { const x = casos[i]; if (!x.pago && String(x.live?.fecha || '').slice(0, 10) < '2026-12-09') casos.splice(i, 1); }
   const cli = new Map<string, any>();
   for (let i = 0; i < cids.length; i += 200) { const { data: cs } = await sb.from('clientas').select('id,nombre,tel_key,datos').in('id', cids.slice(i, i + 200)); (cs || []).forEach((c: any) => cli.set(c.id, c)); }
   return { casos, cli };

@@ -297,7 +297,7 @@
   },
   {
    "id": "AL06",
-   "nombre": "Juntar con el paquete de otra clienta → derivado de entrega → 📦 al equipo; 1 h después sin resolver → ⏰ re-aviso una vez",
+   "nombre": "Juntar con el paquete de otra clienta → derivado de entrega (pedido pago) → 📦 en el momento; en el resumen de las 13 sigue sin respuesta",
    "tanda": "AL",
    "fixture": {
     "nombre": "Lucia Prueba",
@@ -341,21 +341,22 @@
       ]
      },
      "alertas": {
-      "ahora": "__AHORA_MAS_61__"
+      "ahora": "__MANANA_ISO__T16:05:00Z"
      }
     }
    ],
    "espera": {
     "alertas": [
      "📦 Entrega para mañana",
-     "Lucia Prueba",
-     "Sigue sin respuesta"
+     "\"estado\": \"enviado\"",
+     "Resumen de las 13:00",
+     "Sin respuesta hace más de 1 h"
     ]
    }
   },
   {
    "id": "AL07",
-   "nombre": "Lo mismo a la noche (00:30) → la 📦 queda en cola y sale a las 8",
+   "nombre": "Lo mismo a la noche (00:30) → la 📦 queda en cola y va en el resumen de las 8 (sin 'sin respuesta' todavía)",
    "tanda": "AL",
    "fixture": {
     "nombre": "Lucia Prueba",
@@ -407,10 +408,181 @@
    "espera": {
     "alertas": [
      "📦 Entrega para mañana",
-     "deCola"
+     "\"enResumen\": \"08:00\"",
+     "Resumen de las 08:00"
     ],
     "alertas_no": [
-     "Sigue sin respuesta"
+     "Sin respuesta hace"
+    ]
+   }
+  },
+  {
+   "id": "AL08",
+   "nombre": "💸 no sale en el momento: va en el resumen de las 13 (un solo mensaje)",
+   "tanda": "AL",
+   "fixture": {
+    "nombre": "Carla Prueba",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 31,
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ]
+     },
+     {
+      "num": 44,
+      "prendas": [
+       [
+        "BLUSA",
+        990,
+        1
+       ]
+      ]
+     },
+     {
+      "num": 46,
+      "prendas": [
+       [
+        "CAMPERA",
+        1490,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ]
+     },
+     "texto": "listo te pague",
+     "comprobante": {
+      "monto": 2890
+     }
+    },
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ]
+     },
+     "alertas": {
+      "ahora": "__MANANA_ISO__T16:05:00Z"
+     }
+    }
+   ],
+   "espera": {
+    "alertas": [
+     "\"estado\": \"resumen\"|\"enResumen\": \"13:00\"",
+     "Resumen de las 13:00",
+     "Pagos sin aplicar"
+    ]
+   }
+  },
+  {
+   "id": "AL09",
+   "nombre": "Con vivo en curso no sale nada; al terminar, un resumen",
+   "tanda": "AL",
+   "fixture": {
+    "nombre": "Carla Prueba",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 31,
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ]
+     },
+     {
+      "num": 44,
+      "prendas": [
+       [
+        "BLUSA",
+        990,
+        1
+       ]
+      ]
+     },
+     {
+      "num": 46,
+      "prendas": [
+       [
+        "CAMPERA",
+        1490,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ]
+     },
+     "texto": "listo te pague",
+     "comprobante": {
+      "monto": 2890
+     }
+    },
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ],
+      "vivoPrueba": true
+     },
+     "alertas": {
+      "ahora": "__MANANA_ISO__T16:05:00Z"
+     }
+    },
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ]
+     },
+     "alertas": {
+      "ahora": "__MANANA_ISO__T16:10:00Z"
+     }
+    }
+   ],
+   "espera": {
+    "alertas": [
+     "terminó el vivo",
+     "Pagos sin aplicar"
+    ],
+    "alertas_no": [
+     "Resumen de las 13:00"
     ]
    }
   }
