@@ -255,3 +255,11 @@ Se arma en sus propias cuentas (otro GitHub, otro Supabase), con base vacía. Ca
 - Misma clienta y mismo tema: una vez por día (`repetida`). Modo limpieza: sin alertas de pagos de pedidos de vivos anteriores al 09/12 (`LIMPIEZA_ALERTAS`, `soloViejos`; retiros.ts saca esos sin pagar de "No vino ni pagó").
 - Banco: `casos-alertas.json` AL06–AL09.
 
+
+## Vincular a quien se presenta en el vivo (11/12, v142, `app.ts` + `tools.ts`)
+- **Publicado 10/12 23:06:** Mabel v142 fijada a `f8b38ef7ef6bf24d3bc038fdf34844f4a40ce8d9`. Volver atrás: v141 `c2795a5817a4134756bd30f559fd4f7c5f7ae923`. Comprobado: Mabel contesta, chat madre contesta, repaso 200.
+- Caso vivo 10/12 (#4, #12, #21): "Hola chicas, soy X" y el modelo no llamaba a `vincular_pedido`. Ahora lo hace el código **antes del modelo** (`atender`): con vivo en curso o terminado hace menos de 3 h (`vivoReciente`: botón apagado y último pedido del `liveActualId` cargado hace < 3 h; la hora sale del id del pedido, `creadoPedido`) y el número sin pedido en ese vivo, saca el nombre del mensaje (`nombreCandidato`: "soy / me llamo / mi usuario es …", o un mensaje corto de 1 a 3 palabras que parece un nombre; sin saludos, "de tiktok" ni emojis) y llama `vincularPedido`. Encontrado → confirma y "¡Gracias por confirmar tu pedido bella! 🫶"; no aparece → espera callada (reintento cada minuto en el repaso, `buscarDeNuevo`). Línea `vincTxt` en el contexto: nunca "estamos en vivo, conectate" a quien se presenta.
+- Número con otra ficha: el pedido pasa a esa ficha y la ficha sin teléfono que quedó vacía se marca `borrado` (si no tiene otros pedidos, saldo ni pagos sin aplicar; `unidaA`). El reintento carga la ficha del número (antes podía dejar el teléfono en dos fichas).
+- Nombres genéricos de TikTok (`nombreGenerico`: "usuario no encontrado", "usuario de TikTok"): solo si hay UN pedido sin teléfono con ese nombre cargado ±10 min del mensaje; más de uno → pregunta qué compró; no se usan como alias.
+- Los números de prueba (099000xxx) solo ven su propio live del banco (`lbanco-<tel>…`) y las clientas reales nunca ven los del banco. `vincularPedido` ya no mira lives `ventas`.
+- Banco: `casos-vincular.json` (VI01–VI05; fixture `sin_ficha`, pedido `sin_tel_nombre` = ficha sin teléfono `cb<tel>-N`, `creado_hace_min`; paso `buscar: true` corre el reintento sin mandar; chequeo `fichas`).
