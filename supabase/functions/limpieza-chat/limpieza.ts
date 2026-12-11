@@ -32,13 +32,19 @@ async function leerClienta(A: Record<string, string>, tel: string, peds: PedidoI
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return j({});
-  const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-  const { data: u } = await sb.auth.getUser(jwt);
-  if (!u?.user) return j({ ok: false, error: 'sin sesión' }, 401);
-  const { data: m } = await sb.from('miembros').select('user_id').eq('user_id', u.user.id).maybeSingle();
-  if (!m) return j({ ok: false, error: 'no es del equipo' }, 403);
   const body = await req.json().catch(() => ({}));
+  // Prueba desde el SQL Editor (net.http_post con la clave del Vault 'repaso_clave'): SOLO números de prueba 099000xxx.
+  const ck = req.headers.get('x-mabel-repaso') || '';
+  const prueba = ck.length >= 24 && (await sb.rpc('clave_ok', { p_nombre: 'repaso_clave', p_clave: ck }).then((r: any) => r.data === true, () => false));
+  if (!prueba) {
+    const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    const { data: u } = await sb.auth.getUser(jwt);
+    if (!u?.user) return j({ ok: false, error: 'sin sesión' }, 401);
+    const { data: m } = await sb.from('miembros').select('user_id').eq('user_id', u.user.id).maybeSingle();
+    if (!m) return j({ ok: false, error: 'no es del equipo' }, 403);
+  }
   const items = (Array.isArray(body.items) ? body.items : []).slice(0, 6);
+  if (prueba && items.some((it: any) => !/^99000\d{3}$/.test(telKeyDe(String(it?.tel || ''))))) return j({ ok: false, error: 'en prueba solo números 099000xxx' }, 403);
   if (!items.length) return j({ ok: false, error: 'nada para leer' }, 400);
   const { data: aj } = await sb.from('mabel_ajustes').select('clave,valor');
   const A = Object.fromEntries((aj || []).map((r: any) => [r.clave, String(r.valor || '')]));
