@@ -243,6 +243,7 @@ export async function buscarPedido(ctx: Ctx) {
   }
   // 5/11: para cambios — pedidos ya enviados/entregados en los últimos 21 días, con los días que pasaron desde que salieron
   let enviados_recientes: any[] = [];
+  let cambios: any = null;
   let como_la_otra_vez: any = null, como_la_otra_vez_no: string | null = null;
   if (ctx.clientas.length) {
     const { data: en } = await sb.from('pedidos').select('*').in('clienta_id', ctx.clientas.map((k) => k.id)).eq('borrado', false).eq('estado', 'enviado');
@@ -291,9 +292,12 @@ export async function buscarPedido(ctx: Ctx) {
       if (ci) return { numero: p.num, etiqueta_impresa_el: f, dias_desde_la_etiqueta: dias, entrega: entregaEf(p, c), prendas: (p.prendas || []).map((x: any) => x.nombre).filter(Boolean), ...ci };
       return { numero: p.num, etiqueta_impresa_el: f, dias_desde_la_etiqueta: dias, entrega: entregaEf(p, c), prendas: (p.prendas || []).map((x: any) => x.nombre).filter(Boolean), salida_confirmada: confirmada, ...(confirmada ? {} : { fecha_esperada_de_salida: esperada, fecha_esperada_vencida: vencida, que_decir: vencida ? 'SOLO si pregunta dónde está o cuándo sale este pedido (no si habla de un cambio: si ya tiene la prenda, le llegó): decile "Tu pedido ya está pronto para despachar, te paso con Yanaina para que te diga con exactitud" y pasá a Yanaina (entrega, con_frase_propia). NO digas que ya salió.' : 'SOLO si pregunta dónde está o cuándo sale: NO digas que ya salió; decile que sale en la fecha esperada.' }) };
     }).filter((x) => x.dias_desde_la_etiqueta !== null && (x.dias_desde_la_etiqueta as number) <= 21).sort((a, b) => (a.dias_desde_la_etiqueta as number) - (b.dias_desde_la_etiqueta as number));
+    // 12/12 (cambios): plazo de 7 días desde que recibió el pedido, zona por los últimos 3 pedidos y qué prenda.
+    try { cambios = await cambiosInfo(ctx, c, en || [], fotosEquipo, paqDe, hoyF); } catch (e) { console.error('cambiosInfo:', (e as Error).message || e); }
   }
   return {
     enviados_recientes,
+    ...(cambios ? { cambios } : {}),
     como_la_otra_vez,
     ...(como_la_otra_vez_no ? { como_la_otra_vez_no } : {}),
     clienta_encontrada: !!c,
@@ -2358,4 +2362,57 @@ export function horariosRetiroTexto(c: any) {
   const hs = (Array.isArray(c.horariosRetiro) ? c.horariosRetiro : []).filter((x: any) => x?.fecha >= hoy && !sinSalida(c, x.fecha, 'retiro')).sort((a: any, b: any) => a.fecha.localeCompare(b.fecha)).slice(0, 14);
   if (!hs.length) return 'HORARIOS DE RETIRO: no hay ninguno cargado. No des horario: "Dale bella, escribinos un día antes para coordinar".';
   return 'HORARIOS DE RETIRO CARGADOS (decí siempre el día con nombre y fecha): ' + hs.map((x: any) => (x.fecha === hoy ? 'HOY ' : '') + dia(x.fecha) + ': ' + (x.cerrado ? 'sin retiro' : 'de ' + x.desde + ' a ' + x.hasta + ' hs')).join('; ') + '. Para un día que no está en la lista no des horario: "Dale bella, escribinos un día antes para coordinar".';
+}
+
+// ─── Cambios (12/12) ──────────────────────────────────────────
+// Plazo de 7 días desde que recibió el pedido: agencia = desde que el equipo le mandó la foto del comprobante de envío;
+// cadetería = desde el día siguiente a la salida (Grisal); retiro = desde el día que retiró (marcado enviado).
+// Zona: cómo recibió sus últimos 3 pedidos (cadetería/retiro = Montevideo; agencia fuera de Montevideo = interior; mezclado o sin datos = preguntar).
+export const PLAZO_CAMBIO = 7;
+const diasEntre = (desde: string, hasta: string) => Math.round((Date.parse(hasta + 'T12:00:00Z') - Date.parse(desde + 'T12:00:00Z')) / 864e5);
+const masUnDia = (f: string) => new Date(Date.parse(f + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
+const esMvd = (x: any) => /montevideo/i.test(String(x || ''));
+export function zonaDeEntregas(ents: { entrega: string; depto?: string; ciudad?: string }[]): 'montevideo' | 'interior' | 'preguntar' {
+  const zs = ents.map((e) => e.entrega === 'cadeteria' || e.entrega === 'retiro' ? 'montevideo'
+    : e.entrega === 'agencia' ? (esMvd(e.depto) || (!e.depto && esMvd(e.ciudad)) ? 'montevideo' : (e.depto || e.ciudad) ? 'interior' : '') : '');
+  if (!zs.length || zs.some((z) => !z)) return 'preguntar';
+  return zs.every((z) => z === zs[0]) ? zs[0] as any : 'preguntar';
+}
+export function plazoCambio(entrega: string, enviado: string | null, salidaCadete: string | null, fotoEquipo: string | null, hoyF: string) {
+  if (!enviado) return { recibido: false };
+  let desde: string | null = null;
+  if (entrega === 'agencia') desde = fotoEquipo || (diasEntre(enviado, hoyF) > 5 ? enviado : null);   // sin la foto: cuenta desde la salida si ya pasaron más de 5 días (como salida_confirmada)
+  else if (entrega === 'cadeteria') desde = masUnDia(salidaCadete || enviado);
+  else desde = enviado;
+  if (!desde) return { recibido: true, en_plazo: true, plazo_corre_desde_el_comprobante: true };   // agencia sin la foto del comprobante todavía: el plazo no empezó
+  const dias = Math.max(0, diasEntre(desde, hoyF));
+  return { recibido: true, plazo_desde: desde, dias_desde_que_lo_recibio: dias, en_plazo: dias <= PLAZO_CAMBIO };
+}
+async function cambiosInfo(ctx: Ctx, c: any, en: any[], fotosEquipo: string[], paqDe: Map<string, any>, hoyF: string) {
+  const ids = ctx.clientas.map((k) => k.id);
+  const { data: todos } = await sb.from('pedidos').select('id,estado,entrega,datos').in('clienta_id', ids).eq('borrado', false).limit(200);
+  const fc = (p: any) => String(p.fechas?.enviado || p.fechas?.creado || '');
+  const validos = (todos || []).filter((r: any) => r.datos && !r.datos.cambio && !['liberado', 'abandonado'].includes(r.estado) && (r.datos.prendas || []).length)
+    .sort((a: any, b: any) => fc(b.datos).localeCompare(fc(a.datos)) || (+b.datos.num || 0) - (+a.datos.num || 0));
+  const ult3 = validos.filter((r: any) => r.entrega && r.entrega !== 'sin_definir').slice(0, 3);
+  const agIds = ult3.filter((r: any) => r.entrega === 'agencia').map((r: any) => r.id), agDe = new Map<string, any>();
+  if (agIds.length) {
+    const { data: ks } = await sb.from('paquetes').select('pedidos,datos').eq('borrado', false).eq('tipo', 'agencia').overlaps('pedidos', agIds).limit(20);
+    for (const k of ks || []) for (const id of k.pedidos || []) agDe.set(id, k.datos?.envio || {});
+  }
+  const fichaD = c?.datos || {};
+  const zona = zonaDeEntregas(ult3.map((r: any) => ({ entrega: r.entrega, depto: agDe.get(r.id)?.depto || (r.entrega === 'agencia' ? fichaD.depto : ''), ciudad: agDe.get(r.id)?.ciudad || (r.entrega === 'agencia' ? fichaD.ciudad : '') })));
+  // último pedido que ya recibió (enviado), el más nuevo
+  const env = (en || []).filter((r: any) => !r.datos?.cambio).sort((a: any, b: any) => fc(b.datos).localeCompare(fc(a.datos)));
+  const u = env[0];
+  let ultimo: any = null;
+  if (u) {
+    const p = u.datos, ent = entregaEf(p, c), f = p.fechas?.enviado || p.fechas?.listo || null, k = paqDe.get(u.id);
+    const tsK = k?.grisalEnviado || k?.grisalCopiado, salida = tsK ? new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(tsK)) : null;
+    const foto = f ? fotosEquipo.filter((x) => x >= new Date(f + 'T00:00:00-03:00').toISOString()).sort()[0] : undefined;
+    const fotoF = foto ? new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(foto)) : null;
+    const prendas = (p.prendas || []).flatMap((x: any) => Array(Math.max(1, +x.qty || 1)).fill(String(x.nombre || '').trim())).filter(Boolean);
+    ultimo = { numero: p.num, entrega: ent, prendas, una_sola_prenda: prendas.length === 1 ? prendas[0] : null, ...plazoCambio(ent, f, salida, fotoF, hoyF) };
+  }
+  return { zona, ultimos_pedidos_entregas: ult3.map((r: any) => r.entrega), ultimo_pedido_recibido: ultimo };
 }
