@@ -293,6 +293,7 @@ Se arma en sus propias cuentas (otro GitHub, otro Supabase), con base vacía. Ca
 - Despacho → "📦 Inventario": pedidos abiertos (pendiente, listo, guardado) de vivos anteriores a hoy (registro de ventas: creados antes de hoy; sin cambios), agrupados por vivo y por número. Contador "Marcados X de Y".
 - Marcar "está acá": QR (📷, con "escanear seguido"), lector USB o buscador de arriba (`abrirPorCodigo` envuelto), número escrito (si se repite, se elige con el nombre de la clienta) o tocar la fila (tocar de nuevo desmarca). Se guarda en el pedido: `p.inventario = {id: 'inv-AAAA-MM-DD', fecha, ts, por, como}`; queda como prueba de que la bolsa existe (chip en la 🧹 Revisión).
 - "🏁 Terminar inventario": los NO marcados → pagos "Ya salió" en lote; sin pagar uno por uno o elegidos, "Ya salió" o "Liberar" (no con pago parcial). Todo con confirmación. Usa `limpAplicar` / `limpRevertir` (limpieza.js): sin stock, sin pagos, sin mensajes; `p.limpieza` lleva `origen: 'inventario'`, `inv`, y en pagos `cuentaVenta: true` (Gestión los sigue contando como venta). ↩️ Deshacer mi último lote.
+- Link directo: `index.html#inventario` (app v94).
 - Liberar desde acá NO devuelve las prendas al stock (igual que la Revisión; decidido por Yoan el 13/12: el stock se limpia aparte más adelante).
 
 ## Cambios: 4 pasos de Mabel (12/12, v145, `cambiosInfo` en tools.ts)

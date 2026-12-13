@@ -326,3 +326,12 @@ inicioHTML = (function (orig) {
     return tmp.innerHTML;
   };
 })(inicioHTML);
+
+// Link directo: …/index.html#inventario abre Despacho → 📦 Inventario
+iniciarApp = (function (orig) {
+  return function () {
+    const r = orig.apply(this, arguments);
+    if (location.hash === '#inventario') { UI.desp.vista = 'inventario'; setTab('despacho'); }
+    return r;
+  };
+})(iniciarApp);
