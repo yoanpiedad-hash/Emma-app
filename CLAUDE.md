@@ -288,3 +288,11 @@ Se arma en sus propias cuentas (otro GitHub, otro Supabase), con base vacía. Ca
 - Los que esperan a propósito (`esperaDe`: `p.esperaPedido` o la última nota ⏸️ "espera el pedido #X" / "para el próximo vivo") quedan en Guardado salvo que el pedido esperado salga pago en la misma carga; van al resumen del equipo (`alertarHook` → `alertarEquipo`, tipo entrega). Si solo hay de esos, Mabel dice "lo reviso con el equipo y te confirmo".
 - El día de salida de lo que sale de Guardado se cuenta desde ahora (no desde el pago viejo).
 - Banco: `casos-guardados.json` (GU01–GU04). Probado en mabel-prueba con el commit `c701444`.
+
+## Cambios: 4 pasos de Mabel (12/12, v145, `cambiosInfo` en tools.ts)
+- **Publicado 12/12 23:03:** Mabel v145 fijada a `fdf88e862cd1757fb18306dc42fcf20326552392`. Volver atrás: v144 `4b3ab50b10da0bfb67da056347ddba631545a53a`. Comprobado: Mabel contesta, chat madre contesta, cuentas de pago, repaso 200.
+- Páginas: `cambios.html` (portada con "Soy de Montevideo" / "Soy del interior"), `cambios-montevideo.html`, `cambios-interior.html`. `linkCambios` sigue apuntando a la portada; Mabel deriva los otros dos (`linksCambiosTexto`, app.ts) o usa `config.linkCambiosMvd` / `linkCambiosInterior`.
+- El estado de la clienta trae `cambios` = { zona (`zonaDeEntregas` de los últimos 3 pedidos: montevideo | interior | preguntar), ultimo_pedido_recibido (prendas, una_sola_prenda, `plazoCambio`) }.
+- Plazo: 7 días. Agencia desde la foto del comprobante de envío (sin foto: en plazo); cadetería desde el día siguiente a la salida; retiro desde que retira. Fuera de plazo: "ese plazo ya pasó", sin Yanaina.
+- Pasos: 1) plazo + "Las prendas de liquidación y con descuento no tienen cambio." 2) qué prenda. 3) link según zona (Montevideo: tienda, o cadete $250 / $375 con pedido; interior: DAC Piedras Blancas o Correo, foto del ticket). 4) cadete: bolsa cerrada con nombre, teléfono y "Para Emma Indumentaria". Pase en silencio "Cambio: pedido #N, <prenda>, devuelve por …". Falla → Yanaina.
+- Saldo a favor (tanda A, en curso): paso 1 de la migración `20261211_saldo_a_favor_paso1.sql` aplicado el 11/12 (tabla `saldo_movimientos`, `privado.saldo_calcular`, tarea `saldo-vencer` 07:30). La app y Mabel todavía no la usan. Deshacer: `20261211_saldo_a_favor_paso1_deshacer.sql`.
