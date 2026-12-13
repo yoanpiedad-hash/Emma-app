@@ -2384,7 +2384,7 @@ export function plazoCambio(entrega: string, enviado: string | null, salidaCadet
   if (entrega === 'agencia') desde = fotoEquipo || (diasEntre(enviado, hoyF) > 5 ? enviado : null);   // sin la foto: cuenta desde la salida si ya pasaron más de 5 días (como salida_confirmada)
   else if (entrega === 'cadeteria') desde = masUnDia(salidaCadete || enviado);
   else desde = enviado;
-  if (!desde) return { recibido: false, plazo_todavia_no_corre: true };
+  if (!desde) return { recibido: true, en_plazo: true, plazo_corre_desde_el_comprobante: true };   // agencia sin la foto del comprobante todavía: el plazo no empezó
   const dias = Math.max(0, diasEntre(desde, hoyF));
   return { recibido: true, plazo_desde: desde, dias_desde_que_lo_recibio: dias, en_plazo: dias <= PLAZO_CAMBIO };
 }
