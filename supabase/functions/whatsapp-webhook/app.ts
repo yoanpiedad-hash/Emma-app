@@ -462,7 +462,7 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
     // 20/11: link a la página de cambios (Config linkCambios). Sin la clave, Mabel no pasa link.
     // 23/11: link del catálogo web (Config linkCatalogo). Con él, "sumar algo sin vivo" se resuelve por el catálogo.
     cfg.linkCatalogo ? 'CATÁLOGO WEB (link para elegir prendas y pedirlas por acá cuando no hay vivo): ' + String(cfg.linkCatalogo) : '',
-    cfg.linkCambios ? 'POLÍTICA DE CAMBIOS (link para pasarle si pregunta por cambios): ' + String(cfg.linkCambios) : '',
+    linksCambiosTexto(cfg), // 12/12: links de cambios (portada, Montevideo, interior)
     // 20/11 (D-3): VIVO siempre dice si hay o no; con vivo, el link fijo (Config linkVivo). TOTAL solo si tiene un pedido de ese vivo.
     !liveActivo ? 'VIVO: no hay vivo en curso. Los totales de los vivos anteriores ya se mandaron: atendé normal (comprobantes, entrega, cuentas si las pide). No digas "cuando termine el vivo" ni pases el link del vivo.'
       : 'VIVO: hay un vivo en curso ahora. Link para conectarse: ' + String(cfg.linkVivo || 'tiktok.com/@emma_indumentaria/live') + '. ' + (!(estado?.pedidos_abiertos || []).some((p: any) => p.fecha_live === liveActivo) ? 'Esta clienta no tiene pedido en este vivo.' : totalEnviado ? 'TOTAL: ya se le mandó el total de su pedido (puede pagar).' : 'TOTAL: todavía NO se le mandó el total de su pedido de este vivo (puede seguir sumando).') + ' Si durante el vivo manda un comprobante o datos de entrega, registralos igual con marcar_pagado o guardar_entrega aunque no tenga pedido o total: quedan anotados y se descuentan o cargan solos cuando salga el total. Nunca digas "quedó por acá" sin registrarlo.',
@@ -1456,3 +1456,13 @@ Deno.serve(async (req) => {
   EdgeRuntime.waitUntil(tareas);
   return new Response('ok'); // Meta necesita la respuesta rápido; el trabajo sigue en segundo plano
 });
+
+/** 12/12: links de cambios. Portada = Config linkCambios; Montevideo e interior salen de ese mismo link
+ *  (cambios.html → cambios-montevideo.html / cambios-interior.html) o de Config linkCambiosMvd / linkCambiosInterior. */
+export function linksCambiosTexto(cfg: any): string {
+  const base = String(cfg?.linkCambios || '').trim();
+  if (!base) return '';
+  const der = (x: string) => /cambios\.html(\?.*)?$/.test(base) ? base.replace(/cambios\.html/, 'cambios-' + x + '.html') : '';
+  const mvd = String(cfg?.linkCambiosMvd || '').trim() || der('montevideo'), int = String(cfg?.linkCambiosInterior || '').trim() || der('interior');
+  return 'LINKS DE CAMBIOS: ' + (mvd && int ? `Montevideo: ${mvd} · Interior: ${int} · Si no se sabe la zona: ${base}` : `todas: ${base}`);
+}
