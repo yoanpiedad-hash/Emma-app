@@ -1285,7 +1285,7 @@ function cuerpoPedido(p, c, live, t, h) {
         <div class="tot-l big"><span>Total</span><span>${fmt(t.total)}</span></div>
       </div>
     </div>
-    <div class="sec"><div class="sec-t">Estado</div><div class="row">${est}</div>${estExtra}${libExtra}</div>
+    <div class="sec"><div class="sec-t">Estado</div><div class="row">${est}</div>${estExtra}${notaGuardadoHTML(p)}${libExtra}</div>
     <div class="sec"><div class="sec-t">Entrega</div><div class="row">${segs}</div>${UI.cadDraft[id] ? cadDraftHTML(p) : detEnt}</div>
     <div class="sec row">
       <button class="b wa" data-act="waPedido" data-id="${id}">💬 WhatsApp</button>
@@ -1631,6 +1631,11 @@ function importarCSVClientes(file) {
 }
 
 // ─── 9. GUARDADOS ─────────────────────────────────────────────
+// 13/12: nota del guardado, opcional, solo para el equipo (sin fecha; Mabel no hace nada distinto)
+function notaGuardadoHTML(p) {
+  if (p.estado !== 'guardado') return '';
+  return `<label class="lb mt">📝 Nota del guardado (para el equipo, opcional)</label><input type="text" maxlength="200" data-chg="notaGuardado" data-id="${p.id}" value="${esc(p.notaGuardado || '')}" placeholder="ej: lo junta con lo del próximo vivo">`;
+}
 function avisosVigentes(p) { const g = p.fechas.guardado || ''; return (p.avisos || []).filter(a => (a.fecha || '') >= g); }
 function renderGuardados() {
   const gs = todosPedidos().filter(p => p.estado === 'guardado').sort((a, b) => (a.fechas.guardado || '').localeCompare(b.fechas.guardado || ''));
@@ -1647,6 +1652,7 @@ function renderGuardados() {
       <div style="flex:1;min-width:180px">
         <div style="font-weight:700;font-size:15px">${esc(c.nombre)} <span class="muted small mono">#${p.num} · ${esc(liveById(p.liveId).nombre)}</span></div>
         <div class="small muted">${fmt(t.total)} · ${t.art} prendas · guardado el ${fechaUY(p.fechas.guardado)}${reg ? ' · <span style="color:var(--tx)">' + reg + '</span>' : ''}</div>
+        ${p.notaGuardado ? `<div class="small">📝 ${esc(p.notaGuardado)}</div>` : ''}
       </div>
       <span class="dia">día ${dia} de 30</span>
       ${btn}
@@ -2134,7 +2140,9 @@ const CHG = {
     }
     const c = c0; const ch = {}; ch[d.f] = el.value; editarClienta(c, ch); if (d.f === 'agencia') render(); },
   cobroMonto: (d, el) => { const p = pedById(d.id); if (!(num(el.value) > 0)) { alert('⚠️ El monto tiene que ser mayor a 0 (si no cobra nada, usá "Envío pago").'); el.value = p.cobroMonto || ''; return; } p.cobroMonto = num(el.value); saveLives(); render(); },
-  importarCSV: (d, el) => el.files[0] && importarCSVClientes(el.files[0])
+  importarCSV: (d, el) => el.files[0] && importarCSVClientes(el.files[0]),
+  // 13/12: nota del guardado (texto libre para el equipo; Mabel no la usa)
+  notaGuardado: (d, el) => { const p = pedById(d.id); if (!p) return; const v = el.value.trim(); if (v) p.notaGuardado = v; else delete p.notaGuardado; saveLives(); toast('✓ Nota guardada'); }
 };
 const INP = {
   mcMonto: el => { UI.cam.monto = el.value; },

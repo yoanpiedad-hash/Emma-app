@@ -101,7 +101,7 @@ cuerpoPedido = function (p, c, live, t, h) {
         <div class="tot-l big"><span>Total</span><span>${fmt(t.total)}</span></div>
       </div>
     </div>
-    <div class="small muted mt">${salida}</div>${typeof libExtraHTML === 'function' ? libExtraHTML(p, c) : ''}
+    <div class="small muted mt">${salida}</div>${notaGuardadoHTML(p)}${typeof libExtraHTML === 'function' ? libExtraHTML(p, c) : ''}
     <div class="sec row">
       <button class="b wa" data-act="waPedido" data-id="${id}">💬 WhatsApp</button>
       <button class="b" data-act="waCli" data-cid="${c.id}" title="Abrir el chat vacío, sin mensaje">💬 Chat</button>

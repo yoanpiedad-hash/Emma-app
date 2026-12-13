@@ -310,7 +310,7 @@ function clientaHTML() {
     return `<div class="dsp-p${on ? ' on' : ''}" data-act="despTog" data-id="${p.id}">
       <span class="dsp-chk">${on ? '✓' : ''}</span><span class="num">#${p.num}</span>
       <div class="pc-main"><div class="small"><b>${esc(l.nombre)}</b> · ${fechaUY(p.fechas.creado || l.fecha, 1)} · ${p.cambio ? p.cambio.art : t.art} art.</div>
-        <div class="pc-sub">${chipPago(p)}${ent !== 'sin_definir' ? ` <span>${ENTREGA_TXT[ent]}</span>` : ''}${esperaTxt(p) ? ` <span class="chip gu">${esc(esperaTxt(p))}</span>` : ''}</div></div>
+        <div class="pc-sub">${chipPago(p)}${ent !== 'sin_definir' ? ` <span>${ENTREGA_TXT[ent]}</span>` : ''}${esperaTxt(p) ? ` <span class="chip gu">${esc(esperaTxt(p))}</span>` : ''}${p.estado === 'guardado' && p.notaGuardado ? ` <span class="chip gu">📝 ${esc(p.notaGuardado)}</span>` : ''}</div></div>
       <div class="pc-tot">${p.cambio ? (p.cambio.cobrar ? fmt(p.cambio.cobrar) : '🔄') : fmt(t.total)}</div>
       <button class="b sm gh" data-act="despVer" data-id="${p.id}" title="Ver detalle">👁️</button></div>`;
   }).join('');
