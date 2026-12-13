@@ -288,3 +288,9 @@ Se arma en sus propias cuentas (otro GitHub, otro Supabase), con base vacía. Ca
 - Los que esperan a propósito (`esperaDe`: `p.esperaPedido` o la última nota ⏸️ "espera el pedido #X" / "para el próximo vivo") quedan en Guardado salvo que el pedido esperado salga pago en la misma carga; van al resumen del equipo (`alertarHook` → `alertarEquipo`, tipo entrega). Si solo hay de esos, Mabel dice "lo reviso con el equipo y te confirmo".
 - El día de salida de lo que sale de Guardado se cuenta desde ahora (no desde el pago viejo).
 - Banco: `casos-guardados.json` (GU01–GU04). Probado en mabel-prueba con el commit `c701444`.
+
+## Inventario de bolsas (13/12, app v93, `inventario.js`)
+- Despacho → "📦 Inventario": pedidos abiertos (pendiente, listo, guardado) de vivos anteriores a hoy (registro de ventas: creados antes de hoy; sin cambios), agrupados por vivo y por número. Contador "Marcados X de Y".
+- Marcar "está acá": QR (📷, con "escanear seguido"), lector USB o buscador de arriba (`abrirPorCodigo` envuelto), número escrito (si se repite, se elige con el nombre de la clienta) o tocar la fila (tocar de nuevo desmarca). Se guarda en el pedido: `p.inventario = {id: 'inv-AAAA-MM-DD', fecha, ts, por, como}`; queda como prueba de que la bolsa existe (chip en la 🧹 Revisión).
+- "🏁 Terminar inventario": los NO marcados → pagos "Ya salió" en lote; sin pagar uno por uno o elegidos, "Ya salió" o "Liberar" (no con pago parcial). Todo con confirmación. Usa `limpAplicar` / `limpRevertir` (limpieza.js): sin stock, sin pagos, sin mensajes; `p.limpieza` lleva `origen: 'inventario'`, `inv`, y en pagos `cuentaVenta: true` (Gestión los sigue contando como venta). ↩️ Deshacer mi último lote.
+- Liberar desde acá NO devuelve las prendas al stock (igual que la Revisión).

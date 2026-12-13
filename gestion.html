@@ -2338,7 +2338,7 @@ function resumenLive(l, costos, pagosMap) {
     if (p.cambio) continue;
     const t = calcPedido(p, l), gs = PM.get(p.id) || [], activo = esActivo(p.estado); r.n++;
     if (!activo) { r.liberado += t.total; r.nLib++; continue; }
-    if (p.limpieza && p.limpieza.accion === 'salio' && p.estado === 'enviado') { r.limpieza = (r.limpieza || 0) + t.total; r.nLimp = (r.nLimp || 0) + 1; continue; }   // 10/12: cerrado en la revisión de pendientes, no cuenta
+    if (p.limpieza && p.limpieza.accion === 'salio' && p.estado === 'enviado' && !p.limpieza.cuentaVenta) { r.limpieza = (r.limpieza || 0) + t.total; r.nLimp = (r.nLimp || 0) + 1; continue; }   // 10/12: cerrado en la revisión de pendientes, no cuenta (13/12: los pagos cerrados en el inventario sí cuentan)
     r.vendido += t.total; r.nVend++; costoPrendas(p.prendas, t.bruto ? t.sub / t.bruto : 1, costos, r);   // la ganancia se calcula sobre lo vendido (1/12)
     r.dPromo += t.dPromo || 0; r.dVip += t.dVip || 0; r.dLive += t.dLive || 0;
     for (const pr of p.prendas || []) { const q = pr.qty || 1; r.prendas += q; if (!pr.stockId) { r.manU += q; r.manP += pr.precio * q; } }

@@ -1154,6 +1154,8 @@ function liberacionesHTML(c) {
 }
 /** Pedido liberado desde el 10/12: motivo y "Fue error del equipo" (no cuenta para la marca 💳 y, si no se avisó, Mabel no le escribe). */
 function libExtraHTML(p, c) {
+  if (p.limpieza && p.limpieza.origen === 'inventario' && p.limpieza.accion === 'liberar' && p.estado === 'liberado') return `<div class="small mt">📦 Liberado en el inventario de bolsas del ${fechaUY(String(p.limpieza.inv || '').slice(4))}: la bolsa no estaba (sin mensaje, no cuenta para la marca)</div>`;
+  if (p.limpieza && p.limpieza.origen === 'inventario' && p.limpieza.accion === 'salio' && p.estado === 'enviado') return `<div class="small mt">📦 Cerrado en el inventario de bolsas del ${fechaUY(String(p.limpieza.inv || '').slice(4))}: la bolsa no estaba, ya salió</div>`;
   if (p.limpieza && p.limpieza.accion === 'liberar' && p.estado === 'liberado') return `<div class="small mt">🧹 Liberado en la revisión de pendientes el ${fechaUY(p.fechas.liberado)} (sin mensaje, no cuenta para la marca)</div>`;
   if (p.limpieza && p.limpieza.accion === 'salio' && p.estado === 'enviado') return '<div class="small mt">🧹 Cerrado en la revisión de pendientes: ya salió (sin pago registrado)</div>';
   if (p.estado !== 'liberado' || p.cambio || !((p.fechas && p.fechas.liberado) >= LIB_DESDE)) return '';
@@ -2270,5 +2272,6 @@ Object.assign(ACT, {
 <script src="ventas.js"></script>
 <script src="cierre.js"></script>
 <script src="limpieza.js"></script>
+<script src="inventario.js"></script>
 </body>
 </html>
