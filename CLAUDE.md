@@ -303,3 +303,9 @@ Se arma en sus propias cuentas (otro GitHub, otro Supabase), con base vacía. Ca
 - Plazo: 7 días. Agencia desde la foto del comprobante de envío (sin foto: en plazo); cadetería desde el día siguiente a la salida; retiro desde que retira. Fuera de plazo: "ese plazo ya pasó", sin Yanaina.
 - Pasos: 1) plazo + "Las prendas de liquidación y con descuento no tienen cambio." 2) qué prenda. 3) link según zona (Montevideo: tienda, o cadete $250 / $375 con pedido; interior: DAC Piedras Blancas o Correo, foto del ticket). 4) cadete: bolsa cerrada con nombre, teléfono y "Para Emma Indumentaria". Pase en silencio "Cambio: pedido #N, <prenda>, devuelve por …". Falla → Yanaina.
 - Saldo a favor (tanda A, en curso): paso 1 de la migración `20261211_saldo_a_favor_paso1.sql` aplicado el 11/12 (tabla `saldo_movimientos`, `privado.saldo_calcular`, tarea `saldo-vencer` 07:30). La app y Mabel todavía no la usan. Deshacer: `20261211_saldo_a_favor_paso1_deshacer.sql`.
+
+## Prendas de Distrito en el live (14/12, app v95, `distrito.js`)
+- La búsqueda de prendas de Pedidos también muestra las de Distrito YF (texto con letras o código `D0007`; los números solos siguen siendo de Emma). Escanear o tipear `D0007` + Enter la carga directo. Se cargan como prenda con `stockId: null` y `codigo: 'D0007'`, nombre "👔 Distrito · …": **no tocan el stock de Emma**.
+- `disTic` (cada 3 s) compara lo de Distrito de cada pedido activo con lo último mandado (`localStorage.emma_distrito_sync`) y llama `puente_sync` en la base de Distrito (declarativa: liberado/abandonado/borrado = devuelve todo). Si Distrito no responde, la prenda queda en el pedido y reintenta a los 20 s.
+- Clave del puente: `config.puenteDistritoClave` (solo miembros; las copias la redactan). Sin clave, `distrito.js` no hace nada. En Distrito solo está su hash (`privado.puente`).
+- Pendiente: mandar los pagos (`puente_pago`); la ganancia del live cuenta esas prendas sin costo.
