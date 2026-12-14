@@ -2282,12 +2282,13 @@ const gastosDe = liveId => ((cfg('gastosLive', null) || {})[liveId]) || [];
 function guardarGastos(liveId, arr) { const g = Object.assign({}, cfg('gastosLive', null) || {}); if (arr.length) g[liveId] = arr; else delete g[liveId]; saveConfig({ gastosLive: g }); }
 function gananciaLiveHTML(live, r) {
   const gan = r.ventaConCosto - r.costo, pk = packPedido(), packTot = r.nVend * pk, gs = gastosDe(live.id), extras = gs.reduce((s, x) => s + num(x.monto), 0);
-  const real = gan - packTot - extras, id = esc(live.id);
+  const com = Math.round(r.dis.vendido * DIS_COMISION), real = gan + com - packTot - extras, id = esc(live.id);
   return `<div class="card"><div class="card-t">💰 Ganancia real del live</div>
     ${r.prov && r.prov.size ? `<div class="alert pe mb">⚠️ Costos provisorios: ${[...r.prov].map(n => 'la importación ' + esc(n)).join(' y ')} todavía no llegó completa.</div>` : ''}
     <div class="gl"><span>Venta de prendas con costo <span class="muted small">(${r.nVend} pedidos vendidos, sin los liberados)</span></span><b class="mono">${fmt(r.ventaConCosto)}</b></div>${r.nLimp ? `<div class="small muted" style="margin:-2px 0 4px">🧹 ${r.nLimp} pedido${r.nLimp > 1 ? 's' : ''} cerrado${r.nLimp > 1 ? 's' : ''} en la revisión de pendientes (${fmt(r.limpieza)}) no cuentan.</div>` : ''}
     <div class="gl"><span>− Costo de esas prendas</span><b class="mono c-li">−${fmt(r.costo).replace('$', '$')}</b></div>
     <div class="gl"><span><b>= Ganancia por prendas</b> <span class="muted small">(margen ${pctTxt(r.ventaConCosto ? gan / r.ventaConCosto * 100 : 0)})</span></span><b class="mono">${fmt(gan)}</b></div>
+    ${r.dis.u ? `<div class="gl"><span>+ Comisión por prendas de Distrito <span class="muted small">(10 % de ${fmt(r.dis.vendido)} vendido)</span></span><b class="mono c-ok">+${fmt(com)}</b></div>` : ''}
     <div class="gl"><span>− Packaging: ${r.nVend} pedidos × $<input class="in-xs" type="number" inputmode="numeric" id="vt-pack" data-chg="vtPack" value="${pk}"></span><b class="mono c-li">−${fmt(packTot)}</b></div>
     ${gs.map(x => `<div class="gl"><span>− ${esc(x.desc)} <button class="b sm gh" data-act="gastoDel" data-live="${id}" data-id="${esc(x.id)}" title="Quitar">✕</button></span><b class="mono c-li">−${fmt(x.monto)}</b></div>`).join('')}
     <div class="row mt"><input id="vg-desc" class="grow" placeholder="Gasto extra (ej: Ayudante, Uber, flete)" data-enter="gastoAdd" data-live="${id}" style="min-width:160px"><input id="vg-monto" type="number" inputmode="numeric" placeholder="$" style="width:110px" data-enter="gastoAdd" data-live="${id}"><button class="b" data-act="gastoAdd" data-live="${id}">+ Sumar gasto</button></div>
@@ -2316,8 +2317,12 @@ function calcPedido(p, live) {
   const saldo = Math.min(p.saldoAplicado || 0, sub);
   return { bruto, art, desc, sub, total: sub - saldo };
 }
+/** 14/12: prenda de Distrito vendida en el live (sin stock de Emma, código D0001). No es de Emma: va aparte. */
+const esDistrito = pr => !!pr && !pr.stockId && /^D\d{4}$/i.test(String(pr.codigo || '').trim());
+const DIS_COMISION = 0.10;
 function costoPrendas(prendas, factor, costos, acc) {
   for (const pr of prendas || []) {
+    if (esDistrito(pr)) continue;
     const q = pr.qty || 1, u = pr.stockId && costos.get(pr.stockId);
     if (u) { acc.costo += u * q; acc.ventaConCosto += pr.precio * q * factor; if (costos.provisorio && costos.provisorio.has(pr.stockId)) (acc.prov = acc.prov || new Set()).add(costos.provisorio.get(pr.stockId)); } else acc.sinCosto += q;
   }
@@ -2333,24 +2338,31 @@ function cobradoP(p, gs) {
 function resumenLive(l, costos, pagosMap) {
   const PM = pagosMap || pagosPorPedido();
   const r = { n: 0, vendido: 0, nVend: 0, cobrado: 0, nCob: 0, porCobrar: 0, nPor: 0, sinPago: 0, nSinPago: 0, guardado: 0, nGua: 0, liberado: 0, nLib: 0, prendas: 0, manU: 0, manP: 0,
-    costo: 0, ventaConCosto: 0, sinCosto: 0, transf: 0, envios: 0, ajustes: 0, cuentas: new Map(), salidas: { retiro: 0, agencia: 0, cadeteria: 0, otro: 0 }, paraArmar: 0, dPromo: 0, dVip: 0, dLive: 0 };
+    costo: 0, ventaConCosto: 0, sinCosto: 0, transf: 0, envios: 0, ajustes: 0, cuentas: new Map(), salidas: { retiro: 0, agencia: 0, cadeteria: 0, otro: 0 }, paraArmar: 0, dPromo: 0, dVip: 0, dLive: 0,
+    dis: { u: 0, n: 0, vendido: 0, cobrado: 0, porCobrar: 0 } };
   for (const p of l.pedidos || []) {
     if (p.cambio) continue;
     const t = calcPedido(p, l), gs = PM.get(p.id) || [], activo = esActivo(p.estado); r.n++;
     if (!activo) { r.liberado += t.total; r.nLib++; continue; }
     if (p.limpieza && p.limpieza.accion === 'salio' && p.estado === 'enviado' && !p.limpieza.cuentaVenta) { r.limpieza = (r.limpieza || 0) + t.total; r.nLimp = (r.nLimp || 0) + 1; continue; }   // 10/12: cerrado en la revisión de pendientes, no cuenta (13/12: los pagos cerrados en el inventario sí cuentan)
-    r.vendido += t.total; r.nVend++; costoPrendas(p.prendas, t.bruto ? t.sub / t.bruto : 1, costos, r);   // la ganancia se calcula sobre lo vendido (1/12)
+    // 14/12: lo de Distrito (precio de lista de la prenda, igual que lo que recibe Distrito) va aparte; vendido, cobrado y por cobrar quedan solo de Emma
+    let dU = 0, dM = 0;
+    for (const pr of p.prendas || []) if (esDistrito(pr)) { const q = pr.qty || 1; dU += q; dM += (+pr.precio || 0) * q; }
+    dM = Math.min(dM, Math.max(0, t.total));
+    const tot = t.total - dM;
+    if (dU) { r.dis.u += dU; r.dis.n++; r.dis.vendido += dM; if (p.pago && !p.cambio) r.dis.cobrado += dM; else r.dis.porCobrar += dM; }
+    r.vendido += tot; r.nVend++; costoPrendas(p.prendas, t.bruto ? t.sub / t.bruto : 1, costos, r);   // la ganancia se calcula sobre lo vendido (1/12)
     r.dPromo += t.dPromo || 0; r.dVip += t.dVip || 0; r.dLive += t.dLive || 0;
-    for (const pr of p.prendas || []) { const q = pr.qty || 1; r.prendas += q; if (!pr.stockId) { r.manU += q; r.manP += pr.precio * q; } }
+    for (const pr of p.prendas || []) { if (esDistrito(pr)) continue; const q = pr.qty || 1; r.prendas += q; if (!pr.stockId) { r.manU += q; r.manP += pr.precio * q; } }
     const salio = p.estado === 'enviado';
     if (salio) { const tp = (p.salida && p.salida.tipo) || p.entrega; if (r.salidas[tp] !== undefined) r.salidas[tp]++; else r.salidas.otro++; }
     if (cobradoP(p, gs)) {
-      r.cobrado += t.total; r.nCob++;
+      r.cobrado += tot; r.nCob++;
       if (!salio) r.paraArmar++;
       for (const g of gs) { const m = +g.monto || 0; r.transf += m; r.envios += +g.envio || 0; r.ajustes += +g.ajuste || 0; r.cuentas.set(g.cuenta || '¿?', (r.cuentas.get(g.cuenta || '¿?') || 0) + m); }
-    } else if (salio) { r.sinPago += t.total; r.nSinPago++; }
-    else if (p.estado === 'guardado') { r.guardado += t.total; r.nGua++; }
-    else { r.porCobrar += t.total; r.nPor++; }
+    } else if (salio) { r.sinPago += tot; r.nSinPago++; }
+    else if (p.estado === 'guardado') { r.guardado += tot; r.nGua++; }
+    else { r.porCobrar += tot; r.nPor++; }
   }
   r.pendiente = r.porCobrar; r.nPen = r.nPor;
   // Lives archivados en Pedidos: el detalle de los pedidos cerrados ya no está, pero queda su resumen.
@@ -2367,10 +2379,10 @@ function resumenLive(l, costos, pagosMap) {
 }
 function balanceMensual(costos) {
   const M = new Map();
-  const g = ym => { if (!M.has(ym)) M.set(ym, { ym, lives: 0, nLives: 0, mostr: 0, cambios: 0, costo: 0, ventaConCosto: 0, sinCosto: 0, compras: 0, gastos: 0 }); return M.get(ym); };
+  const g = ym => { if (!M.has(ym)) M.set(ym, { ym, lives: 0, nLives: 0, mostr: 0, cambios: 0, comDis: 0, costo: 0, ventaConCosto: 0, sinCosto: 0, compras: 0, gastos: 0 }); return M.get(ym); };
   const pk = packPedido();
   const PM = pagosPorPedido();
-  DB.lives.forEach(l => { const r = resumenLive(l, costos, PM), row = g(mesDe(l.fecha)); row.nLives++; row.lives += r.cobrado; row.costo += r.costo; row.ventaConCosto += r.ventaConCosto; row.sinCosto += r.sinCosto; row.gastos += r.nVend * pk + gastosDe(l.id).reduce((s, x) => s + num(x.monto), 0); });
+  DB.lives.forEach(l => { const r = resumenLive(l, costos, PM), row = g(mesDe(l.fecha)); row.nLives++; row.lives += r.cobrado + Math.round(r.dis.cobrado * DIS_COMISION); row.comDis += Math.round(r.dis.vendido * DIS_COMISION); row.costo += r.costo; row.ventaConCosto += r.ventaConCosto; row.sinCosto += r.sinCosto; row.gastos += r.nVend * pk + gastosDe(l.id).reduce((s, x) => s + num(x.monto), 0); });
   DB.mostrador.forEach(v => {
     const row = g(mesDe(v.fecha));
     if (v.tipo === 'venta') { row.mostr += +v.total || 0; costoPrendas(v.prendas, 1, costos, row); }
@@ -2402,6 +2414,14 @@ function renderVentas() {
         ${tile('Liberado', fmt(r.liberado), 'c-li', `${r.nLib} pedidos`)}
         ${tile('Ticket promedio', act ? fmt(r.vendido / act) : '—', '')}
       </div>
+      ${r.dis.u ? `<div class="sec-t">👔 Prendas de Distrito <span class="muted small">(no suman en lo de arriba)</span></div>
+      <div class="tiles">
+        ${tile('Vendido', fmt(r.dis.vendido), 'c-ac', `${r.dis.u} prenda${r.dis.u === 1 ? '' : 's'} · ${r.dis.n} pedido${r.dis.n === 1 ? '' : 's'}`)}
+        ${tile('Cobrado', fmt(r.dis.cobrado), 'c-ok', `falta cobrar ${fmt(r.dis.porCobrar)}`)}
+        ${tile('Comisión Emma 10 %', fmt(Math.round(r.dis.cobrado * DIS_COMISION)), '', 'de lo cobrado')}
+        ${tile('A pasar a Distrito', fmt(r.dis.cobrado - Math.round(r.dis.cobrado * DIS_COMISION)), 'c-pe', '90 % de lo cobrado')}
+      </div>
+      <div class="small muted">Los cobros por cuenta de abajo son la plata que entró, así que incluyen lo de Distrito.</div>` : ''}
       ${r.archivados ? `<div class="small muted mt">📦 Incluye ${r.archivados} pedidos archivados en Pedidos (solo totales).</div>` : ''}
       <div class="grid2 mt">
         <div><div class="sec-t">💳 Cobros por cuenta</div>
@@ -2429,9 +2449,9 @@ function renderVentas() {
   const bm = balanceMensual(costos);
   html += `<div class="card"><div class="card-t">📅 Balance mensual</div>
     <table class="rt"><thead><tr><th>Mes</th><th class="n">Lives (cobrado)</th><th class="n">Mostrador</th><th class="n">Total ingresos</th><th class="n">Costo vendido*</th><th class="n">Ganancia bruta*</th><th class="n">Packaging + gastos</th><th class="n">Ganancia real*</th><th class="n">Compras del mes</th></tr></thead><tbody>
-    ${bm.map(m => { const ing = m.lives + m.mostr + m.cambios, gan = m.ventaConCosto - m.costo; return `<tr><td data-l="" class="full"><b>${mesTxt(m.ym)}</b> <span class="muted small">${m.nLives} lives</span></td><td data-l="Lives (cobrado)" class="n c-ok">${fmt(m.lives)}</td><td data-l="Mostrador" class="n">${fmt(m.mostr + m.cambios)}</td><td data-l="Total ingresos" class="n c-ac"><b>${fmt(ing)}</b></td><td data-l="Costo vendido*" class="n">${fmtD(m.costo)}</td><td data-l="Ganancia bruta*" class="n c-ok">${m.costo ? fmt(gan) : '—'}</td><td data-l="Packaging + gastos" class="n c-li">${fmtD(m.gastos)}</td><td data-l="Ganancia real*" class="n ${gan - m.gastos >= 0 ? 'c-ok' : 'c-li'}"><b>${m.costo ? fmt(gan - m.gastos) : '—'}</b></td><td data-l="Compras del mes" class="n c-pe">${fmtD(m.compras)}</td></tr>`; }).join('')}
+    ${bm.map(m => { const ing = m.lives + m.mostr + m.cambios, gan = m.ventaConCosto - m.costo + m.comDis; return `<tr><td data-l="" class="full"><b>${mesTxt(m.ym)}</b> <span class="muted small">${m.nLives} lives</span></td><td data-l="Lives (cobrado)" class="n c-ok">${fmt(m.lives)}</td><td data-l="Mostrador" class="n">${fmt(m.mostr + m.cambios)}</td><td data-l="Total ingresos" class="n c-ac"><b>${fmt(ing)}</b></td><td data-l="Costo vendido*" class="n">${fmtD(m.costo)}</td><td data-l="Ganancia bruta*" class="n c-ok">${m.costo ? fmt(gan) : '—'}</td><td data-l="Packaging + gastos" class="n c-li">${fmtD(m.gastos)}</td><td data-l="Ganancia real*" class="n ${gan - m.gastos >= 0 ? 'c-ok' : 'c-li'}"><b>${m.costo ? fmt(gan - m.gastos) : '—'}</b></td><td data-l="Compras del mes" class="n c-pe">${fmtD(m.compras)}</td></tr>`; }).join('')}
     </tbody></table>
-    <p class="small muted mt">* Estimado con el costo de la última compra de cada artículo, solo sobre prendas con costo cargado (las manuales y las del stock viejo sin compra no entran). Mostrador incluye lo cobrado por diferencia en cambios.</p></div>`;
+    <p class="small muted mt">* Estimado con el costo de la última compra de cada artículo, solo sobre prendas con costo cargado (las manuales y las del stock viejo sin compra no entran). Mostrador incluye lo cobrado por diferencia en cambios. Lives: solo lo de Emma más el 10 % de las prendas de Distrito (lo cobrado; en la ganancia, el 10 % de lo vendido).</p></div>`;
   // Mostrador
   const meses = [...new Set(DB.mostrador.map(v => mesDe(v.fecha)).concat([mesDe(hoyISO())]))].sort().reverse();
   if (!UI.vt.mes || !meses.includes(UI.vt.mes)) UI.vt.mes = meses[0];
