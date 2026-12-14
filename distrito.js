@@ -163,4 +163,65 @@ function disTic() {
   }
 }
 setInterval(disTic, 3000);
+
+// ─── Pagos hacia Distrito (14/12) ─────────────────────────────
+// Cuando un pedido con prendas de Distrito queda pago (p.pago), le avisa a Distrito qué se cobró de esas prendas.
+// Si se anula el pago, se libera o se borra el pedido, lo anula allá. Va aparte del apartado: si falla, el apartado sigue igual.
+const DIS_LS_PAGO = 'emma_distrito_pago';
+function disMemPago() { try { return JSON.parse(localStorage.getItem(DIS_LS_PAGO) || '{}') || {}; } catch (e) { return {}; } }
+function disGuardarMemPago(m) { try { localStorage.setItem(DIS_LS_PAGO, JSON.stringify(m)); } catch (e) {} }
+function disMedio(cuenta) {
+  const c = String(cuenta || '');
+  if (c.includes('+')) return 'mixto';
+  if (/efectivo/i.test(c)) return 'efectivo';
+  if (/mercado\s*pago/i.test(c)) return 'mercadopago';
+  return 'transferencia';
+}
+function disPagoDe(p) {
+  if (!p || !p.pago || !esActivo(p.estado)) return null;
+  const t = {};
+  for (const pr of p.prendas || []) if (esPrDis(pr)) {
+    const c = pr.codigo.toUpperCase(), precio = Math.max(0, Math.round(+(pr.precio ?? pr.precioLista) || 0)), k = c + '|' + precio;
+    t[k] = t[k] || { codigo: c, qty: 0, precio }; t[k].qty += Math.max(1, +pr.qty || 1);
+  }
+  const items = Object.keys(t).sort().map(k => t[k]);
+  return items.length ? { medio: disMedio(p.pago.cuenta), items } : null;
+}
+async function disPagoSync(pid, liveFecha, pago, psig, mem) {
+  DIS.pagoEnCurso.add(pid);
+  try {
+    const { data, error } = await disCliente().rpc('puente_pago', { clave: disClave(), pedido_id: pid, live_fecha: liveFecha || null, medio: pago ? pago.medio : 'transferencia', items: pago ? pago.items : [] });
+    if (error || !data || !data.ok) throw new Error((error && error.message) || (data && data.error) || 'sin respuesta');
+    const m = disMemPago();
+    if (pago) m[pid] = Object.assign({}, mem, { psig }); else delete m[pid];
+    disGuardarMemPago(m);
+  } catch (e) {
+    DIS.pagoErrorHasta = Date.now() + 30000;
+    disAviso('👔 Distrito no recibió un pago: reintento solo');
+  } finally { DIS.pagoEnCurso.delete(pid); }
+}
+function disTicPago() {
+  if (!disClave() || !disCliente() || !NUBE.listo || !(DB.lives || []).length) return;
+  if (Date.now() < (DIS.pagoErrorHasta || 0) || !navigator.onLine) return;
+  const mem = disMemPago(), vistos = new Set();
+  let lanzados = 0;
+  for (const l of DB.lives) for (const p of l.pedidos || []) {
+    const pago = disPagoDe(p), ya = mem[p.id];
+    if (!pago && !ya) continue;
+    vistos.add(p.id);
+    const psig = pago ? JSON.stringify(pago) : '';
+    if (ya && ya.psig === psig) continue;
+    if (DIS.pagoEnCurso.has(p.id) || lanzados >= 5) continue;
+    lanzados++;
+    disPagoSync(p.id, l.fecha, pago, psig, { liveId: l.id, fecha: l.fecha });
+  }
+  for (const pid of Object.keys(mem)) {
+    if (vistos.has(pid) || DIS.pagoEnCurso.has(pid) || lanzados >= 5) continue;
+    if (!(DB.lives || []).some(l => l.id === mem[pid].liveId)) continue;
+    lanzados++;
+    disPagoSync(pid, mem[pid].fecha, null, '', mem[pid]);
+  }
+}
+DIS.pagoEnCurso = new Set(); DIS.pagoErrorHasta = 0;
+setInterval(() => { try { disTicPago(); } catch (e) {} }, 4000);
 setTimeout(() => disCargar(true), 4000);
