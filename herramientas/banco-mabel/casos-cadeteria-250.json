@@ -1,0 +1,37 @@
+{
+  "nota": "15/12 (Yoan, caso del pedido #37): lo que sobra de un pago que es la cadetería (más redondeo) no va a saldo a favor. Si sobra más que la cadetería y después se anota la cadetería paga, el envío se descuenta del saldo.",
+  "casos": [
+    {
+      "id": "CA1",
+      "nombre": "Pedido $990, transfiere $1250 y dice 'ya está lo del envío' → envío pago, sin saldo a favor",
+      "tanda": "CA",
+      "fixture": {"total_mandado": true, "pedidos": [{"num": 900, "prendas": [["VESTIDO", 990, 1]]}]},
+      "pasos": [
+        {"texto": "Mando comprobante ya esta lo del envío", "comprobante": {"monto": 1250}},
+        {"texto": "A mi casa cadete, Av. Italia 3000, Buceo"}
+      ],
+      "espera": {"envia": true, "herramienta": ["marcar_pagado", "guardar_entrega"], "no_contiene": ["(?i)a favor"], "campos": {"900": {"cobroEnvio": "pago"}}, "ficha_no": ["\"saldoFavor\":\\s*[1-9]"]}
+    },
+    {
+      "id": "CA2",
+      "nombre": "Pedido $990, transfiere $1240 sin decir nada → pregunta si es para la cadetería, sin saldo a favor",
+      "tanda": "CA",
+      "fixture": {"total_mandado": true, "pedidos": [{"num": 900, "prendas": [["VESTIDO", 990, 1]]}]},
+      "pasos": [
+        {"texto": "listo te pagué", "comprobante": {"monto": 1240}}
+      ],
+      "espera": {"envia": true, "herramienta": ["marcar_pagado"], "contiene": ["(?i)cadete|cadeter|env[ií]o"], "no_contiene": ["(?i)a favor"], "ficha_no": ["\"saldoFavor\":\\s*[1-9]"]}
+    },
+    {
+      "id": "CA3",
+      "nombre": "Pedido $990, transfiere $1500 y pide cadetería → envío pago y $260 a favor (no $510)",
+      "tanda": "CA",
+      "fixture": {"total_mandado": true, "pedidos": [{"num": 900, "prendas": [["VESTIDO", 990, 1]]}]},
+      "pasos": [
+        {"texto": "ahí pagué con el envío incluido", "comprobante": {"monto": 1500}},
+        {"texto": "por cadetería a Av. Italia 3000, Buceo"}
+      ],
+      "espera": {"envia": true, "herramienta": ["marcar_pagado", "guardar_entrega"], "campos": {"900": {"cobroEnvio": "pago"}}, "ficha": ["\"saldoFavor\":\\s*260\\b"]}
+    }
+  ]
+}
