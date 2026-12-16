@@ -13,6 +13,7 @@
      Usa limpAplicar de limpieza.js (sin setEstado: no mueve stock ni saldo, no crea pagos; liberar con libError.limpieza:
      Mabel no avisa ni cuenta para 💳). Registro en p.limpieza (+ origen 'inventario', inv) y p.limpiezaLog.
      ↩️ Deshacer el último lote (mío) con limpRevertir. Los pagos que "salieron" siguen contando como venta en Gestión (cuentaVenta).
+   16/12: escanear un pedido ENVIADO abre "↩️ Volver a guardado" (queda pago, se deshace la salida; ver CLAUDE.md).
    Se carga después de limpieza.js.
    ══════════════════════════════════════════════════════════════ */
 (() => {
@@ -73,6 +74,7 @@ function invMarcar(p, como) {
 /** Lo que pasa al escanear, escribir o tocar. Devuelve un texto corto (para la cámara). */
 function invMarcarAviso(p, como) {
   const c = cliById(p.clienteId) || { nombre: '?' };
+  if (invPuedeVolver(p)) { if (typeof cierreSonido === 'function') cierreSonido(false); invVolverModal(p); return `⚠️ #${p.num} ${c.nombre}: ${invPorQue(p)}`; }
   if (!invAbierto(p)) {
     if (typeof cierreSonido === 'function') cierreSonido(false);
     const t = `⚠️ #${p.num} ${c.nombre}: ${invPorQue(p)}`; toast(t, 4500); render(); return t;
@@ -81,6 +83,71 @@ function invMarcarAviso(p, como) {
   if (typeof cierreSonido === 'function') cierreSonido(!r.ya);
   const t = r.ya ? `#${p.num} ${c.nombre} ya estaba marcado (${String(p.inventario.por || '').split('@')[0]} ${horaCorta(p.inventario.ts)})` : `✅ #${p.num} ${c.nombre} está acá`;
   toast(t, 2500); render(); return t;
+}
+// ─── 16/12: pedido que figura como salido pero la bolsa está acá → volver a guardado ───
+/** Salido, de un vivo anterior, con prendas, no cambio: se puede volver a guardado desde el inventario. */
+const invPuedeVolver = p => !!p && !p.borrado && !p.cambio && p.estado === 'enviado' && !invResuelto(p) && !!(p.prendas && p.prendas.length) && invAnterior(p);
+/** Cómo queda el pago al volver: 'tiene' (pago marcado), 'anterior' (salió pago con la regla vieja: listo = pago) o 'sinpago'. */
+function invPagoVolver(p) {
+  if (p.pago) return 'tiene';
+  if (p.salioSinCobrar) return 'sinpago';
+  if ((DB.paquetes || []).some(k => !k.borrado && Array.isArray(k.sinPago) && k.sinPago.includes(p.id))) return 'sinpago';
+  if (p.limpieza && p.limpieza.accion === 'salio' && p.limpieza.antes && p.limpieza.antes.estado !== 'listo') return 'sinpago';
+  if (p.paqueteId) return 'sinpago';   // Despacho nuevo siempre deja pago o lo anota sin pago: sin p.pago es que salió sin pagar
+  return 'anterior';
+}
+/** Los que salieron en la misma salida y siguen como salidos. */
+const invCompaneros = p => (p.salida && p.salida.id) ? todosPedidos().filter(x => x !== p && !x.borrado && x.estado === 'enviado' && x.salida && x.salida.id === p.salida.id) : [];
+function invVolverModal(p) {
+  const c = cliById(p.clienteId) || { nombre: '?' }, l = liveById(p.liveId) || {}, pg = invPagoVolver(p);
+  const cuando = p.fechas && p.fechas.enviado ? fechaUY(p.fechas.enviado, 1) : '?', tipo = p.salida && p.salida.tipo ? ` (${esc(p.salida.tipo)})` : '';
+  const comp = invCompaneros(p);
+  const compTxt = comp.length ? `<div class="alert pe small">Salió junto con ${comp.map(x => '#' + x.num).join(' · ')}: si esa bolsa también está, escaneala después.</div>` : '';
+  const pagoTxt = pg === 'tiene' ? `Queda pago, como está (${esc(p.pago.cuenta || '')}).` : 'Queda pago, como salió (de antes de la app nueva). No se toca ningún pago ni saldo.';
+  const cuerpo = pg === 'sinpago'
+    ? `<div class="alert pe">Salió <b>sin pago</b> registrado, así que no lo vuelvo desde acá.${p.limpieza && p.limpieza.accion === 'salio' ? ' Lo cerraron en la revisión de pendientes: se puede deshacer desde ahí.' : ''}</div>
+       <div class="row mt"><span class="grow"></span><button class="b pri" data-act="invVolverNo">Entendido</button></div>`
+    : `<p class="small">La bolsa está acá, así que capaz que no salió. ¿Lo vuelvo a <b>guardado</b>?</p>
+       <div class="small muted mb">${pagoTxt} Queda guardado desde el ${fechaUY(invFechaGuardado(p), 1)}, sin tocar el stock y sin mensajes. Queda anotado quién lo hizo y se deshace con ↩️.</div>${compTxt}
+       <div class="row mt" style="gap:6px"><button class="b gh" data-act="invVolverNo">No, dejarlo</button><span class="grow"></span><button class="b ok" data-act="invVolver" data-id="${p.id}">↩️ Volver a guardado</button></div>`;
+  showModal(`<h3>#${p.num} · ${esc(c.nombre)}</h3><div class="small muted mb">${esc(l.nombre || '')} · figura como salido el ${cuando}${tipo}</div>${cuerpo}`);
+}
+/** Fecha de guardado al volver: la que tenía, o la de cuando se armó (no hoy), para que se vea que es un guardado viejo. */
+const invFechaGuardado = p => { const f = p.fechas || {}; return String(f.guardado || f.listo || f.enviado || hoyISO()).slice(0, 10); };
+function invVolverGuardado(p) {
+  if (!invPuedeVolver(p)) return false;
+  const pg = invPagoVolver(p); if (pg === 'sinpago') return false;
+  const ts = ahoraISO(), por = quienInv(), fg = invFechaGuardado(p);
+  const antes = { estado: p.estado, fechas: Object.assign({}, p.fechas || {}), salida: p.salida || null, salioCon: p.salioCon || null, paqueteId: p.paqueteId || null, limpieza: p.limpieza || null, gsp: p.guardadoSinPagar || null, pagoAgregado: pg === 'anterior' };
+  if (pg === 'anterior') p.pago = { id: null, cuenta: 'Pago anterior', anterior: true };   // sin fila en pagos: no suma plata en ningún lado, solo deja el pedido como pago
+  setEstado(p, 'guardado', fg);
+  delete p.fechas.enviado; delete p.salida; delete p.salioCon; delete p.paqueteId; delete p.limpieza;
+  p.volvioDeSalida = { ts, por, inv: INV_ID(), antes };
+  (p.salidaLog = p.salidaLog || []).push({ accion: 'volver_guardado', ts, por, salida: antes.salida && antes.salida.id, enviado: antes.fechas.enviado || null });
+  p.inventario = { id: INV_ID(), fecha: hoyISO(), ts, por, como: 'volvio' };
+  saveLives();
+  return true;
+}
+/** Deshacer la vuelta: solo si sigue guardado y nadie lo tocó desde entonces. */
+function invVolverDeshacer(p) {
+  const V = p && p.volvioDeSalida; if (!V || p.estado !== 'guardado') return false;
+  const A = V.antes, ts = ahoraISO(), por = quienInv();
+  setEstado(p, A.estado);
+  p.fechas = Object.assign({}, A.fechas);
+  for (const k of ['salida', 'salioCon', 'paqueteId', 'limpieza']) { if (A[k]) p[k] = A[k]; else delete p[k]; }
+  if (A.gsp) p.guardadoSinPagar = A.gsp; else delete p.guardadoSinPagar;
+  if (A.pagoAgregado && p.pago && p.pago.anterior) delete p.pago;
+  delete p.volvioDeSalida;
+  (p.salidaLog = p.salidaLog || []).push({ accion: 'deshacer_volver', ts, por });
+  if (p.inventario && p.inventario.como === 'volvio') delete p.inventario;
+  saveLives();
+  return true;
+}
+const invVueltos = () => todosPedidos().filter(p => p.volvioDeSalida && p.volvioDeSalida.inv === INV_ID());
+function invVueltosHTML() {
+  const ps = invVueltos(); if (!ps.length) return '';
+  return `<div class="card"><div class="small muted mb">↩️ Vueltos a guardado en este inventario (${ps.length})</div>
+    ${ps.sort((a, b) => String(b.volvioDeSalida.ts).localeCompare(String(a.volvioDeSalida.ts))).map(p => { const V = p.volvioDeSalida; return `<div class="row small" style="padding:3px 0;gap:6px"><span class="grow">${horaCorta(V.ts)} · #${p.num} ${esc((cliById(p.clienteId) || {}).nombre || '?')} · ${esc((liveById(p.liveId) || {}).nombre || '')} · salido el ${V.antes.fechas.enviado ? fechaUY(V.antes.fechas.enviado, 1) : '?'} · <span class="muted">${quienCorto(V.por)}</span></span>${p.estado === 'guardado' ? `<button class="b sm" data-act="invVolverDeshacer" data-id="${p.id}">↩️</button>` : ''}</div>`; }).join('')}</div>`;
 }
 /** Elegir entre varios pedidos con el mismo número. */
 function invElegir(ps, n) {
@@ -111,10 +178,13 @@ function invCodigo(v) {
   if (!p) { if (typeof cierreSonido === 'function') cierreSonido(false); const t = `❌ No hay ningún pedido con el código ${dg || v}`; toast(t, 4000); return t; }
   return invMarcarAviso(p, 'escaneo');
 }
+/** Después del cartel de "volver a guardado", si venía de la cámara con "seguido", la vuelve a abrir. */
+function invVolverCam() { if (UI.inv.volverCam) { UI.inv.volverCam = false; if (UI.inv.seguido && UI.desp.vista === 'inventario') setTimeout(() => invCamara('Apuntá a la siguiente bolsa'), 400); } }
 /** Cámara: si "seguido" está prendido, se vuelve a abrir sola después de cada lectura. */
 function invCamara(txt) {
   abrirCamara(t => {
-    const r = invCodigo(t);
+    UI.inv.desdeCam = true; const r = invCodigo(t); UI.inv.desdeCam = false;
+    if ($('#modal.on')) UI.inv.volverCam = true;
     if (UI.inv.seguido && UI.desp.vista === 'inventario' && !$('#modal.on')) setTimeout(() => invCamara((r ? r + ' · ' : '') + 'Apuntá a la siguiente bolsa'), 700);
   }, txt || 'Apuntá al QR de la bolsa');
 }
@@ -213,7 +283,7 @@ function inventarioHTML() {
     <div class="lp-bar"><div style="width:${Y ? Math.round(X / Y * 100) : 0}%"></div></div>
     <div class="iv-cnt">Marcados ${X} de ${Y}</div>
     ${ult ? `<div class="row small"><span class="grow"></span><button class="b sm" data-act="invDeshacer">↩️ Deshacer mi último lote (${ult.length})</button></div>` : ''}</div>`;
-  if (U.fin) return h + invFinHTML(todos) + invRegHTML(res);
+  if (U.fin) return h + invFinHTML(todos) + invVueltosHTML() + invRegHTML(res);
   const q = String(U.q || '').trim().toLowerCase();
   let ps = todos.filter(p => U.ver === 'todos' || (U.ver === 'faltan' ? !invMarcado(p) : invMarcado(p)));
   if (q) ps = ps.filter(p => { const c = cliById(p.clienteId) || {}; return String(c.nombre || '').toLowerCase().includes(q) || String(c.tel || '').includes(q); });
@@ -228,7 +298,7 @@ function inventarioHTML() {
   h += gs.map(g => { const tot = todos.filter(p => p.liveId === g.l.id), m = tot.filter(invMarcado).length;
     return `<div class="card" style="padding:6px 10px"><div class="iv-vivo"><span class="grow">${esc(g.l.nombre || '?')}</span><span>${m} de ${tot.length}</span></div>${g.ps.map(invFila).join('')}</div>`; }).join('');
   h += `<div class="row mt mb"><button class="b ok lg blk" data-act="invFin" data-v="1">🏁 Terminar inventario (${Y - X} sin marcar)</button></div>`;
-  return h + invRegHTML(res);
+  return h + invVueltosHTML() + invRegHTML(res);
 }
 function invRegHTML(res) {
   if (!res.length) return '';
@@ -249,6 +319,20 @@ Object.assign(ACT, {
   },
   invElegido: d => { const p = pedById(d.id); closeModal(); if (p) invMarcarAviso(p, 'numero'); },
   invCam: () => invCamara(),
+  invVolver: d => {
+    const p = pedById(d.id); closeModal(); if (!p) return invVolverCam();
+    const c = cliById(p.clienteId) || { nombre: '?' };
+    if (invVolverGuardado(p)) { if (typeof cierreSonido === 'function') cierreSonido(true); toast(`↩️ #${p.num} ${c.nombre} volvió a guardado`, 3500); }
+    else toast('No se pudo: cambió mientras tanto', 4000);
+    render(); invVolverCam();
+  },
+  invVolverNo: () => { closeModal(); invVolverCam(); },
+  invVolverDeshacer: d => {
+    const p = pedById(d.id); if (!p || !p.volvioDeSalida) return;
+    const A = p.volvioDeSalida.antes;
+    if (!confirm(`¿Deshacer? El #${p.num} vuelve a salido${A.fechas.enviado ? ' el ' + fechaUY(A.fechas.enviado, 1) : ''}, como estaba.`)) return;
+    toast(invVolverDeshacer(p) ? `↩️ #${p.num} quedó como salido otra vez` : 'No se pudo: lo cambiaron después', 4000); render();
+  },
   invVer: d => { UI.inv.ver = d.v; render(); },
   invReg: () => { UI.inv.verReg = !UI.inv.verReg; render(); },
   invFin: d => { UI.inv.fin = d.v === '1'; if (!UI.inv.fin) UI.inv.sel.clear(); render(); window.scrollTo(0, 0); },

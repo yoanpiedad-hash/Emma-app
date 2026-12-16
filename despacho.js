@@ -744,7 +744,7 @@ function verPedidoDesp(id) {
   showModal(`<h3>#${p.num} · ${esc(c.nombre)}</h3>
     <div class="small muted mb">${esc(l.nombre)} · ${fechaUY(p.fechas.creado || l.fecha)} · código <span class="mono">${p.codigo}</span> · ${ESTADO_TXT[p.estado]}</div>
     ${cuerpo}
-    ${p.pago ? `<div class="alert ok">✓ Pagó por ${esc(p.pago.cuenta)} el ${fechaUY(localISO(new Date(p.pago.fecha)))}</div>` : ''}
+    ${p.pago ? `<div class="alert ok">✓ Pagó por ${esc(p.pago.cuenta)}${p.pago.fecha ? ' el ' + fechaUY(localISO(new Date(p.pago.fecha))) : ''}</div>` : ''}
     ${p.notas ? `<div class="alert pe">📝 ${esc(p.notas)}</div>` : ''}
     <div class="row mt"><button class="b gh" data-act="irPedido" data-id="${p.id}">Abrir en Live</button><span class="grow"></span><button class="b pri" data-act="closeModal">Cerrar</button></div>`);
 }

@@ -178,7 +178,7 @@ function disMedio(cuenta) {
   return 'transferencia';
 }
 function disPagoDe(p) {
-  if (!p || !p.pago || !esActivo(p.estado)) return null;
+  if (!p || !p.pago || p.pago.anterior || !esActivo(p.estado)) return null;   // 16/12: el "Pago anterior" (pedido vuelto a guardado en el inventario) no es un cobro nuevo
   const t = {};
   for (const pr of p.prendas || []) if (esPrDis(pr)) {
     const c = pr.codigo.toUpperCase(), precio = Math.max(0, Math.round(+(pr.precio ?? pr.precioLista) || 0)), k = c + '|' + precio;
