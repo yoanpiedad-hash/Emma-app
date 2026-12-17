@@ -15,6 +15,10 @@
        p.cierreEsc = { id, ts, por }  (escaneado en el cierre id)   ·   p.cierreRes = { id, accion, ts, por }  (destino elegido)
      y en el live que se cierra: l.cierre = { abierto, cerrado, resumen }. El id del cierre es el id de ese live.
    - Cartel arriba desde las 16:00 del día del R2 (día siguiente a la fecha de pago): lleva a Despacho → Cierre.
+   17/12 · CIERRE POR VIVO: "🔍 Cierre" abre primero la lista de vivos con algo pendiente (del más nuevo al más viejo).
+     Cada vivo tiene su propio cierre: solo sus pedidos, su escaneo y su "Terminar". El id del cierre de un pedido es su liveId.
+     Si a un pedido se le dio más plazo y vence, vuelve solo y su vivo reaparece en la lista.
+     Escanear una bolsa de otro vivo avisa de qué vivo es y ofrece ir a ese cierre.
    Se carga después de ventas.js.
    ══════════════════════════════════════════════════════════════ */
 (() => {
@@ -28,14 +32,14 @@
 .ci-scan input{font-size:18px;padding:12px;flex:1;min-width:0}
 .ci-dest{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ci-dest .b{padding:14px 6px;font-size:15px;white-space:normal;text-align:center}
-.ci-fil{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.ci-fil{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .ci-fil .b{padding:8px 4px;font-size:12.5px;white-space:normal;text-align:center}
 .ci-fil .b.on{border-color:var(--ac);background:var(--ac2);color:var(--ac)}
 .ci-h{font-weight:800;font-size:13px;letter-spacing:.4px;color:var(--ac);padding:10px 2px 2px;text-transform:uppercase}
 `;
   document.head.appendChild(st);
 })();
-UI.cierre = { filtro: 'todos', vivo: 'todos', pago: new Set(), pagoTs: 0, verRes: false };
+UI.cierre = { filtro: 'todos', vivo: null, pago: new Set(), pagoTs: 0, verRes: false };   // vivo: null = lista de vivos · liveId = cierre de ese vivo
 
 // ─── Reglas ───────────────────────────────────────────────────
 const HORA_CIERRE = CORTES.horaLiberar;   // 16:00 del día siguiente a la fecha de pago
@@ -45,41 +49,58 @@ function vivoVencido(p) {
   if (webPendiente(p)) return webVencido(p);
   return limiteVencido(limitePagoNormal(p));
 }
-/** Categoría del pedido en el cierre, o null si no entra. 'sinpagar' · 'pago' · 'retiro' */
+/** 17/12: el cierre por vivo va desde el vivo del 8/12 (los anteriores siguen en 🧹 Revisión). */
+const CIERRE_DESDE = '2026-12-08';
+const vivoDelCierre = p => { const l = liveById(p.liveId); return l && !l.borrado && String(l.fecha || '') >= CIERRE_DESDE ? l : null; };
+/** Guardado sin pagar con el plazo extra ya vencido (vuelve al cierre de su vivo aunque ya se haya resuelto). */
+const gspVencido = p => p.estado === 'guardado' && !!p.guardadoSinPagar && !esPlazoLibre(p) && !pagado(p) && limiteVencido(p.guardadoSinPagar.hasta);
+/** Categoría del pedido en el cierre de SU vivo, o null si no entra.
+    17/12: entran TODOS los pedidos del vivo que no salieron (también guardados y con plazo), para escanear bolsa por bolsa.
+    'sinpagar' · 'pago' · 'retiro' · 'guardado' (guardado pago) · 'plazo' (sin pagar con plazo vigente o libre) */
 function cierreCat(p) {
-  if (!p || p.borrado || p.cambio || !sinSalir(p) || !(p.prendas && p.prendas.length)) return null;
-  if (esPlazoLibre(p)) return null;
-  const pg = pagado(p);
-  if (p.estado === 'guardado') {
-    if (pg || !p.guardadoSinPagar) return null;                       // guardado pagado (o guardado normal): tiene destino
-    return limiteVencido(p.guardadoSinPagar.hasta) ? 'sinpagar' : null;
-  }
+  if (!p || p.borrado || !sinSalir(p) || !(p.prendas && p.prendas.length)) return null;
+  if (!vivoDelCierre(p)) return null;
+  if (gspVencido(p)) return 'sinpagar';
   if (!vivoVencido(p)) return null;
-  if (pg) return 'pago';                                               // pendiente con pago o listo, sin salida
+  if (p.cierreRes && p.cierreRes.id === cierreIdDe(p)) return null;     // ya tiene destino en el cierre de su vivo
+  const pg = pagado(p);
+  if (p.estado === 'guardado') return pg || !p.guardadoSinPagar ? 'guardado' : 'plazo';
+  if (esPlazoLibre(p)) return 'plazo';
+  if (pg) return 'pago';
   if (pagoAlRetirar(p)) return 'retiro';
   return 'sinpagar';
 }
-/** El vivo que se cierra: el último live (no ventas) cuya fecha de pago ya venció (16:00 del día siguiente). */
+/** El último live (no ventas) cuya fecha de pago ya venció (16:00 del día siguiente). Queda por compatibilidad. */
 function cierreLive() {
   const ls = DB.lives.filter(l => !l.borrado && l.tipo !== 'ventas' && l.fechaPagoISO && limiteVencido(sumarDias(l.fechaPagoISO, 1)))
     .sort((a, b) => String(a.fechaPagoISO).localeCompare(String(b.fechaPagoISO)) || String(a.fecha).localeCompare(String(b.fecha)));
   return ls[ls.length - 1] || null;
 }
-const cierreId = () => (cierreLive() || {}).id || 'manual';
-/** Todos los pedidos del cierre (sin los que ya tienen destino elegido en ESTE cierre). */
+/** 17/12: cada pedido se cierra en el cierre de SU vivo. */
+const cierreIdDe = p => (p && p.liveId) || 'manual';
+/** Todos los pedidos con cierre pendiente, de todos los vivos (sin los que ya tienen destino elegido en el cierre de su vivo). */
 function cierreTodos() {
-  const id = cierreId();
-  // "Enviar" y "Dar salida" no cambian el estado (sigue listo hasta que sale el paquete): esos se sacan por la marca.
-  // Los demás salen solos (liberado, guardado pago, plazo vigente) y vuelven si el plazo nuevo vence.
-  return todosPedidos().map(p => ({ p, cat: cierreCat(p) })).filter(x => x.cat && !(x.p.cierreRes && x.p.cierreRes.id === id && ['enviar', 'salida'].includes(x.p.cierreRes.accion)));
+  // Cada destino elegido deja la marca p.cierreRes con el id del vivo: con eso sale de la lista. Si el plazo nuevo vence, vuelve.
+  return todosPedidos().map(p => ({ p, cat: cierreCat(p) })).filter(x => x.cat);
 }
+const fechaVivo = id => String((liveById(id) || {}).fecha || '');
+/** Vivos con cierre pendiente, del más nuevo al más viejo: [{ id, l, items }]. */
+function cierreVivos() {
+  const m = new Map();
+  cierreTodos().forEach(x => { const id = cierreIdDe(x.p); if (!m.has(id)) m.set(id, []); m.get(id).push(x); });
+  return [...m].map(([id, items]) => ({ id, l: liveById(id) || null, items }))
+    .sort((a, b) => fechaVivo(b.id).localeCompare(fechaVivo(a.id)) || String(b.id).localeCompare(String(a.id)));
+}
+/** Pedidos pendientes del vivo abierto. */
+const cierreDelVivo = () => cierreTodos().filter(x => cierreIdDe(x.p) === UI.cierre.vivo);
 function cierreLista() {
-  const F = UI.cierre.filtro, V = UI.cierre.vivo;
-  return cierreTodos().filter(x => (F === 'todos' || x.cat === F) && (V === 'todos' || x.p.liveId === V))
-    .sort((a, b) => String((liveById(a.p.liveId) || {}).fecha || '').localeCompare(String((liveById(b.p.liveId) || {}).fecha || '')) || a.p.num - b.p.num);
+  const F = UI.cierre.filtro;
+  return cierreDelVivo().filter(x => F === 'todos' || x.cat === F).sort((a, b) => a.p.num - b.p.num);
 }
 const cierreN = () => cierreTodos().length;
-const escaneado = p => !!(p.cierreEsc && p.cierreEsc.id === cierreId());
+/** Escaneado en el cierre de su vivo (después del último destino: si el pedido volvió por plazo vencido, hay que escanearlo de nuevo). */
+const escaneado = p => { const id = cierreIdDe(p); return !!(p.cierreEsc && p.cierreEsc.id === id && !(p.cierreRes && p.cierreRes.id === id && String(p.cierreRes.ts || '') >= String(p.cierreEsc.ts || ''))); };
+const nomVivo = id => { const l = liveById(id); return l ? 'vivo del ' + fechaUY(l.fecha, 1) : (id === 'manual' ? 'pedidos sin vivo' : 'vivo ?'); };
 const quien = () => (typeof NUBE !== 'undefined' && NUBE.user && (NUBE.user.email || NUBE.user.id)) || '';
 /** ¿Mandó comprobante sin marcar o tiene un pendiente de pago abierto? (bandeja local + lo que dijo el servidor) */
 function comprobanteDe(p) {
@@ -115,7 +136,7 @@ function cierreSonido(ok) {
 }
 
 // ─── Pantalla ─────────────────────────────────────────────────
-const catTxt = { sinpagar: '<span class="chip pe">⏳ Sin pagar</span>', pago: '<span class="chip ok">✓ Pago sin salida</span>', retiro: '<span class="chip pe">💵 Paga al retirar</span>' };
+const catTxt = { sinpagar: '<span class="chip pe">⏳ Sin pagar</span>', pago: '<span class="chip ok">✓ Pago sin salida</span>', retiro: '<span class="chip pe">💵 Paga al retirar</span>', guardado: '<span class="chip ok">⏸️ Guardado pago</span>', plazo: '<span class="chip li">📅 Con plazo</span>' };
 function filaCierre(x) {
   const p = x.p, c = cliById(p.clienteId) || { nombre: '?' }, l = liveById(p.liveId) || { nombre: '?' }, t = calc(p);
   const ent = entregaEf(p), av = String(p.avisoDespacho || '').trim(), comp = !pagado(p) && comprobanteDe(p);
@@ -126,52 +147,77 @@ function filaCierre(x) {
       ${av ? `<div class="small" style="color:#a07a00">📌 ${esc(av)}</div>` : ''}${!p.pago && parcialP(p) > 0 ? `<div class="small" style="color:#a07a00">💸 Pagó ${fmt(parcialP(p))} de ${fmt(t.total)} · falta ${fmt(t.total - parcialP(p))}</div>` : ''}</div>
     <b class="mono">${fmt(t.total)}</b></div>`;
 }
-function cierreHTML() {
-  const l = cierreLive(), todos = cierreTodos(), lista = cierreLista(), C = UI.cierre;
-  const esc_ = lista.filter(x => escaneado(x.p)), sin = lista.filter(x => !escaneado(x.p));
-  const n = k => todos.filter(x => k === 'todos' || x.cat === k).length;
-  const fil = [['sinpagar', 'Sin pagar'], ['pago', 'Pagos sin salida'], ['retiro', 'Retiros'], ['todos', 'Todos']]
-    .map(([k, t]) => `<button class="b${C.filtro === k ? ' on' : ''}" data-act="ciFiltro" data-f="${k}"><b>${n(k)}</b><br>${t}</button>`).join('');
-  const vivos = [...new Set(todos.map(x => x.p.liveId))].map(liveById).filter(Boolean).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
-  if (C.vivo !== 'todos' && !vivos.some(v => v.id === C.vivo)) C.vivo = 'todos';
-  const sel = `<select data-chg="ciVivo" style="width:auto;flex:1">${['<option value="todos">Todos los vivos vencidos</option>', ...vivos.map(v => `<option value="${v.id}"${C.vivo === v.id ? ' selected' : ''}>${esc(v.nombre)} (${todos.filter(x => x.p.liveId === v.id).length})</option>`)].join('')}</select>`;
-  const res = todosPedidos().filter(p => p.cierreRes && p.cierreRes.id === cierreId());
-  const cerrado = l && l.cierre && l.cierre.cerrado;
-  let h = `<div class="card"><div class="card-t" style="margin-bottom:4px">🔍 Cierre${l ? ' del vivo del ' + fechaUY(l.fecha, 1) : ''} <span class="bdg">${todos.length}</span></div>
-    <div class="small muted mb">Escaneá cada bolsa y elegí qué hacer. Entran los pedidos sin destino de este vivo y de los anteriores.${cerrado ? ` <b>Cierre terminado el ${fechaUY(localISO(new Date(l.cierre.cerrado)), 1)} ${horaCorta(l.cierre.cerrado)}.</b>` : ''}</div>
-    <div class="ci-scan"><input id="ci-q" placeholder="🏷️ Escaneá o escribí el código" inputmode="numeric" autocomplete="off" enterkeyhint="go" data-inp="ciQ"><button class="b lg" data-act="ciCam" title="Escanear con la cámara" style="padding:12px 14px">📷</button></div>
-    <div class="ci-fil mt">${fil}</div>
-    <div class="row mt">${sel}</div></div>`;
-  if (!lista.length) h += `<div class="empty">${todos.length ? 'Nada con este filtro' : 'No quedan pedidos sin destino 🎉'}</div>`;
-  if (esc_.length) h += `<div class="card"><div class="ci-h">Escaneados sin destino (${esc_.length})</div>${esc_.map(filaCierre).join('')}</div>`;
-  if (sin.length) h += `<div class="card"><div class="ci-h" style="color:var(--pe)">Sin escanear (${sin.length})</div><div class="small muted">Si la bolsa no aparece, puede estar perdida o mal guardada. Tocá la fila para resolverla sin escanear.</div>${sin.map(filaCierre).join('')}</div>`;
-  if (res.length) h += `<div class="card"><div class="row" data-act="ciVerRes" style="cursor:pointer"><span class="small muted">Resueltos en este cierre (${res.length})</span><span class="grow"></span><span class="muted">${C.verRes ? '▲' : '▼'}</span></div>${C.verRes ? res.sort((a, b) => (b.cierreRes.ts || '').localeCompare(a.cierreRes.ts || '')).map(p => `<div class="small" style="padding:3px 0">#${p.num} · ${esc((cliById(p.clienteId) || {}).nombre || '?')} · ${ACC_TXT[p.cierreRes.accion] || esc(p.cierreRes.accion)}</div>`).join('') : ''}</div>`;
-  h += `<div class="row mt mb"><button class="b ok lg blk" data-act="ciTerminar">✅ Terminar cierre</button></div>`;
+const SCAN_HTML = `<div class="ci-scan"><input id="ci-q" placeholder="🏷️ Escaneá o escribí el código" inputmode="numeric" autocomplete="off" enterkeyhint="go" data-inp="ciQ"><button class="b lg" data-act="ciCam" title="Escanear con la cámara" style="padding:12px 14px">📷</button></div>`;
+/** 17/12: primera pantalla del cierre: los vivos con algo pendiente, del más nuevo al más viejo. */
+function cierreVivosHTML() {
+  const vs = cierreVivos(), tot = vs.reduce((s, v) => s + v.items.length, 0);
+  let h = `<div class="card"><div class="card-t" style="margin-bottom:4px">🔍 Cierres por vivo <span class="bdg">${vs.length}</span></div>
+    <div class="small muted mb">Entrá a un vivo y escaneá TODAS sus bolsas, una por una. Las que no aparecen probablemente ya salieron: revisalas y dales salida. Si le das más plazo a alguien y se vence, el vivo vuelve a aparecer acá. Los vivos de antes del 8/12 siguen en 🧹 Revisión.</div>
+    ${SCAN_HTML}</div>`;
+  if (!vs.length) h += `<div class="empty">No quedan vivos con pedidos sin destino 🎉</div>`;
+  else h += `<div class="card">${vs.map(v => {
+    const n = k => v.items.filter(x => x.cat === k).length, esc_ = v.items.filter(x => escaneado(x.p)).length;
+    const l = v.l, cerr = l && l.cierre && l.cierre.cerrado, abierto = l && l.cierre && l.cierre.abierto;
+    const det = [n('sinpagar') && `⏳ ${n('sinpagar')} sin pagar`, n('plazo') && `📅 ${n('plazo')} con plazo`, n('retiro') && `💵 ${n('retiro')} pagan al retirar`, n('pago') && `✓ ${n('pago')} pagos sin salida`, n('guardado') && `⏸️ ${n('guardado')} guardados`].filter(Boolean).join(' · ');
+    const est = cerr ? 'volvió a tener pendientes' : abierto ? 'cierre empezado' : 'sin empezar';
+    return `<div class="ci-row" data-act="ciVivo" data-v="${esc(v.id)}">
+      <div style="flex:1;min-width:0"><div class="nm">${l ? 'Vivo del ' + fechaUY(l.fecha, 1) : esc(nomVivo(v.id))}${l && l.nombre ? ' <span class="small muted">· ' + esc(l.nombre) + '</span>' : ''}</div>
+        <div class="small muted">${det}${esc_ ? ` · 🏷️ ${esc_} escaneados` : ''} · ${est}</div></div>
+      <b class="bdg">${v.items.length}</b><span class="muted">›</span></div>`;
+  }).join('')}</div>`;
+  if (tot) h += `<div class="small muted mb" style="text-align:center">${tot} pedido${tot > 1 ? 's' : ''} en ${vs.length} vivo${vs.length > 1 ? 's' : ''}</div>`;
   const lib = typeof liberadosRecientes === 'function' ? liberadosRecientes() : [];
   if (lib.length) h += `<div class="card"><div class="row" data-act="libRecTog" style="cursor:pointer"><span class="small muted">Liberados en los últimos 7 días (${lib.length})</span><span class="grow"></span><span class="muted">${UI.libRec ? '▲' : '▼'}</span></div>${UI.libRec ? lib.map(p => { const c = cliById(p.clienteId) || { nombre: '?' }; return `<div class="small" style="padding:3px 0">${fechaUY(p.fechas.liberado, 1)} · #${p.num} · ${nomAlias(c)} · ${fmt(calc(p).total)}</div>`; }).join('') : ''}</div>`;
   setTimeout(() => revisarComprobantes(false), 0);
   return h;
 }
-const ACC_TXT = { enviar: '📦 Enviar', guardar: '⏸️ Guardado', liberar: '❌ Liberado', plazo: '📅 Más plazo', libre: '♾️ Plazo libre', salida: '🚚 Dar salida' };
+function cierreHTML() {
+  const C = UI.cierre;
+  if (!C.vivo) return cierreVivosHTML();
+  const id = C.vivo, l = liveById(id), todos = cierreDelVivo(), lista = cierreLista();
+  const esc_ = lista.filter(x => escaneado(x.p)), sin = lista.filter(x => !escaneado(x.p));
+  const n = k => todos.filter(x => k === 'todos' || x.cat === k).length;
+  const fil = [['sinpagar', 'Sin pagar'], ['plazo', 'Con plazo'], ['retiro', 'Pagan al retirar'], ['pago', 'Pagos sin salida'], ['guardado', 'Guardados'], ['todos', 'Todos']]
+    .map(([k, t]) => `<button class="b${C.filtro === k ? ' on' : ''}" data-act="ciFiltro" data-f="${k}"><b>${n(k)}</b><br>${t}</button>`).join('');
+  const res = todosPedidos().filter(p => p.liveId === id && p.cierreRes && p.cierreRes.id === id);
+  const cerrado = l && l.cierre && l.cierre.cerrado;
+  const venc = l && l.fechaPagoISO ? ` Plazo de pago: ${fechaUY(l.fechaPagoISO, 1)} (venció el ${fechaUY(sumarDias(l.fechaPagoISO, 1), 1)} a las ${HORA_CIERRE}:00).` : '';
+  let h = `<div class="row mb"><button class="b sm" data-act="ciVivos">‹ Todos los vivos</button></div>
+    <div class="card"><div class="card-t" style="margin-bottom:4px">🔍 Cierre del ${esc(nomVivo(id))}${l && l.nombre ? ' <span class="small muted">· ' + esc(l.nombre) + '</span>' : ''} <span class="bdg">${todos.length}</span></div>
+    <div class="small muted mb">Escaneá todas las bolsas de este vivo, una por una, y elegí qué hacer con cada una.${venc}${cerrado ? ` <b>Cierre terminado el ${fechaUY(localISO(new Date(l.cierre.cerrado)), 1)} ${horaCorta(l.cierre.cerrado)}.</b>` : ''}</div>
+    ${SCAN_HTML}
+    <div class="ci-fil mt">${fil}</div></div>`;
+  if (!lista.length) h += `<div class="empty">${todos.length ? 'Nada con este filtro' : 'No quedan pedidos sin destino en este vivo 🎉'}</div>`;
+  if (esc_.length) h += `<div class="card"><div class="ci-h">Escaneados sin destino (${esc_.length})</div>${esc_.map(filaCierre).join('')}</div>`;
+  if (sin.length) h += `<div class="card"><div class="ci-h" style="color:var(--pe)">Sin escanear (${sin.length})</div><div class="small muted">Cuando termines de escanear, lo que queda acá probablemente ya salió (o la bolsa está perdida o mal guardada). Tocá la fila, mirá el chat y dale salida.</div>${sin.map(filaCierre).join('')}</div>`;
+  if (res.length) h += `<div class="card"><div class="row" data-act="ciVerRes" style="cursor:pointer"><span class="small muted">Resueltos en este cierre (${res.length})</span><span class="grow"></span><span class="muted">${C.verRes ? '▲' : '▼'}</span></div>${C.verRes ? res.sort((a, b) => (b.cierreRes.ts || '').localeCompare(a.cierreRes.ts || '')).map(p => `<div class="small" style="padding:3px 0">#${p.num} · ${esc((cliById(p.clienteId) || {}).nombre || '?')} · ${ACC_TXT[p.cierreRes.accion] || esc(p.cierreRes.accion)}</div>`).join('') : ''}</div>`;
+  if (l) h += `<div class="row mt mb"><button class="b ok lg blk" data-act="ciTerminar">✅ Terminar el cierre de este vivo</button></div>`;
+  setTimeout(() => revisarComprobantes(false), 0);
+  return h;
+}
+const ACC_TXT = { enviar: '📦 Enviar', guardar: '⏸️ Guardado', liberar: '❌ Liberado', plazo: '📅 Más plazo', libre: '♾️ Plazo libre', sigue: '✓ Sigue con su plazo', salida: '🚚 Dar salida' };
 
 // ─── Escanear ─────────────────────────────────────────────────
 /** Lo que pasa al escanear una bolsa en el cierre. */
 function cierreEscanear(p) {
   if (!p) { cierreSonido(false); return toast('❌ No hay ningún pedido con ese código', 4000); }
-  const c = cliById(p.clienteId) || { nombre: '?' }, cat = cierreCat(p), id = cierreId();
-  if (!cat || (p.cierreRes && p.cierreRes.id === id && ['enviar', 'salida'].includes(p.cierreRes.accion))) {
+  const c = cliById(p.clienteId) || { nombre: '?' }, cat = cierreCat(p), id = cierreIdDe(p);
+  if (!cat) {
     cierreSonido(false);
     let por = '';
     if (p.cierreRes && p.cierreRes.id === id) por = `ya se resolvió en este cierre (${(ACC_TXT[p.cierreRes.accion] || p.cierreRes.accion).replace(/^\S+\s/, '')})`;
     else if (p.estado === 'enviado') { const k = p.paqueteId && paqById(p.paqueteId); por = `ya salió${k ? ' por ' + { retiro: 'retiro', agencia: 'agencia', cadeteria: 'cadetería' }[k.tipo] : ''} el ${fechaUY(p.fechas.enviado, 1)}`; }
     else if (!esActivo(p.estado)) por = `está ${ESTADO_TXT[p.estado].toLowerCase()}${p.fechas && p.fechas[p.estado] ? ' desde el ' + fechaUY(p.fechas[p.estado], 1) : ''}`;
-    else if (p.cambio) por = 'es un cambio';
-    else if (esPlazoLibre(p)) por = 'tiene plazo libre';
-    else if (p.estado === 'guardado' && pagado(p)) por = 'está guardado y pago';
-    else if (p.estado === 'guardado' && p.guardadoSinPagar) por = `tiene plazo hasta el ${fechaUY(p.guardadoSinPagar.hasta, 1)}`;
+    else if (!vivoDelCierre(p)) por = liveById(p.liveId) ? 'es de un vivo anterior al 8/12: va por 🧹 Revisión' : 'no tiene vivo';
     else por = webPendiente(p) ? `todavía está en plazo (web, hasta ${horaWebTxt(p.web.pagarHasta)})` : `todavía está en plazo (vence el ${fechaUY(limitePagoNormal(p), 1)} a las ${HORA_CIERRE}:00)`;
-    return showModal(`<h3>⚠️ #${p.num} ${esc(c.nombre)} no es de este cierre</h3><p>El #${p.num} ${esc(por)}.</p><div class="row mt"><button class="b sm" data-act="despAbrir" data-cid="${c.id || ''}">Ver clienta</button><span class="grow"></span><button class="b pri" data-act="closeModal">OK</button></div>`);
+    return showModal(`<h3>⚠️ #${p.num} ${esc(c.nombre)} no entra en ningún cierre</h3><p>El #${p.num} ${esc(por)}.</p><div class="row mt"><button class="b sm" data-act="despAbrir" data-cid="${c.id || ''}">Ver clienta</button><span class="grow"></span><button class="b pri" data-act="closeModal">OK</button></div>`);
   }
+  // 17/12: desde la lista de vivos, la bolsa te lleva a su vivo. Dentro de otro vivo, avisa de cuál es.
+  if (UI.cierre.vivo && UI.cierre.vivo !== id) {
+    cierreSonido(false);
+    return showModal(`<h3>⚠️ #${p.num} ${esc(c.nombre)} es de otro vivo</h3><p>Esta bolsa es del <b>${esc(nomVivo(id))}</b>, no del ${esc(nomVivo(UI.cierre.vivo))}. Apartala para ese cierre o andá ahora.</p><div class="row mt"><button class="b" data-act="ciIrVivo" data-v="${esc(id)}" data-id="${p.id}">Ir al cierre del ${esc(nomVivo(id))}</button><span class="grow"></span><button class="b pri" data-act="closeModal">OK</button></div>`);
+  }
+  if (!UI.cierre.vivo) { UI.cierre.vivo = id; UI.cierre.filtro = 'todos'; render(); }
   cierreSonido(true);
   if (!escaneado(p)) { p.cierreEsc = { id, ts: ahoraISO(), por: quien() }; saveLives(); }
   cierreFicha(p.id, true);
@@ -201,9 +247,10 @@ function cierreFicha(id, porEscaneo) {
   UI.cierre.ficha = { id, esc: !!porEscaneo || escaneado(p) };
   const prendas = (p.prendas || []).map(x => esc(x.nombre || x.desc || '') + (x.qty > 1 ? ' ×' + x.qty : '')).join(' · ');
   const pagoTxt = p.cambio ? '🔄 Cambio' : pg ? `✓ Pagado${p.pago ? ' · ' + esc(p.pago.cuenta) + (p.pago.fecha ? ' · ' + fechaUY(localISO(new Date(p.pago.fecha)), 1) : '') : ''}` : pagoAlRetirar(p) ? '💵 Paga al retirar' : '⏳ Sin pagar';
-  const btns = pg
-    ? `<button class="b ok" data-act="ciEnviar">📦 Enviar / armar paquete</button><button class="b" data-act="ciGuardar">⏸️ Guardar para el próximo vivo</button>`
-    : `<button class="b dan" data-act="ciLiberar">❌ Liberar</button><button class="b" data-act="ciPlazo">📅 Más plazo</button>`;
+  const btns = (pg
+    ? `<button class="b ok" data-act="ciEnviar">📦 Enviar / armar paquete</button><button class="b" data-act="ciGuardar">⏸️ ${p.estado === 'guardado' ? 'Sigue guardado' : 'Guardar'} para el próximo vivo</button>`
+    : `<button class="b dan" data-act="ciLiberar">❌ Liberar</button><button class="b" data-act="ciPlazo">📅 Más plazo</button>`)
+    + (cat === 'plazo' ? `<button class="b ok" data-act="ciSigue" style="grid-column:1/-1">✓ Sigue con su plazo${p.guardadoSinPagar && !esPlazoLibre(p) ? ' (hasta el ' + fechaUY(p.guardadoSinPagar.hasta, 1) + ')' : ' libre'}</button>` : '');
   showModal(`<h3>#${p.num} · ${esc(c.nombre)}</h3>
     ${UI.cierre.ficha.esc ? '' : '<div class="av am mb"><span class="grow">Esta bolsa no se escaneó: confirmá que la tenés (o que ya no está) antes de elegir.</span></div>'}
     ${comp ? '<div class="alert li">💬 <b>Esta clienta mandó un comprobante o tiene un pago en revisión.</b> Revisalo antes de liberar.</div>' : ''}
@@ -212,7 +259,7 @@ function cierreFicha(id, porEscaneo) {
     <div class="mt">${prendas || '<span class="muted">sin prendas</span>'}</div>
     <div class="row mt"><span class="grow"><b>${pagoTxt}</b> · ${ENTREGA_TXT[ent] || ent}</span><b class="mono" style="font-size:18px">${fmt(t.total)}</b></div>
     ${p.notas ? `<div class="mb-nota">${esc(p.notas)}</div>` : ''}
-    ${otros.length ? `<div class="small mt" style="color:var(--pe)">🔗 También tiene en el cierre: ${otros.map(x => '#' + x.num).join(' · ')}</div>` : ''}
+    ${otros.length ? `<div class="small mt" style="color:var(--pe)">🔗 También tiene en el cierre: ${otros.map(x => '#' + x.num + (x.liveId !== p.liveId ? ' (' + esc(nomVivo(cierreIdDe(x))) + ')' : '')).join(' · ')}</div>` : ''}
     <div class="ci-dest mt">${btns}</div>
     <div class="row mt">${c.tel ? `<button class="b sm" data-act="waCli" data-cid="${c.id}">💬 Chat</button>` : ''}<button class="b sm" data-act="ciSalida" title="Si ya se lo llevó o ya salió y quedó sin marcar">🚚 Dar salida</button>${!pg ? `<button class="b sm" data-act="ciPago" title="Abre la clienta en Despacho para marcar el pago">💸 Marcar pago</button>` : ''}<span class="grow"></span><button class="b gh" data-act="closeModal">Cerrar</button></div>`);
 }
@@ -220,10 +267,10 @@ const fichaP = () => UI.cierre.ficha && pedById(UI.cierre.ficha.id);
 /** Antes de resolver una bolsa sin escanear, una confirmación. */
 function okSinEscanear(p, txt) { return UI.cierre.ficha.esc || confirm(`El #${p.num} no se escaneó.\n\n¿${txt} igual?`); }
 function resolver(p, accion) {
-  const id = cierreId();
+  const id = cierreIdDe(p);
   p.cierreRes = { id, accion, ts: ahoraISO(), por: quien() };
   if (!p.cierreEsc || p.cierreEsc.id !== id) p.cierreEsc = { id, ts: p.cierreRes.ts, por: quien(), sinEscanear: !UI.cierre.ficha.esc };
-  const l = cierreLive(); if (l && (!l.cierre || !l.cierre.abierto)) l.cierre = Object.assign({}, l.cierre || {}, { abierto: ahoraISO() });
+  const l = liveById(p.liveId); if (l && (!l.cierre || !l.cierre.abierto)) l.cierre = Object.assign({}, l.cierre || {}, { abierto: ahoraISO() });
   guardar();
 }
 function plazoCierreModal(p) {
@@ -270,6 +317,7 @@ Object.assign(ACT, {
     if (!confirm(`¿Liberar el #${p.num} de ${c.nombre}?\n\nLa ropa vuelve al stock y queda como deuda en la ficha.`)) return;
     setEstado(p, 'liberado'); resolver(p, 'liberar'); closeModal(); toast(`❌ #${p.num} liberado`); render(); focoCierre();
   },
+  ciSigue: () => { const p = fichaP(); if (!p || !okSinEscanear(p, 'Dejarlo con su plazo')) return; resolver(p, 'sigue'); closeModal(); toast(`✓ #${p.num} sigue con su plazo`); render(); focoCierre(); },
   ciPlazo: () => { const p = fichaP(); if (!p || !okSinEscanear(p, 'Darle más plazo')) return; plazoCierreModal(p); },
   ciPlazoD: d => { const p = pedById(UI.cierre.plazoId); if (!p) return; aplicarPlazoCierre(sumarDias(hoyISO(), +d.d), false); },
   ciPlazoF: () => { const f = ($('#ci-plazo-f') || {}).value; if (!f) return toast('Elegí una fecha'); if (f < hoyISO()) return toast('La fecha ya pasó'); aplicarPlazoCierre(f, false); },
@@ -283,28 +331,32 @@ Object.assign(ACT, {
   },
   ciPago: () => { const p = fichaP(); if (!p) return; closeModal(); UI.desp.res = null; abrirClientaDesp(p.clienteId, [p.id]); },
   ciTerminar: () => {
-    const id = cierreId(), res = todosPedidos().filter(p => p.cierreRes && p.cierreRes.id === id), quedan = cierreTodos();
+    const id = UI.cierre.vivo, res = todosPedidos().filter(p => p.liveId === id && p.cierreRes && p.cierreRes.id === id), quedan = cierreDelVivo();
     const n = a => res.filter(p => p.cierreRes.accion === a).length;
-    const r = { enviar: n('enviar') + n('salida'), guardar: n('guardar'), liberar: n('liberar'), plazo: n('plazo') + n('libre'), sinEscanear: quedan.filter(x => !escaneado(x.p)).length, sinDestino: quedan.filter(x => escaneado(x.p)).length };
+    const r = { enviar: n('enviar') + n('salida'), guardar: n('guardar'), liberar: n('liberar'), plazo: n('plazo') + n('libre') + n('sigue'), sinEscanear: quedan.filter(x => !escaneado(x.p)).length, sinDestino: quedan.filter(x => escaneado(x.p)).length };
     UI.cierre.resumen = r;
     const lista = (xs) => xs.map(x => `#${x.p.num} ${esc((cliById(x.p.clienteId) || {}).nombre || '?')}`).join(' · ');
-    showModal(`<h3>✅ Terminar cierre</h3>
-      <div class="grid2"><div>📦 Enviados: <b>${r.enviar}</b></div><div>⏸️ Guardados: <b>${r.guardar}</b></div><div>❌ Liberados: <b>${r.liberar}</b></div><div>📅 Más plazo: <b>${r.plazo}</b></div></div>
-      ${quedan.length ? `<div class="alert pe mt">Quedan ${quedan.length} sin resolver: el cartel sigue arriba hasta que se resuelvan.</div>
+    showModal(`<h3>✅ Terminar el cierre del ${esc(nomVivo(id))}</h3>
+      <div class="grid2"><div>📦 Enviados / salida: <b>${r.enviar}</b></div><div>⏸️ Guardados: <b>${r.guardar}</b></div><div>❌ Liberados: <b>${r.liberar}</b></div><div>📅 Más plazo: <b>${r.plazo}</b></div></div>
+      ${quedan.length ? `<div class="alert pe mt">Quedan ${quedan.length} sin resolver: este vivo sigue en la lista de cierres hasta que se resuelvan.</div>
         ${r.sinDestino ? `<div class="small mt"><b>Escaneados sin destino (${r.sinDestino}):</b> ${lista(quedan.filter(x => escaneado(x.p)))}</div>` : ''}
         ${r.sinEscanear ? `<div class="small mt"><b>Sin escanear (${r.sinEscanear}):</b> ${lista(quedan.filter(x => !escaneado(x.p)))}</div>` : ''}` : '<div class="alert ok mt">No quedó nada sin resolver 🎉</div>'}
       <div class="row mt"><button class="b ok" data-act="ciTerminarOk">✓ Terminar</button><button class="b gh" data-act="closeModal">Seguir</button></div>`);
   },
   ciTerminarOk: () => {
-    const l = cierreLive(); closeModal();
-    if (!l) return toast('No hay ningún vivo vencido para cerrar');
+    const l = liveById(UI.cierre.vivo); closeModal();
+    if (!l) return toast('No encontré ese vivo');
     l.cierre = Object.assign({}, l.cierre || {}, { cerrado: ahoraISO(), por: quien(), resumen: UI.cierre.resumen || null });
-    saveLives(); toast('✅ Cierre terminado'); render();
+    saveLives(); toast(`✅ Cierre del ${nomVivo(l.id)} terminado`);
+    if (!cierreDelVivo().length) UI.cierre.vivo = null;   // vuelve a la lista de vivos
+    render();
   },
-  verLiberar: () => { UI.desp.vista = 'cierre'; cerrarClientaDesp(); ACT.tab({ t: 'despacho' }); },
-  verCierre: () => { UI.desp.vista = 'cierre'; cerrarClientaDesp(); ACT.tab({ t: 'despacho' }); }
+  verLiberar: () => { UI.desp.vista = 'cierre'; UI.cierre.vivo = null; cerrarClientaDesp(); ACT.tab({ t: 'despacho' }); },
+  verCierre: () => { UI.desp.vista = 'cierre'; UI.cierre.vivo = null; cerrarClientaDesp(); ACT.tab({ t: 'despacho' }); },
+  ciVivo: d => { UI.cierre.vivo = d.v; UI.cierre.filtro = 'todos'; UI.cierre.verRes = false; render(); window.scrollTo(0, 0); focoCierre(); },
+  ciVivos: () => { UI.cierre.vivo = null; render(); window.scrollTo(0, 0); focoCierre(); },
+  ciIrVivo: d => { closeModal(); UI.cierre.vivo = d.v; UI.cierre.filtro = 'todos'; render(); const p = pedById(d.id); if (p) cierreEscanear(p); }
 });
-Object.assign(CHG, { ciVivo: (d, el) => { UI.cierre.vivo = el.value; render(); } });
 Object.assign(INP, { ciQ: el => { /* el lector USB escribe y manda Enter: se maneja en keydown */ } });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Enter' || !e.target || e.target.id !== 'ci-q') return;
@@ -334,10 +386,12 @@ avisosMabelHTML = (function (orig) {
     // El aviso viejo de "Para liberar" se reemplaza por el del cierre
     let h = orig.apply(this, arguments).replace(/<div class="mb-av"><span class="grow">⏳ \d+ pedidos? sin pagar con el plazo vencido[\s\S]*?<\/div>/, '');
     try {
-      const l = cierreLive(), n = l ? cierreN() : 0;
-      if (l && n) {
-        const cerrado = l.cierre && l.cierre.cerrado;
-        h = `<div class="mb-av pri"><span class="grow">🔍 Cierre del vivo del ${fechaUY(l.fecha, 1)} · ${n} ${cerrado ? 'sin resolver' : 'pedido' + (n > 1 ? 's' : '') + ' para revisar'}</span><button class="b sm" data-act="verCierre">Abrir</button></div>` + h;
+      // 17/12: un cartel con todos los vivos que tienen cierre pendiente (del más nuevo al más viejo)
+      const vs = cierreVivos(), n = vs.reduce((s, v) => s + v.items.length, 0);
+      if (vs.length) {
+        const fs = vs.slice(0, 4).map(v => v.l ? fechaUY(v.l.fecha, 1) : 'sin vivo').join(', ') + (vs.length > 4 ? '…' : '');
+        const txt = vs.length === 1 ? `🔍 Cierre pendiente del ${nomVivo(vs[0].id)} · ${n} pedido${n > 1 ? 's' : ''}` : `🔍 ${vs.length} vivos con cierre pendiente (${fs}) · ${n} pedidos`;
+        h = `<div class="mb-av pri"><span class="grow">${esc(txt)}</span><button class="b sm" data-act="verCierre">Abrir</button></div>` + h;
       }
     } catch (e) { console.warn(e); }
     return h;
