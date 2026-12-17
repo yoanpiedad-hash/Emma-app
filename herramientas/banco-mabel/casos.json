@@ -2264,7 +2264,7 @@
   },
   {
    "id": "R03",
-   "nombre": "Repaso: después de Yanaina la clienta solo agradeció: no deriva y queda resuelto (25/11)",
+   "nombre": "Repaso: el equipo contestó SIN punto y la clienta solo agradeció: no deriva de nuevo y el pase sigue abierto (18/12, regla del punto)",
    "tanda": "ya",
    "fixture": {
     "total_mandado": true,
@@ -2322,7 +2322,7 @@
    ],
    "espera": {
     "envia": false,
-    "derivado": false
+    "derivado": true
    }
   },
   {
@@ -3282,7 +3282,7 @@
   },
   {
    "id": "GB1",
-   "nombre": "Pase → el equipo contesta → 'ok gracias': se cierra solo (26/11, Parte B)",
+   "nombre": "Pase → el equipo contesta SIN punto → 'ok gracias': el pase sigue abierto (18/12, regla del punto; antes se cerraba solo)",
    "tanda": "ya",
    "fixture": {
     "total_mandado": true,
@@ -3335,7 +3335,7 @@
     }
    ],
    "espera": {
-    "cerrado_solo": true
+    "cerrado_solo": false
    }
   },
   {
@@ -3609,7 +3609,7 @@
   },
   {
    "id": "GB7",
-   "nombre": "El equipo contestó y la clienta manda 'ok gracias' por WhatsApp: el turno lo cierra solo (26/11, Parte B)",
+   "nombre": "El equipo contestó SIN punto y la clienta manda 'ok gracias': Mabel calla y el pase sigue abierto (18/12, regla del punto)",
    "tanda": "ya",
    "fixture": {
     "total_mandado": true,
@@ -3658,7 +3658,7 @@
    ],
    "espera": {
     "envia": false,
-    "cerrado_solo": true
+    "cerrado_solo": false
    }
   },
   {
