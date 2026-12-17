@@ -13,7 +13,7 @@ import { proximosVivosTexto, respuestaStockTexto } from './vivo.ts';
 import { HERR_LIBERAR, liberarPedido, revisarLiberados, liberacionContexto, limpiarRegPrueba } from './liberar.ts';
 import { casosTexto, HERR_NOVEDAD_ENVIO, novedadEnvio, grisalTk, mensajeDeGrisal } from './envios.ts';
 import { enDiciembre } from './grisal.ts';
-import { miembroEquipo, atenderEquipo, telKeysEquipo } from './equipo.ts';
+import { miembroEquipo, atenderEquipo, telKeysEquipo, ordenEquipo } from './equipo.ts';
 import { ordenDesdeApp, corsOrden } from './ordenapp.ts';
 import { ponerHookDerivado, ponerHookSinAplicar, ponerHookAlerta } from './tools.ts';
 import { alertaDerivado, alertaSinAplicar, tareasAlertas, alertasDePrueba, limpiarAlertasPrueba, alertarEquipo } from './alertas.ts';
@@ -1279,6 +1279,7 @@ Deno.serve(async (req) => {
       if (b.limpiar) await limpiarAlertasPrueba(telKey).catch(() => {}); // 10/12: registro de alertas de prueba
       if (b.limpiar) await limpiarRetirosPrueba(telKey).catch(() => {}); // 10/12: registro de retiros de prueba
       if (b.limpiar) await limpiarRegPrueba(telKey).catch(() => {}); // 10/12 (v135): registro de avisos de liberación de prueba
+      if (b.limpiar) await sb.from('conversaciones').delete().eq('id', 'eqpap' + telKey + 'banco'); // 17/12 (banco): orden pendiente del cuadro «Orden para Mabel»
       if (b.solo_limpiar) return Response.json({ ok: true, limpio: telKey });
       if (b.fixture && typeof b.fixture === 'object') { // 19/11: ficha y pedidos de prueba en un live "BANCO MABEL (prueba, no tocar)" propio de ese número (el número de pedido es único por live)
         const fx = b.fixture, ahoraIso = new Date().toISOString(), lf = String(fx.live_fecha || '2026-11-13');
@@ -1358,6 +1359,14 @@ Deno.serve(async (req) => {
       // 26/11 (banco): pasos que corren el repaso de esperas (Parte A) o el cierre solo (Parte B) de esta clienta, sin Claude
       const verPedidos = async () => { const { data: pp } = await sb.from('pedidos').select('num,estado,clienta_id,datos').like('clienta_id', 'cb' + telKey + '%').eq('borrado', false); const { data: cf } = await sb.from('clientas').select('datos').eq('id', 'cb' + telKey).maybeSingle(); const fi = cf?.datos || {}; const ficha = Object.fromEntries(['agencia', 'ciudad', 'depto', 'direccion', 'agenciaModo', 'refEnvio', 'nombreEnvio'].map((k) => ['ficha_' + k, fi[k] ?? null])); return (pp || []).map((x: any) => ({ ...ficha, num: x.num, estado: x.estado, parciales: (x.datos?.pagosParciales || []).reduce((a: number, y: any) => a + (+y.monto || 0), 0) || null, pagado: !!x.datos?.pago, esperaPedido: x.datos?.esperaPedido || null, preguntaEnvio: x.datos?.preguntaEnvio || null, entrega: x.datos?.entrega, avisoDespacho: x.datos?.avisoDespacho || null, horarioEnvio: x.datos?.horarioEnvio || null, confirmado: x.datos?.confirmado || null, clienta: x.clienta_id })); };
       const verDv = async () => { const { data: dv } = await sb.from('derivados').select('datos').eq('datos->>telKey', telKey).eq('borrado', false); return (dv || []).map((x: any) => x.datos); };
+      if (b.orden_app) { // 17/12 (banco): una orden del cuadro «Orden para Mabel» de la app, en modo prueba (solo clientas 099000, sin WhatsApp)
+        const { data: fo } = await sb.from('clientas').select('datos').eq('id', 'cb' + telKey).maybeSingle();
+        const oa = typeof b.orden_app === 'object' ? b.orden_app : {};
+        const r = await ordenEquipo({ texto: String(oa.texto || b.texto || ''), quien: { nombre: 'Prueba', tel: '' }, tk: 'ap' + telKey + 'banco', origen: 'app', historial: Array.isArray(oa.historial) ? oa.historial : [],
+          clienta: { id: 'cb' + telKey, nombre: String(fo?.datos?.nombre || 'Clienta de prueba'), telKey } }, { dry: true, enviar, retomar: retomarClienta, env: ENV, modelo: MODELO });
+        const dt = await verDv();
+        return Response.json({ respuesta: r.respuesta, motivo: r.motivo, pedidos: await verPedidos(), derivados: dt.filter((d: any) => !d.resuelto), derivados_todos: dt });
+      }
       if (b.liberados) { // 10/12 (v135, banco): corre el aviso de liberaciones de esta clienta sin esperar los 10 min y sin mandar nada
         const cpL: Record<string, any> = b.cfg && typeof b.cfg === 'object' ? { ...b.cfg } : {};
         if (b.liberados && typeof b.liberados === 'object' && b.liberados.ahora) cpL.ahoraPrueba = b.liberados.ahora;
