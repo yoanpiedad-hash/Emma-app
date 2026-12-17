@@ -18,7 +18,7 @@ export const HORAS_RESUMEN = ['08:00', '13:00', '19:00'];  // 11/12: un solo res
 // Todo lo demás espera al resumen. Con vivo en curso no sale nada: al terminar el vivo, un resumen. Misma clienta y mismo tema: una vez por día.
 // Modo limpieza: sin alertas de pagos de pedidos de vivos anteriores al 09/12.
 export const LIMPIEZA_ALERTAS = '2026-12-09';
-const TITULOS: Record<string, string> = { entrega: '📦 Entregas', pago: '💳 Pagos para revisar', sin_aplicar: '💸 Pagos sin aplicar', retiros: '🏪 No vinieron ni pagaron', viejos: '📋 Pedidos viejos para revisar', aviso: 'Otros' };
+const TITULOS: Record<string, string> = { entrega: '📦 Entregas', pago: '💳 Pagos para revisar', sin_aplicar: '💸 Pagos sin aplicar', retiros: '🏪 No vinieron ni pagaron', espera: '🔎 Escribieron por su pedido y no apareció en 3 h', viejos: '📋 Pedidos viejos para revisar', aviso: 'Otros' };
 const REAVISO_MS = 60 * 60e3;
 const esPruebaTk = (tk: string) => /^99000\d{3}$/.test(tk);
 const esIdPrueba = (id: string) => /^(cb|pb|pw)99000\d{3}/.test(id);
@@ -219,9 +219,42 @@ export async function resumenParaSalir(soloClienta?: string): Promise<{ texto: s
   return { texto: '🚚 Para salir mañana (pagos sin entrega lista):\n' + lineas.join('\n'), items, pl };
 }
 
+// ─── 18/12 (tanda 3, fin del vivo): las que escribieron por su pedido y no apareció ──
+// Son las conversaciones con datos.buscar (vincular_pedido sin resultado: el repaso las busca cada minuto durante 3 h).
+// Al apagar el botón del vivo van en el resumen de fin del vivo; las que vencen después (3 h sin aparecer) salen solas.
+const telLindo = (tk: string) => { const t = '0' + tk; return t.length === 9 ? t.slice(0, 3) + ' ' + t.slice(3, 6) + ' ' + t.slice(6) : t; };
+async function lineasEspera(convs: any[]): Promise<string[]> {
+  if (!convs.length) return [];
+  const tks = convs.map((c: any) => String(c.id)), desde = convs.map((c: any) => String(c.datos.buscar.ts || '')).sort()[0] || new Date(Date.now() - 6 * 3600e3).toISOString();
+  const { data: ms } = await sb.from('mabel_mensajes').select('tel_key,texto,creado').in('tel_key', tks).eq('direccion', 'in').eq('tipo', 'text').gte('creado', new Date(Date.parse(desde) - 30 * 60e3).toISOString()).order('creado', { ascending: false }).limit(1000);
+  const ult = new Map<string, string>();
+  for (const m of ms || []) if (!ult.has(m.tel_key) && String(m.texto || '').trim()) ult.set(m.tel_key, String(m.texto).replace(/\s+/g, ' ').trim());
+  return convs.sort((a: any, b: any) => String(a.datos.buscar.ts || '').localeCompare(String(b.datos.buscar.ts || ''))).map((c: any) => {
+    const b = c.datos.buscar || {}, txt = ult.get(String(c.id)) || '', q = String(b.nombre || '').trim() || (b.num ? '#' + b.num : '') || String(b.prenda || '').trim();
+    return '• ' + telLindo(String(c.id)) + (txt ? ': "' + (txt.length > 90 ? txt.slice(0, 90) + '…' : txt) + '"' : '') + (q ? ' · buscó: ' + q : '');
+  });
+}
+async function conversacionesEnEspera(prueba: boolean, tk?: string): Promise<any[]> {
+  let q = sb.from('conversaciones').select('id,datos').eq('borrado', false).not('datos->buscar', 'is', null);
+  if (prueba && tk) q = q.eq('id', tk);
+  const { data } = await q.limit(500);
+  const eq = new Set(listaEquipo(await leerConfig()).map((m: any) => telKeyDe(m.tel)));
+  return (data || []).filter((c: any) => c.datos?.buscar?.hasta && !eq.has(String(c.id)) && (prueba || !esPruebaTk(String(c.id))));
+}
+
 // ─── El resumen (8, 13, 19 y al terminar el vivo): un solo mensaje con todo ──
 async function armarResumen(reg: Record<string, any>, cuando: string, ms: number, prueba: boolean, opt: { soloClienta?: string; tk?: string }): Promise<{ texto: string; pl: PL3[]; n: number }> {
   const partes: string[] = []; let pl: PL3[] = []; let n = 0;
+  if (cuando === 'fin del vivo') { // 18/12 (tanda 3): primero, las que siguen esperando que aparezca su pedido
+    const ahoraIso = new Date(ms).toISOString();
+    const cs = (await conversacionesEnEspera(prueba, opt.tk)).filter((c: any) => c.datos.buscar.hasta > ahoraIso);
+    const ls = await lineasEspera(cs);
+    if (ls.length) {
+      partes.push('🔎 Escribieron en el vivo y su pedido no aparece (' + ls.length + '):\n' + ls.join('\n'));
+      n += ls.length;
+      for (const c of cs) { const k = 'espera|' + c.id + '|' + String(c.datos.buscar.ts || ''); if (!reg[k]) reg[k] = { ts: ahoraIso, tipo: 'espera', estado: 'enviado', enResumen: cuando, tk: String(c.id) }; }
+    }
+  }
   const ps = await resumenParaSalir(prueba ? opt.soloClienta : undefined);
   if (ps.texto) { partes.push(ps.texto); pl = [...pl, ...(ps.pl || [])]; n += ps.items.length; }
   if (cuando === '08:00') { // retiros que no vinieron y siguen igual (los de hoy a las 07:50 ya están en la cola de abajo)
@@ -276,6 +309,16 @@ export async function tareasAlertas(opt: { soloClienta?: string; tk?: string } =
     hechos.push({ vivo: 'en curso: las alertas esperan' });
     return hechos;
   }
+  // 18/12 (tanda 3): las que llevan 3 h esperando que aparezca su pedido (y no fueron en el resumen del fin del vivo): una alerta por clienta
+  try {
+    const ahoraIso = new Date(ms).toISOString(), hace6 = new Date(ms - 12 * 3600e3).toISOString(); // 12 h: las que vencen de noche salen a las 8
+    const cs = (await conversacionesEnEspera(prueba, opt.tk)).filter((c: any) => c.datos.buscar.hasta <= ahoraIso && c.datos.buscar.hasta > hace6 && !reg['espera|' + c.id + '|' + String(c.datos.buscar.ts || '')]);
+    for (const c of cs.slice(0, 20)) {
+      const [l] = await lineasEspera([c]);
+      const r = await alertarEquipo('espera|' + c.id + '|' + String(c.datos.buscar.ts || ''), '🔎 ' + l.replace(/^• /, '') + '. Su pedido no apareció en 3 h: buscalo y cargale el teléfono.', { tk: String(c.id), tipo: 'espera', inmediata: true });
+      if (r) hechos.push({ espera: c.id, estado: (r as any).estado || 'ya' });
+    }
+  } catch (e) { hechos.push({ espera: 'error ' + String((e as Error).message || e).slice(0, 120) }); }
   let cuando = '';
   if (reg[kv]) { cuando = 'fin del vivo'; delete reg[kv]; cambio = true; }
   else for (const hr of HORAS_RESUMEN) {

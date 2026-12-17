@@ -815,7 +815,7 @@ async function procesarUna(telKey: string, wa: string, opts: { dry?: boolean; re
   if (!error && enEspera) await salirEspera(telKey); // 08/12: contestó bien: sale de la espera técnica
   // 4/11: una sola frase de pase a Yanaina (si ya lo dijo con otras palabras, se saca la frase fija)
   {
-    const FIJA = /\s*(ya le aviso a yanaina y te escribe enseguida|ya se lo paso a yanaina\. contame en un mensaje qu[eé] necesit[aá]s y ella te contesta|dale bella, ya se lo paso a yanaina(?: y te contesta a la vuelta del viaje)?)[.!]?\s*/i;
+    const FIJA = /\s*(ya le aviso a yanaina y te escribe enseguida|ya se lo paso a yanaina\. contame en un mensaje qu[eé] necesit[aá]s y ella te contesta|dale bella, ya se lo paso a yanaina(?: y te contesta a la vuelta del viaje)?|eso lo tiene que responder alguien del equipo, ya se lo paso(?: y te contestan (?:apenas puedan|a la vuelta del viaje))?)[.!]?\s*/i;
     const sinFija = respuesta.replace(FIJA, ' ');
     if (FIJA.test(respuesta) && /(le paso a yanaina|se lo paso a yanaina|le aviso a yanaina|lo ve yanaina|lo revisa yanaina|te escribe yanaina|lo confirma yanaina|lo define yanaina|yanaina te confirma|yanaina te escribe|yanaina lo)/i.test(sinFija)) {
       const emo = (respuesta.match(/(\p{Extended_Pictographic}\uFE0F?)\s*$/u) || [])[1] || '';
@@ -842,7 +842,7 @@ async function procesarUna(telKey: string, wa: string, opts: { dry?: boolean; re
     }
     if (dd.estado === 'yanaina' && dd.derivadoEn && dd.derivadoEn >= inicioTurno && (equipoActivo || dd.silencio === true || dd.repetido === true)) { // 14/11: ya no por "otro pase en 6 h"; solo si el mismo tema ya estaba pendiente (repetido)
       // Si además respondió algo útil (ej. el horario), se manda eso sin la frase de "le aviso a Yanaina"
-      const resto = respuesta.replace(/hola bella,?\s*soy mabel[^.!?]*[.!?]?/i, '').replace(/[^.!?]*(ya le aviso a yanaina|ya se lo paso a yanaina|contame en un mensaje qu[eé] necesit[aá]s|apenas termine te contesta|le avisamos a yharol)[^.!?]*[.!?]?\s*(\p{Extended_Pictographic}\uFE0F?)?/giu, '').replace(/[^.!?]*lamento lo que pas[oó][^.!?]*[.!?]?/i, '').trim();
+      const resto = respuesta.replace(/hola bella,?\s*soy mabel[^.!?]*[.!?]?/i, '').replace(/[^.!?]*(ya le aviso a yanaina|ya se lo paso a yanaina|lo tiene que responder alguien del equipo|ya se lo paso y te contestan|contame en un mensaje qu[eé] necesit[aá]s|apenas termine te contesta|le avisamos a yharol)[^.!?]*[.!?]?\s*(\p{Extended_Pictographic}\uFE0F?)?/giu, '').replace(/[^.!?]*lamento lo que pas[oó][^.!?]*[.!?]?/i, '').trim();
       if (equipoActivo || resto.replace(/\p{Extended_Pictographic}|\uFE0F|\s/gu, '').length < 15) { // 5/11: con el equipo activo NUNCA se manda nada. 20/11: un pase en silencio sin equipo activo (cambio en plazo, pedidos anteriores) manda igual la parte útil (el paso que sigue), sin frase de pase
         await sb.rpc('mabel_anotar_turno', { p_tel: telKey, p_ids: [] });
         return { respuesta: null, motivo: 'derivada en silencio (ya se le había avisado o Yanaina ya habló con ella)', silencio: respuesta, ...(error ? { error } : {}), ...(opts.dry ? { prueba: true } : {}) };

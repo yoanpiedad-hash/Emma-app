@@ -1,0 +1,267 @@
+{
+ "nota": "Tanda 3 (18/12): lista de fin del vivo, totales, textos chicos. Datos inventados.",
+ "casos": [
+  {
+   "id": "VF01",
+   "tanda": "T3",
+   "nombre": "Fin del vivo: la que escribió y su pedido no aparece va en la lista del equipo (teléfono, lo que escribió y a quién buscó)",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "fecha_pago": "__MANANA_ISO__",
+    "pedidos": [
+     {
+      "num": 951,
+      "sin_tel_nombre": "Otra Prueba",
+      "prendas": [
+       [
+        "TOP PRUEBA",
+        690,
+        1
+       ]
+      ]
+     }
+    ],
+    "sin_ficha": true
+   },
+   "pasos": [
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ],
+      "vivoPrueba": true
+     },
+     "texto": "Hola soy Pepa Prueba, ya está mi pedido?"
+    },
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ],
+      "vivoPrueba": true
+     },
+     "alertas": {
+      "ahora": "__HOY_ISO__T16:05:00Z"
+     }
+    },
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ]
+     },
+     "alertas": {
+      "ahora": "__HOY_ISO__T16:10:00Z"
+     }
+    }
+   ],
+   "espera": {
+    "alertas": [
+     "terminó el vivo",
+     "Escribieron en el vivo y su pedido no aparece",
+     "099 000 1",
+     "Pepa"
+    ]
+   }
+  },
+  {
+   "id": "VF02",
+   "tanda": "T3",
+   "nombre": "Pasaron 3 h y su pedido no apareció: alerta al equipo con el teléfono y a quién buscó",
+   "pasos": [
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ]
+     },
+     "conv": {
+      "estado": "agente",
+      "buscar": {
+       "nombre": "Rita Prueba",
+       "ts": "__MANANA_ISO__T08:30:00Z",
+       "hasta": "__MANANA_ISO__T11:30:00Z",
+       "avisado": true
+      }
+     },
+     "alertas": {
+      "ahora": "__MANANA_ISO__T12:00:00Z"
+     }
+    }
+   ],
+   "espera": {
+    "alertas": [
+     "🔎",
+     "Rita Prueba",
+     "no apareció en 3 h",
+     "099 000 1"
+    ]
+   }
+  },
+  {
+   "id": "VF03",
+   "tanda": "T3",
+   "nombre": "Búsqueda todavía en curso (no vencida) y sin fin de vivo: no sale ninguna alerta",
+   "pasos": [
+    {
+     "cfg": {
+      "equipoNumeros": [
+       {
+        "nombre": "Equipo Prueba",
+        "tel": "59899000902"
+       }
+      ]
+     },
+     "conv": {
+      "estado": "agente",
+      "buscar": {
+       "nombre": "Rita Prueba",
+       "ts": "__MANANA_ISO__T11:00:00Z",
+       "hasta": "__MANANA_ISO__T14:00:00Z",
+       "avisado": true
+      }
+     },
+     "alertas": {
+      "ahora": "__MANANA_ISO__T12:00:00Z"
+     }
+    }
+   ],
+   "espera": {
+    "alertas_no": [
+     "🔎",
+     "Rita Prueba"
+    ]
+   }
+  },
+  {
+   "id": "VT01",
+   "nombre": "Pase: frase nueva, sin nombrar a Yanaina ni prometer hora",
+   "tanda": "t3",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        300,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "necesito hablar con alguien del equipo por un tema de mi pedido por favor"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "derivado": true,
+    "contiene": [
+     "equipo"
+    ],
+    "no_contiene": [
+     "[Yy]a se lo paso a Yanaina"
+    ]
+   }
+  },
+  {
+   "id": "VT02",
+   "nombre": "Agencia: el usuario de TikTok no sirve como nombre de quien retira",
+   "tanda": "t3",
+   "fixture": {
+    "total_mandado": true,
+    "nombre": "lunaprueba26",
+    "clienta": {
+     "nombreEnvio": "lunaprueba26"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        300,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "mandamelo por DAC a la agencia de Minas, Lavalleja"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "nombre"
+    ],
+    "no_contiene": [
+     "lunaprueba26"
+    ]
+   }
+  },
+  {
+   "id": "VT03",
+   "nombre": "Retiro como la otra vez: '¿Pasás a retirarlo como la otra vez?'",
+   "tanda": "t3",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        300,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "2026-11-18",
+       "fecha_pago": "2026-12-30"
+      }
+     },
+     {
+      "num": 901,
+      "estado": "enviado",
+      "entrega": "retiro",
+      "enviado_hace_dias": 15
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "imagen": "k300_b.jpg",
+     "texto": "listo te pagué"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "retir"
+    ],
+    "no_contiene": [
+     "mandamos por retiro"
+    ]
+   }
+  }
+ ]
+}

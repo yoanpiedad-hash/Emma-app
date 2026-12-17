@@ -801,15 +801,16 @@ export async function resolverPendientes(telKey: string, porque: string, antesDe
 }
 
 // 1/12: frase más corta (antes: 'Ya se lo paso a Yanaina. Contame en un mensaje qué necesitás y ella te contesta 🫶').
-export const FRASE_PASE = 'Dale bella, ya se lo paso a Yanaina 🫶';
+// 18/12 (tanda 3, auditoría punto 10): no nombra a Yanaina ni promete hora (antes: 'Dale bella, ya se lo paso a Yanaina 🫶').
+export const FRASE_PASE = 'Eso lo tiene que responder alguien del equipo, ya se lo paso y te contestan apenas puedan 🫶';
 // 15/11: durante el modo ausente que atiende, el pase avisa que Yanaina contesta a la vuelta.
-export const FRASE_PASE_AUSENTE = 'Dale bella, ya se lo paso a Yanaina y te contesta a la vuelta del viaje 🫶';
+export const FRASE_PASE_AUSENTE = 'Eso lo tiene que responder alguien del equipo, ya se lo paso y te contestan a la vuelta del viaje 🫶';
 // 20/11 (Tanda D, D-2 y D-9): la frase la decide la herramienta. Durante el vivo nadie puede contestar; lo de Yharol lleva su frase.
-export const FRASE_PASE_VIVO = 'Ya se lo paso a Yanaina. Ahora estamos en vivo, apenas termine te contesta 🫶';
+export const FRASE_PASE_VIVO = 'Eso lo tiene que responder alguien del equipo, ya se lo paso. Ahora estamos en vivo, apenas termine te contestan 🫶';
 export const FRASE_YHAROL = 'Dale bella, le avisamos a Yharol por tu pedido 🫶';
 export const frasePase = (ctx?: { ausente?: boolean; vivo?: boolean } | null, categoria?: string) => categoria === 'yharol' ? FRASE_YHAROL : ctx?.ausente ? FRASE_PASE_AUSENTE : ctx?.vivo ? FRASE_PASE_VIVO : FRASE_PASE;
 // Frases de pase (la vieja sigue en el historial): para no repetirla y para sacarla cuando el pase va en silencio.
-export const RE_PASE = /(ya le aviso a yanaina|ya se lo paso a yanaina|contame en un mensaje qu[eé] necesit[aá]s|le avisamos a yharol)/i;
+export const RE_PASE = /(ya le aviso a yanaina|ya se lo paso a yanaina|lo tiene que responder alguien del equipo|ya se lo paso y te contestan|contame en un mensaje qu[eé] necesit[aá]s|le avisamos a yharol)/i;
 // 26/11 (caso #24): frases propias de un motivo que también cuentan como "ya se le avisó del pase".
 export const RE_AVISO_PROPIO = /(ya no la estamos usando|le paso tu comprobante a yanaina|te paso con yanaina|lo consulto con yanaina|yanaina te (confirma|escribe|contesta)|el equipo te confirma)/i;
 // 26/11: ¿salió alguna frase de pase (o la frase propia del motivo) desde `desde`? Si no, el pase quedó sin aviso.
@@ -1506,6 +1507,10 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
   if (!objetivo.length) return { error: 'No hay pedido abierto al que cargarle la entrega. Pasalo a Yanaina.' };
 
   const s = (v: any) => String(v ?? '').trim();
+  // 18/12 (tanda 3): el usuario de TikTok nunca va como nombre de quien recibe (una sola palabra igual al usuario o a un alias).
+  const esUsuarioTk = (v: any) => { const t = s(v).replace(/^@/, ''); if (!t || /\s/.test(t)) return false; const f = ctx.clienta?.datos || {}; return [f.nombre, ...(f.alias || [])].some((u: any) => !!normD(u) && normD(u) === normD(t)); };
+  const nombreEsUsuario = esUsuarioTk(a?.nombre_retira);
+  if (nombreEsUsuario) a = { ...a, nombre_retira: '' };
   const cambiosCli: Record<string, string> = {};
   const extraCli: any = { ultimaEntrega: { tipo, fecha: hoyUY() } }; // 26/11: cómo pidió que le llegue la última vez
   const hint: any = {};
@@ -1558,7 +1563,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
     if (s(a.barrio)) cambiosCli.barrio = s(a.barrio);
     cambiosCli.agenciaModo = modoAg; cambiosCli.refEnvio = modoAg === 'domicilio' ? s(a.referencia).slice(0, 200) : '';
     hint.agencia_habitual = esHabitual(cambiosCli.agencia);
-    faltaNombre = !s(a.nombre_retira) && !s(ctx.clienta?.datos?.nombreEnvio);
+    faltaNombre = !s(a.nombre_retira) && (!s(ctx.clienta?.datos?.nombreEnvio) || esUsuarioTk(ctx.clienta?.datos?.nombreEnvio));
   }
   // 20/11 (Tanda D, D-13): retiro sin pagar, como máximo hasta la fecha de pago del vivo (salvo clientas con la marca de confianza).
   let retiroLejos = '';
@@ -1683,7 +1688,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
   }
   return {
     ...(envioASaldo ? { envio_a_saldo: envioASaldo, que_hacer_saldo: `Decile que los $${envioASaldo} del envío que transfirió le quedan como saldo a favor para la próxima compra.` } : {}),
-    ok: true, tipo, pedidos: objetivo.map((r) => r.datos.num), ...hint,
+    ok: true, tipo, pedidos: objetivo.map((r) => r.datos.num), ...hint, ...(nombreEsUsuario ? { nombre_es_usuario: 'Eso es su usuario de TikTok, no un nombre: no lo uses como nombre de quien recibe.' } : {}),
     ...(salenDeGuardado.size ? { salen_de_guardado: objetivo.filter((r) => salenDeGuardado.has(r.id)).map((r) => r.datos.num) } : {}),
     ...(retenidos.length ? { siguen_guardados: retenidos.map(({ r }) => r.datos.num), que_hacer_guardados: 'Esos pedidos siguen guardados esperando a propósito (a otro pedido o al próximo vivo): NO le digas que salen; si pregunta, "lo reviso con el equipo y te confirmo". El equipo ya quedó avisado.' } : {}),
     ...(cadete !== null ? { el_cadete_cobra: cadete } : {}),
