@@ -14,6 +14,7 @@ import { HERR_LIBERAR, liberarPedido, revisarLiberados, liberacionContexto, limp
 import { casosTexto, HERR_NOVEDAD_ENVIO, novedadEnvio, grisalTk, mensajeDeGrisal } from './envios.ts';
 import { enDiciembre } from './grisal.ts';
 import { miembroEquipo, atenderEquipo, telKeysEquipo } from './equipo.ts';
+import { ordenDesdeApp, corsOrden } from './ordenapp.ts';
 import { ponerHookDerivado, ponerHookSinAplicar, ponerHookAlerta } from './tools.ts';
 import { alertaDerivado, alertaSinAplicar, tareasAlertas, alertasDePrueba, limpiarAlertasPrueba, alertarEquipo } from './alertas.ts';
 import { noVinoContexto, limpiarRetirosPrueba, tareasRetiros } from './retiros.ts';
@@ -1179,8 +1180,10 @@ Deno.serve(async (req) => {
     if (url.searchParams.get('hub.mode') === 'subscribe' && tokens.includes(vt)) return new Response(url.searchParams.get('hub.challenge') || '', { status: 200, headers: { 'Content-Type': 'text/plain' } });
     return new Response('forbidden', { status: 403 });
   }
+  if (req.method === 'OPTIONS') return corsOrden(); // 17/12: el cuadro «Orden para Mabel» de la app llama desde el navegador
   if (req.method !== 'POST') return new Response('ok');
   const raw = await req.text();
+  if (req.headers.get('x-mabel-orden')) return await ordenDesdeApp(req, raw, { enviar, retomar: retomarClienta, env: ENV, modelo: MODELO });
 
   const rk = req.headers.get('x-mabel-repaso');
   if (rk) {
