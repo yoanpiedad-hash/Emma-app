@@ -426,9 +426,12 @@
    "espera": {
     "envia": true,
     "contiene": [
-     "un día antes"
+     "(?i)escribinos"
     ],
-    "derivado": false
+    "derivado": false,
+    "no_contiene": [
+     "equipo te confirma"
+    ]
    }
   }
  ]
