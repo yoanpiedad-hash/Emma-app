@@ -812,7 +812,7 @@ export const frasePase = (ctx?: { ausente?: boolean; vivo?: boolean } | null, ca
 // Frases de pase (la vieja sigue en el historial): para no repetirla y para sacarla cuando el pase va en silencio.
 export const RE_PASE = /(ya le aviso a yanaina|ya se lo paso a yanaina|lo tiene que responder alguien del equipo|ya se lo paso y te contestan|contame en un mensaje qu[eé] necesit[aá]s|le avisamos a yharol)/i;
 // 26/11 (caso #24): frases propias de un motivo que también cuentan como "ya se le avisó del pase".
-export const RE_AVISO_PROPIO = /(ya no la estamos usando|le paso tu comprobante a yanaina|te paso con yanaina|lo consulto con yanaina|yanaina te (confirma|escribe|contesta)|el equipo te confirma)/i;
+export const RE_AVISO_PROPIO = /(ya no la estamos usando|le paso tu comprobante a yanaina|te paso con yanaina|lo consulto con yanaina|yanaina te (confirma|escribe|contesta)|el equipo te confirma|se lo paso al equipo)/i;
 // 26/11: ¿salió alguna frase de pase (o la frase propia del motivo) desde `desde`? Si no, el pase quedó sin aviso.
 export async function seAvisoDesde(telKey: string, desde: string, frase = '') {
   const { data } = await sb.from('mabel_mensajes').select('texto').eq('tel_key', telKey).eq('direccion', 'out').gte('creado', desde).limit(40);

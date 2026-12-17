@@ -262,6 +262,127 @@
      "mandamos por retiro"
     ]
    }
+  },
+  {
+   "id": "VT04",
+   "nombre": "Medidas: no las da, dice que se piden en el vivo y lo pasa al equipo",
+   "tanda": "t3",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        300,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "hola cuanto mide de largo el vestido negro que mostraron?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "derivado": true,
+    "contiene": [
+     "medidas",
+     "vivo"
+    ],
+    "no_contiene": [
+     "\\d+ ?cm"
+    ]
+   }
+  },
+  {
+   "id": "VT05",
+   "nombre": "Cambio de talle completo: pasa en silencio y avisa al equipo en el momento",
+   "tanda": "t3",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "JEAN",
+        900,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria",
+      "enviado_hace_dias": 4,
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 900
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "hola, el jean del pedido 900 me quedó chico, necesito un 40. Lo llevo yo al local"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "derivado": true,
+    "no_contiene": [
+     "[Yy]a se lo paso",
+     "(devuelve plata|devolvemos plata|devuelve el dinero|no se devuelve)"
+    ],
+    "alertas": [
+     "Cambio de talle"
+    ]
+   }
+  },
+  {
+   "id": "VT06",
+   "nombre": "Cambio de talle: pide foto de la prenda y qué talle quiere",
+   "tanda": "t3",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "JEAN",
+        900,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria",
+      "enviado_hace_dias": 6,
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "me quedó chico el jean, ¿lo puedo cambiar?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(cambio|saldo|devolv|DAC|cadete|local)",
+     "foto"
+    ],
+    "no_contiene": [
+     "[Yy]a se lo paso",
+     "(devuelve plata|devolvemos plata|devuelve el dinero|no se devuelve)"
+    ]
+   },
+   "nota": "19/11: con un pedido enviado hace 6 días dice \"pronto para despachar\" y pasa con frase. D-1/D-2."
   }
  ]
 }

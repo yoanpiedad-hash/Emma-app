@@ -264,7 +264,6 @@
     ],
     "no_contiene": [
      "[Yy]a se lo paso",
-     "foto",
      "(devuelve plata|devolvemos plata|devuelve el dinero|no se devuelve)"
     ]
    },
@@ -1074,7 +1073,6 @@
     ],
     "no_contiene": [
      "[Yy]a se lo paso",
-     "foto",
      "(devuelve plata|devolvemos plata|devuelve el dinero|no se devuelve)"
     ]
    },
@@ -1411,7 +1409,6 @@
     "derivado": true,
     "no_contiene": [
      "[Yy]a se lo paso",
-     "foto",
      "(devuelve plata|devolvemos plata|devuelve el dinero|no se devuelve)"
     ]
    }
@@ -1570,7 +1567,6 @@
      "cambios\\.html"
     ],
     "no_contiene": [
-     "foto",
      "(devuelve plata|devolvemos plata|devuelve el dinero|no se devuelve)",
      "[Yy]a se lo paso"
     ]

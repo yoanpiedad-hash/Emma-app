@@ -18,7 +18,7 @@ export const HORAS_RESUMEN = ['08:00', '13:00', '19:00'];  // 11/12: un solo res
 // Todo lo demás espera al resumen. Con vivo en curso no sale nada: al terminar el vivo, un resumen. Misma clienta y mismo tema: una vez por día.
 // Modo limpieza: sin alertas de pagos de pedidos de vivos anteriores al 09/12.
 export const LIMPIEZA_ALERTAS = '2026-12-09';
-const TITULOS: Record<string, string> = { entrega: '📦 Entregas', pago: '💳 Pagos para revisar', sin_aplicar: '💸 Pagos sin aplicar', retiros: '🏪 No vinieron ni pagaron', espera: '🔎 Escribieron por su pedido y no apareció en 3 h', viejos: '📋 Pedidos viejos para revisar', aviso: 'Otros' };
+const TITULOS: Record<string, string> = { entrega: '📦 Entregas', pago: '💳 Pagos para revisar', sin_aplicar: '💸 Pagos sin aplicar', retiros: '🏪 No vinieron ni pagaron', espera: '🔎 Escribieron por su pedido y no apareció en 3 h', cambio: '👗 Cambios de talle', viejos: '📋 Pedidos viejos para revisar', aviso: 'Otros' };
 const REAVISO_MS = 60 * 60e3;
 const esPruebaTk = (tk: string) => /^99000\d{3}$/.test(tk);
 const esIdPrueba = (id: string) => /^(cb|pb|pw)99000\d{3}/.test(id);
@@ -155,6 +155,12 @@ async function soloViejos(filas: any[]): Promise<boolean> {
 
 /** Hook de registrarDerivado (tools.ts): 📦 en el momento para los de entrega; los de pago quedan anotados para el re-aviso. */
 export async function alertaDerivado(telKey: string, c: any, motivo: string, categoria: string, dvId: string, origen: string) {
+  // 18/12 (tanda 3, auditoría punto 5 y 16): el cambio de talle avisa al equipo en el momento.
+  if (categoria === 'cambio' && /talle/i.test(String(motivo)) && dvId && telKey !== 'mabel-sistema') {
+    const nomC = nombreDe(c), motC = String(motivo).replace(/\s+/g, ' ').trim().replace(/\.$/, '');
+    await alertarEquipo('cambio|' + dvId + '|' + fechaMs(ahoraMs()), `👗 Cambio de talle: ${nomC}. ${motC}.`, { tk: telKey, tipo: 'cambio', dv: dvId, categoria, inmediata: true, pl: [String(motC.match(/#(\d+)/)?.[1] || '-'), nomC, 'cambio de talle: ' + motC.slice(0, 200)] });
+    return;
+  }
   if (!['entrega', 'pago'].includes(categoria) || origen === 'grisal' || !dvId || telKey === 'mabel-sistema') return;
   const hoy = fechaMs(ahoraMs()), clave = 'dv|' + dvId + '|' + categoria + '|' + hoy;
   const { txt, filas } = await abiertosTxt(c?.id ? [c.id] : []);
