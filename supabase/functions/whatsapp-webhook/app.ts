@@ -6,7 +6,7 @@
 // de la app de Dualhook, así que la firma no se puede verificar: se acepta el POST si la firma es válida O si llega por la ruta secreta,
 // y siempre se chequean el WABA ID y el phone number ID de cada aviso.
 // Interruptores en la tabla config: mabelActiva (false = Mabel muda) y mabelSolo (lista de teléfonos; si tiene algo, solo atiende a esos).
-import { resolverPendientes } from './tools.ts';
+import { resolverPendientes, cerrarPorRetoma, esSoloSaludoOPase } from './tools.ts';
 import { sb, cargarClienta, hoyUY, ahoraTxtUY, uid, telKeyDe, leerConfig, conCfgPrueba, novedadesVigentes, horariosRetiroTexto, tarifaDe, mpDe, buscarPedido, ejecutar, HERRAMIENTAS, pasarAYanaina, sinSalida, pausaTexto, salidaPrevista, FRASE_PASE_AUSENTE, registrarDerivado, resolverPorEquipo, FRASE_PASE, RE_PASE, categoriaDe, esAck, esPregunta, vincularPedido, nombreCandidato, vivoReciente, confirmarPedido, revisarEsperas, marcarPregunta, cerrarSolos, vivoEnCurso, pareceCatalogo, vencerPedidosWeb, aplicarEspera, revisarParciales, conservarEspera, type Ctx } from './tools.ts';
 import { SYSTEM_BASE } from './prompt.ts';
 import { proximosVivosTexto, respuestaStockTexto } from './vivo.ts';
@@ -200,16 +200,16 @@ async function ingestarEco(e: any) {
   const { data } = await sb.from('mabel_mensajes').upsert([{ id, tel_key: telKey, wa_id: wa, direccion: 'echo', tipo: String(e.type || 'text'), texto, procesado: true }], { onConflict: 'id', ignoreDuplicates: true }).select('id');
   if (!data?.length || AUTOMATICO.test(texto)) return;
   if (['edit', 'revoke', 'reaction', 'unsupported', 'system', 'ephemeral'].includes(String(e.type || ''))) return; // 5/11: borrar o editar un mensaje no es contestarle a la clienta: no frena a Mabel ni mueve la ventana // repetido, o es el total / recordatorio que manda la app: no cuenta como "habló una persona"
-  const ahora = new Date(), hasta = new Date(ahora.getTime() + 1 * 3600e3).toISOString(); // 4/11: 1 h desde el último mensaje de Yanaina (antes 12 h)
+  const ahora = new Date(), hasta = new Date(ahora.getTime() + 2 * 3600e3).toISOString(); // 18/12 (tanda 1): 2 h desde el último mensaje del equipo (antes 1 h)
   const { data: cl } = await sb.from('clientas').select('id,datos').eq('tel_key', telKey).eq('borrado', false).limit(1);
   const { data: ex } = await sb.from('conversaciones').select('datos').eq('id', telKey).maybeSingle();
   const vigente = ex?.datos?.estado === 'yanaina' && ex.datos.hasta > ahora.toISOString();
   if (ex?.datos?.espera) delete ex.datos.espera; // 14/11: Yanaina ya le escribió: la próxima respuesta de la clienta la puede atender Mabel
   const datos = vigente ? { ...ex!.datos, hasta } : { id: telKey, tel: cl?.[0]?.datos?.tel || '0' + telKey, clienteId: cl?.[0]?.id || null, estado: 'yanaina', motivo: 'Contestó una persona del equipo desde el celular', desde: ahora.toISOString(), hasta };
-  // 14/11 tarde: si el mensaje del equipo termina en ".." (con o sin espacio o emoji después), la conversación vuelve a Mabel ya,
-  // igual que el botón "Devolver a Mabel" de la app (estado agente + devuelta; el repaso revisa en silencio lo que quedó).
-  if (/\.\.[\s\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]*$/u.test(texto)) {
-    const dv: any = { ...(ex?.datos || datos), id: telKey, estado: 'agente', devuelta: ahora.toISOString(), devueltaPor: 'equipo (..)' };
+  // 18/12 (tanda 1, decisión de Yoan 17/12): SOLO el mensaje del equipo que termina en "." (también ".." o "...", con o sin espacio o emoji
+  // después) cierra el pase y devuelve la conversación a Mabel, igual que el botón "Devolver a Mabel". Sin punto el pase queda abierto.
+  if (/\.[\s\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]*$/u.test(texto)) {
+    const dv: any = { ...(ex?.datos || datos), id: telKey, estado: 'agente', devuelta: ahora.toISOString(), devueltaPor: 'equipo (.)' };
     delete dv.hasta; delete dv.espera; delete dv.silencio; delete dv.repetido;
     await sb.from('conversaciones').upsert({ id: telKey, datos: dv, borrado: false, actualizado: ahora.toISOString() }, { onConflict: 'id' });
     await resolverPorEquipo(telKey).catch(() => 0);
@@ -217,7 +217,7 @@ async function ingestarEco(e: any) {
   }
   Object.assign(datos, conservarEspera(ex?.datos)); // 10/12
   await sb.from('conversaciones').upsert({ id: telKey, datos, borrado: false, actualizado: ahora.toISOString() }, { onConflict: 'id' });
-  await resolverPorEquipo(telKey).catch(() => 0); // 14/11 tarde: el equipo le contestó: el pendiente queda resuelto ("equipo respondió")
+  // 18/12 (tanda 1): una respuesta del equipo sin punto final ya no cierra el pase (antes: "equipo respondió").
 }
 
 // ─── Coexistencia: historial (llega UNA vez) y sincronización de contactos ─
@@ -254,8 +254,14 @@ async function ingestarHistorial(value: any) {
 
 // ─── Agente ───────────────────────────────────────────────────
 async function historia(telKey: string, excluir: string[]) {
-  const desde = new Date(Date.now() - 36 * 3600e3).toISOString();
-  const { data } = await sb.from('mabel_mensajes').select('id,direccion,texto,tipo,media,creado,procesado').eq('tel_key', telKey).gte('creado', desde).order('creado', { ascending: false }).limit(24);
+  let desde = new Date(Date.now() - 36 * 3600e3).toISOString(), tope = 24;
+  // 18/12 (tanda 1): con un pase abierto de antes, Mabel relee la conversación desde ese pase (hasta 7 días), no solo las últimas 36 h
+  try {
+    const { data: dvA } = await sb.from('derivados').select('datos').eq('datos->>telKey', telKey).eq('borrado', false).is('datos->>resuelto', null).order('actualizado', { ascending: true }).limit(5);
+    const cre = (dvA || []).filter((r: any) => !r.datos?.unidoA).map((r: any) => String(r.datos?.creado || '')).filter(Boolean).sort()[0];
+    if (cre) { const d0 = new Date(Math.max(new Date(cre).getTime() - 15 * 60e3, Date.now() - 7 * 864e5)).toISOString(); if (d0 < desde) { desde = d0; tope = 40; } }
+  } catch (_) { /* si falla, queda la historia de siempre */ }
+  const { data } = await sb.from('mabel_mensajes').select('id,direccion,texto,tipo,media,creado,procesado').eq('tel_key', telKey).gte('creado', desde).order('creado', { ascending: false }).limit(tope);
   const msgs: { role: 'user' | 'assistant'; content: string }[] = [];
   for (const r of (data || []).reverse()) {
     if (excluir.includes(r.id)) continue;
@@ -839,6 +845,8 @@ async function procesarUna(telKey: string, wa: string, opts: { dry?: boolean; re
   const id = opts.dry ? uid('dryout') : await enviar(wa, respuesta);
   await sb.from('mabel_mensajes').insert({ id, tel_key: telKey, wa_id: wa, direccion: 'out', tipo: 'text', texto: respuesta, procesado: true, ...(error ? { media: { error: error.slice(0, 500) } } : {}) });
   await marcarAvisado(telKey).catch(() => {}); // 26/11: con un pase abierto, este mensaje ya es el aviso (no se repite)
+  // 18/12 (tanda 1): Mabel retomó y le contestó de verdad (no el saludo ni "ya se lo paso"), sin volver a pasarlo: se cierran los pases de antes
+  if (!pasoAhora && !error && !esSoloSaludoOPase(respuesta)) await cerrarPorRetoma(telKey, inicioTurno).catch((e) => console.error('cerrarPorRetoma:', (e as Error).message || e));
   // 26/11 (Parte A3): se registró el pago (o falta un dato de la entrega) y Mabel le preguntó algo: hasta que conteste, Despacho lo muestra con alerta
   try {
     const hs = tr.herr.filter((h: any) => h.nombre === 'marcar_pagado' || h.nombre === 'guardar_entrega');
@@ -1026,6 +1034,11 @@ async function repasarPendientes(soloTel = '', dry = false) {
   }).slice(0, 8);
   for (const c of cand) {
     const d = c.datos || {}, telKey = c.id, wa = '598' + telKey;
+    // 18/12 (tanda 1): botón "Devolver a Mabel" de la app (devuelta sin devueltaPor): cierra los pases de antes de la devolución
+    if (d.estado === 'agente' && d.devuelta && !d.devueltaPor && !d.devueltaCerro) {
+      const rzB = dry && !soloTel ? null : await resolverPendientes(telKey, 'devuelto a Mabel (botón)', d.devuelta).catch(() => null);
+      if (rzB) { await sb.from('conversaciones').update({ datos: { ...d, devueltaCerro: new Date().toISOString() } }).eq('id', telKey); d.devueltaCerro = 1; hechos.push({ tel: telKey, devuelta_boton: rzB.cerrados, quedan: rzB.abiertos }); }
+    }
     const desde = [d.revisarDesde || d.desde, d.repaso].filter(Boolean).sort().pop() || new Date(Date.now() - 24 * 3600e3).toISOString();
     // ¿La clienta escribió y nadie le contestó? (último mensaje de la conversación es de ella) → Mabel lo atiende normal:
     // contesta si puede, o deriva (en silencio si ya la había derivado hace poco)
@@ -1040,7 +1053,8 @@ async function repasarPendientes(soloTel = '', dry = false) {
     if (ultReal?.direccion === 'echo' && !AUTOMATICO.test(String(ultReal.texto || ''))) equipoUltimo = true;
     // 25/11: la clienta escribió después del equipo solo "gracias", "ok" o emojis: no hay nada que contestar ni derivar
     if (sinResp.length && equipoAntes && nuevasDeElla.length && nuevasDeElla.every((m: any) => ['sticker', 'reaction'].includes(String(m.tipo)) || (m.tipo === 'text' && esAck(String(m.texto || ''))))) {
-      const rz = await resolverPendientes(telKey, 'el equipo contestó y la clienta solo agradeció');
+      // 18/12 (tanda 1): un gracias/ok/emoji ni cierra ni reabre el pase: lo cierra el "." del equipo o el botón Devolver
+      const rz = { cerrados: 0, abiertos: null as any };
       const { data: cvK } = await sb.from('conversaciones').select('datos').eq('id', telKey).maybeSingle();
       if (!dry) await sb.from('conversaciones').update({ datos: { ...(cvK?.datos || d), repaso: new Date().toISOString(), repasoNota: 'REPASO: la clienta solo agradeció después del equipo' } }).eq('id', telKey);
       hechos.push({ tel: telKey, nota: 'REPASO: la clienta solo agradeció después del equipo', resueltos: rz.cerrados, quedan: rz.abiertos });
@@ -1253,7 +1267,7 @@ Deno.serve(async (req) => {
       // (099000xxx), para que una prueba nunca toque la conversación de una clienta real.
       const esPrueba = /^99000\d{3}$/.test(telKey);
       if ((b.limpiar || b.previo || b.conv || b.cfg || b.fixture) && !esPrueba) return Response.json({ error: 'limpiar/previo/conv/cfg solo con números 099000xxx' }, { status: 400 });
-      if ((b.derivado || b.repaso) && !esPrueba) return Response.json({ error: 'derivado/repaso solo con números 099000xxx' }, { status: 400 });
+      if ((b.derivado || b.repaso || b.eco) && !esPrueba) return Response.json({ error: 'derivado/repaso solo con números 099000xxx' }, { status: 400 });
       if (b.reset || b.limpiar) { await sb.from('conversaciones').delete().eq('id', telKey); await sb.from('mabel_mensajes').delete().eq('tel_key', telKey); }
       if (b.limpiar) { await sb.from('derivados').delete().eq('datos->>telKey', telKey); await sb.from('mabel_turnos').delete().eq('tel_key', telKey).then(() => {}, () => {}); }
       if (b.limpiar) { // fichas, pedidos y pagos de prueba de este número (ids cb<tel>, pb<tel>-N)
@@ -1382,6 +1396,11 @@ Deno.serve(async (req) => {
         if (typeof b.alertas === 'object' && b.alertas.ahora) cpA.ahoraPrueba = b.alertas.ahora;
         const hechos = await conCfgPrueba(cpA, () => tareasAlertas({ soloClienta: 'cb' + telKey, tk: telKey }));
         return Response.json({ respuesta: null, motivo: JSON.stringify(hechos).slice(0, 400), hechos, alertas: await alertasDePrueba(telKey), pedidos: await verPedidos(), derivados: (await verDv()).filter((d: any) => !d.resuelto) });
+      }
+      if (b.eco) { // 18/12 (banco, tanda 1): mensaje del equipo desde el celular (eco) a esta clienta de prueba
+        await ingestarEco({ to: wa, id: uid('eco'), type: 'text', text: { body: String(b.eco) } });
+        const { data: cvE } = await sb.from('conversaciones').select('datos').eq('id', telKey).maybeSingle(); const dt = await verDv();
+        return Response.json({ respuesta: null, motivo: 'eco', hechos: { conv: cvE?.datos || null }, conv: cvE?.datos || null, derivados: dt.filter((d: any) => !d.resuelto), derivados_todos: dt });
       }
       if (b.esperas || b.cerrar_solos) {
         const hechos = b.esperas ? await revisarEsperas(['cb' + telKey]) : await cerrarSolos([telKey], { desde: '' });

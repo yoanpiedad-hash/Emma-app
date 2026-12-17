@@ -527,8 +527,10 @@ export async function cerrarSolos(telKeys: string[] | null, opt: { dry?: boolean
         const { data: gs } = await sb.from('pagos').select('id,fecha').in('pedido_id', (ped || []).map((r: any) => r.id)).eq('borrado', false).gt('fecha', fPago).limit(1);
         if (gs?.length) regla = 'se registró el pago después del pase';
       }
-      const respPase = resp.filter((m: any) => m.t > ultimo && !(m.direccion === 'out' && (RE_PASE.test(String(m.texto || '')) || RE_AVISO_PROPIO.test(String(m.texto || '')))));
-      if (!regla && respPase.length && !(esPago && !respPase.some((m: any) => m.direccion === 'echo'))) regla = respPase.some((m: any) => m.direccion === 'echo') ? 'el equipo contestó y la clienta solo agradeció' : 'Mabel contestó y la clienta solo agradeció';
+      // 18/12 (tanda 1): solo el "." final del equipo cierra el pase (lo cierra al llegar el eco). Una respuesta del equipo sin punto deja el pase
+      // abierto aunque la clienta agradezca; el saludo de Mabel o su "ya se lo paso" no cuentan como respuesta.
+      const respMabel = resp.filter((m: any) => m.t > ultimo && m.direccion === 'out' && !esSoloSaludoOPase(String(m.texto || '')));
+      if (!regla && respMabel.length && !esPago) regla = 'Mabel contestó y la clienta solo agradeció';
       if (!regla) {
         const nums = [...txtMot.matchAll(/#(\d{1,5})/g)].map((x) => +x[1]);
         const citados = nums.length ? (ped || []).filter((r: any) => nums.includes(+r.num)) : [];
@@ -741,11 +743,36 @@ export async function resolverPorEquipo(telKey: string) {
 // (guardado sin pagar con fecha), queda abierto con el motivo "Yanaina dijo que sí: falta cargar el plazo en la app".
 export const RE_PLAZO = /plazo|m[aá]s (tiempo|d[ií]as)|pr[oó]rroga|esper(a|e|ar)(le|me|s)? (hasta|para pagar|el pago)|pagar(lo)? (en partes|despu[eé]s|m[aá]s adelante|la semana|el (lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo))|cuando cobre|cobro (el|del) sueldo/i;
 const FALTA_PLAZO = 'Yanaina dijo que sí: falta cargar el plazo en la app';
-export async function resolverPendientes(telKey: string, porque: string) {
+// 18/12 (tanda 1, cierre de pases): ¿el mensaje de Mabel es solo su saludo o la frase del pase? No cuenta como respuesta.
+export function esSoloSaludoOPase(texto: string) {
+  const t = String(texto || '');
+  if (RE_PASE.test(t) || RE_AVISO_PROPIO.test(t)) return true;
+  const resto = t.replace(/hola bella,?\s*(soy mabel[^.!?\n]*)?[.!?]?/gi, '').replace(/contame|decime|en qu[eé] te (puedo )?ayudar/gi, '').replace(/\p{Extended_Pictographic}|\uFE0F|[\s.,!¡¿?]/gu, '');
+  return resto.length < 4;
+}
+// 18/12 (tanda 1): Mabel retomó y le contestó a la clienta sin volver a pasarlo: se cierran sus pases abiertos de antes de este turno.
+// Quedan abiertos los de pago, cambio, pedido (sacar prendas, total), especial y Yharol, los reclamos y el plazo sin cargar.
+const CAT_RETOMA = ['entrega', 'otros'];
+export async function cerrarPorRetoma(telKey: string, antesDe: string) {
+  const { data } = await sb.from('derivados').select('id,datos').eq('datos->>telKey', telKey).eq('borrado', false).order('actualizado', { ascending: false }).limit(10);
+  const ahora = new Date().toISOString(); let n = 0;
+  for (const r of data || []) {
+    const d = r.datos || {}; if (d.resuelto || d.unidoA) continue;
+    if (String(d.creado || '') >= antesDe) continue;
+    const ms = motivosDe(d), txt = [d.motivo, ...ms.map((m: any) => m.motivo)].join(' ');
+    const cats = [d.categoria, ...ms.map((m: any) => m.categoria)].map((x: any) => String(x || 'otros'));
+    if (!cats.every((c) => CAT_RETOMA.includes(c))) continue;
+    if (RE_RECLAMO.test(txt) || RE_PLAZO.test(txt) || txt.includes(FALTA_PLAZO)) continue;
+    const { error } = await sb.from('derivados').update({ datos: { ...d, resuelto: ahora, resueltoPor: 'Mabel retomó y contestó', cerradoSolo: true } }).eq('id', r.id);
+    if (!error) n++;
+  }
+  return n;
+}
+export async function resolverPendientes(telKey: string, porque: string, antesDe = '') {
   const out = { cerrados: 0, abiertos: 0 };
   const { data, error } = await sb.from('derivados').select('id,datos').eq('datos->>telKey', telKey).eq('borrado', false).order('actualizado', { ascending: false }).limit(10);
   if (error) { console.error('derivados (resolver):', error.message); return out; }
-  const pend = (data || []).filter((r: any) => r.datos && !r.datos.resuelto);
+  const pend = (data || []).filter((r: any) => r.datos && !r.datos.resuelto && (!antesDe || String(r.datos.creado || '') <= antesDe));
   if (!pend.length) return out;
   let plazoCargado: boolean | null = null;
   const tienePlazo = async () => {
@@ -784,7 +811,7 @@ export const frasePase = (ctx?: { ausente?: boolean; vivo?: boolean } | null, ca
 // Frases de pase (la vieja sigue en el historial): para no repetirla y para sacarla cuando el pase va en silencio.
 export const RE_PASE = /(ya le aviso a yanaina|ya se lo paso a yanaina|contame en un mensaje qu[eé] necesit[aá]s|le avisamos a yharol)/i;
 // 26/11 (caso #24): frases propias de un motivo que también cuentan como "ya se le avisó del pase".
-export const RE_AVISO_PROPIO = /(ya no la estamos usando|le paso tu comprobante a yanaina|te paso con yanaina|lo consulto con yanaina|yanaina te (confirma|escribe|contesta))/i;
+export const RE_AVISO_PROPIO = /(ya no la estamos usando|le paso tu comprobante a yanaina|te paso con yanaina|lo consulto con yanaina|yanaina te (confirma|escribe|contesta)|el equipo te confirma)/i;
 // 26/11: ¿salió alguna frase de pase (o la frase propia del motivo) desde `desde`? Si no, el pase quedó sin aviso.
 export async function seAvisoDesde(telKey: string, desde: string, frase = '') {
   const { data } = await sb.from('mabel_mensajes').select('texto').eq('tel_key', telKey).eq('direccion', 'out').gte('creado', desde).limit(40);
@@ -802,7 +829,7 @@ export async function pasarAYanaina(ctx: Ctx, motivo: string, silencio = false, 
   // escribe nunca), los cambios en plazo (van en silencio a la bandeja por decisión del 13/11) y los pedidos anteriores a Mabel.
   let silencioNegado = false;
   if (silencio && !ctx.repaso && categoria !== 'cambio' && !(ctx.anteriores && categoria === 'pago')) {
-    const { data: ec } = await sb.from('mabel_mensajes').select('texto,tipo').eq('tel_key', ctx.telKey).eq('direccion', 'echo').gte('creado', new Date(ahora.getTime() - 3600e3).toISOString()).limit(20);
+    const { data: ec } = await sb.from('mabel_mensajes').select('texto,tipo').eq('tel_key', ctx.telKey).eq('direccion', 'echo').gte('creado', new Date(ahora.getTime() - 2 * 3600e3).toISOString()).limit(20); // 18/12: 2 h (el equipo calla a Mabel 2 h)
     const equipoHablo = (ec || []).some((e: any) => !['edit', 'revoke', 'system', 'unsupported', 'ephemeral', 'reaction'].includes(String(e.tipo)) && !/Gracias por elegir Emma Indumentaria|mensaje autom[aá]tico de Emma|me confirm[aá]s con un S[ÍI]|Formas de pago/i.test(String(e.texto || '')));
     if (!equipoHablo) { silencio = false; silencioNegado = true; }
   }
@@ -2360,8 +2387,12 @@ export async function ejecutar(name: string, input: any, ctx: Ctx) {
 export function horariosRetiroTexto(c: any) {
   const hoy = hoyUY(), dia = (f: string) => { const d = new Date(f + 'T12:00:00Z'); return ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d.getUTCDay()] + ' ' + d.getUTCDate() + '/' + (d.getUTCMonth() + 1); };
   const hs = (Array.isArray(c.horariosRetiro) ? c.horariosRetiro : []).filter((x: any) => x?.fecha >= hoy && !sinSalida(c, x.fecha, 'retiro')).sort((a: any, b: any) => a.fecha.localeCompare(b.fecha)).slice(0, 14);
-  if (!hs.length) return 'HORARIOS DE RETIRO: no hay ninguno cargado. No des horario: "Dale bella, escribinos un día antes para coordinar".';
-  return 'HORARIOS DE RETIRO CARGADOS (decí siempre el día con nombre y fecha): ' + hs.map((x: any) => (x.fecha === hoy ? 'HOY ' : '') + dia(x.fecha) + ': ' + (x.cerrado ? 'sin retiro' : 'de ' + x.desde + ' a ' + x.hasta + ' hs')).join('; ') + '. Para un día que no está en la lista no des horario: "Dale bella, escribinos un día antes para coordinar".';
+  // 18/12 (tanda 1, caso Giu): sin horario para hoy o mañana no se dice "escribinos un día antes": se guarda el día y pasa a Yanaina.
+  const manana = new Date(Date.parse(hoy + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
+  const sinHorario = (dias: string) => 'Si quiere retirar ' + dias + ' y ese día no tiene horario: no des horario; guardá el día con guardar_entrega (retiro_fecha), pasá a Yanaina (entrega, con_frase_propia=true) con "Quiere retirar el <día con nombre y fecha>, ¿qué horario?" y decile "Dale bella, el equipo te confirma el horario para el <día con nombre y fecha> 🫶". Para un día más adelante sin horario: "Dale bella, escribinos un día antes para coordinar".';
+  const hmD = 'hoy (' + dia(hoy) + ') o mañana (' + dia(manana) + ')';
+  if (!hs.length) return 'HORARIOS DE RETIRO: no hay ninguno cargado. ' + sinHorario(hmD);
+  return 'HORARIOS DE RETIRO CARGADOS (decí siempre el día con nombre y fecha): ' + hs.map((x: any) => (x.fecha === hoy ? 'HOY ' : '') + dia(x.fecha) + ': ' + (x.cerrado ? 'sin retiro' : 'de ' + x.desde + ' a ' + x.hasta + ' hs')).join('; ') + '. Para un día que no está en la lista no des horario. ' + sinHorario(hmD);
 }
 
 // ─── Cambios (12/12) ──────────────────────────────────────────

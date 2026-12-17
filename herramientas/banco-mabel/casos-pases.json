@@ -1,0 +1,435 @@
+{
+ "nota": "Tanda 1 (18/12): cierre de pases y retiro sin horario. Datos inventados.",
+ "casos": [
+  {
+   "id": "CP10",
+   "tanda": "T1",
+   "nombre": "Pase abierto + el equipo contesta SIN punto → el pase sigue abierto y Mabel calla",
+   "pasos": [
+    {
+     "derivado": {
+      "categoria": "entrega",
+      "motivo": "Pregunta cuándo le llega el pedido (prueba)",
+      "hace_min": 60
+     },
+     "conv": {
+      "estado": "yanaina",
+      "desde": -60,
+      "hasta": 0,
+      "derivadoEn": -60
+     },
+     "eco": "Hola bella, sale mañana con el cadete"
+    }
+   ],
+   "espera": {
+    "derivado": true,
+    "hechos": [
+     "\"estado\": \"yanaina\""
+    ],
+    "hechos_no": [
+     "devueltaPor"
+    ]
+   }
+  },
+  {
+   "id": "CP11",
+   "tanda": "T1",
+   "nombre": "El equipo contesta con punto final → cierra el pase y vuelve a Mabel",
+   "pasos": [
+    {
+     "derivado": {
+      "categoria": "entrega",
+      "motivo": "Pregunta cuándo le llega el pedido (prueba)",
+      "hace_min": 60
+     },
+     "conv": {
+      "estado": "yanaina",
+      "desde": -60,
+      "hasta": 0,
+      "derivadoEn": -60
+     },
+     "eco": "Hola bella, sale mañana con el cadete."
+    }
+   ],
+   "espera": {
+    "derivado": false,
+    "hechos": [
+     "\"estado\": \"agente\"",
+     "equipo \\(\\.\\)"
+    ]
+   }
+  },
+  {
+   "id": "CP12",
+   "tanda": "T1",
+   "nombre": "Punto con emoji después ('Listo bella. 🫶') → cierra",
+   "pasos": [
+    {
+     "derivado": {
+      "categoria": "entrega",
+      "motivo": "Pregunta cuándo le llega el pedido (prueba)",
+      "hace_min": 60
+     },
+     "conv": {
+      "estado": "yanaina",
+      "desde": -60,
+      "hasta": 0,
+      "derivadoEn": -60
+     },
+     "eco": "Listo bella. 🫶"
+    }
+   ],
+   "espera": {
+    "derivado": false,
+    "hechos": [
+     "\"estado\": \"agente\""
+    ]
+   }
+  },
+  {
+   "id": "CP13",
+   "tanda": "T1",
+   "nombre": "Dos puntos (como antes) siguen cerrando",
+   "pasos": [
+    {
+     "derivado": {
+      "categoria": "entrega",
+      "motivo": "Pregunta cuándo le llega el pedido (prueba)",
+      "hace_min": 60
+     },
+     "conv": {
+      "estado": "yanaina",
+      "desde": -60,
+      "hasta": 0,
+      "derivadoEn": -60
+     },
+     "eco": "dale.."
+    }
+   ],
+   "espera": {
+    "derivado": false,
+    "hechos": [
+     "\"estado\": \"agente\""
+    ]
+   }
+  },
+  {
+   "id": "CP14",
+   "tanda": "T1",
+   "nombre": "El equipo contestó sin punto y la clienta dijo 'gracias' → el cierre solo NO lo cierra",
+   "pasos": [
+    {
+     "derivado": {
+      "categoria": "entrega",
+      "motivo": "Pregunta cuándo le llega el pedido (prueba)",
+      "hace_min": 60
+     },
+     "previo": [
+      {
+       "dir": "in",
+       "texto": "cuándo me llega?",
+       "hace_min": 61
+      },
+      {
+       "dir": "echo",
+       "texto": "sale mañana bella",
+       "hace_min": 30
+      },
+      {
+       "dir": "in",
+       "texto": "graciass",
+       "hace_min": 20
+      }
+     ],
+     "cerrar_solos": true
+    }
+   ],
+   "espera": {
+    "derivado": true,
+    "cerrado_solo": false
+   }
+  },
+  {
+   "id": "CP15",
+   "tanda": "T1",
+   "nombre": "Mabel contestó y la clienta dijo 'gracias' → el cierre solo lo cierra",
+   "pasos": [
+    {
+     "derivado": {
+      "categoria": "entrega",
+      "motivo": "Pregunta cuándo le llega el pedido (prueba)",
+      "hace_min": 60
+     },
+     "previo": [
+      {
+       "dir": "in",
+       "texto": "cuándo me llega?",
+       "hace_min": 61
+      },
+      {
+       "dir": "out",
+       "texto": "Sale mañana con el cadete, entre las 17 y las 22 hs",
+       "hace_min": 30
+      },
+      {
+       "dir": "in",
+       "texto": "graciass",
+       "hace_min": 20
+      }
+     ],
+     "cerrar_solos": true
+    }
+   ],
+   "espera": {
+    "derivado": false,
+    "cerrado_solo": true
+   }
+  },
+  {
+   "id": "CP16",
+   "tanda": "T1",
+   "nombre": "Botón 'Devolver a Mabel' de la app → el repaso cierra el pase",
+   "pasos": [
+    {
+     "derivado": {
+      "categoria": "entrega",
+      "motivo": "Pregunta cuándo le llega el pedido (prueba)",
+      "hace_min": 60
+     },
+     "previo": [
+      {
+       "dir": "in",
+       "texto": "cuándo me llega?",
+       "hace_min": 61
+      },
+      {
+       "dir": "echo",
+       "texto": "sale mañana bella",
+       "hace_min": 30
+      }
+     ],
+     "conv": {
+      "estado": "agente",
+      "desde": -60,
+      "devuelta": -5
+     },
+     "repaso": true
+    }
+   ],
+   "espera": {
+    "hechos": [
+     "\"devuelta_boton\": 1"
+    ]
+   }
+  },
+  {
+   "id": "CP17",
+   "tanda": "T1",
+   "nombre": "Mabel retoma y contesta (no me llegó, cadetería) → cierra el pase viejo de entrega",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 500
+      },
+      "estado": "enviado",
+      "entrega": "cadeteria"
+     }
+    ],
+    "paquete": 1,
+    "paquete_cadeteria": {
+     "barrio": "Pocitos"
+    },
+    "clienta": {
+     "direccion": "Av. Inventada 2500",
+     "barrio": "Pocitos"
+    }
+   },
+   "pasos": [
+    {
+     "derivado": {
+      "categoria": "entrega",
+      "motivo": "Pregunta cuándo le llega el pedido (prueba)",
+      "hace_min": 60
+     },
+     "texto": "hola, no me llegó el pedido todavía"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "17 a 22"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "CP18",
+   "tanda": "T1",
+   "nombre": "Mabel retoma y contesta otra cosa, pero el pase viejo es de pago → queda abierto",
+   "pasos": [
+    {
+     "derivado": {
+      "categoria": "pago",
+      "motivo": "El comprobante no coincide (prueba)",
+      "hace_min": 60
+     },
+     "texto": "cuánto sale el envío por cadete en Montevideo?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "\\$ ?250"
+    ],
+    "derivado": true
+   }
+  },
+  {
+   "id": "RT10",
+   "tanda": "T1",
+   "nombre": "Caso Giu: quiere retirar HOY y no hay horario → guarda el día, pasa a Yanaina y no promete hora",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 500,
+       "fecha": "__AHORA__"
+      },
+      "estado": "listo"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "hola! lo paso a retirar hoy, a qué hora puedo?",
+     "cfg": {
+      "horariosRetiro": []
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "equipo te confirma"
+    ],
+    "no_contiene": [
+     "un día antes",
+     "de \\d+ a \\d+ ?hs"
+    ],
+    "herramienta": [
+     "pasar_a_yanaina"
+    ],
+    "derivado": true
+   }
+  },
+  {
+   "id": "RT11",
+   "tanda": "T1",
+   "nombre": "Quiere retirar MAÑANA sin horario → mismo pase a Yanaina",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 500,
+       "fecha": "__AHORA__"
+      },
+      "estado": "listo"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "puedo pasar a retirarlo mañana?",
+     "cfg": {
+      "horariosRetiro": []
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "equipo te confirma"
+    ],
+    "no_contiene": [
+     "un día antes"
+    ],
+    "herramienta": [
+     "pasar_a_yanaina"
+    ],
+    "derivado": true
+   }
+  },
+  {
+   "id": "RT12",
+   "tanda": "T1",
+   "nombre": "Quiere retirar un día más adelante sin horario → 'escribinos un día antes', sin pase",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 500,
+       "fecha": "__AHORA__"
+      },
+      "estado": "listo"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "lo paso a retirar el martes que viene",
+     "cfg": {
+      "horariosRetiro": []
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "un día antes"
+    ],
+    "derivado": false
+   }
+  }
+ ]
+}
