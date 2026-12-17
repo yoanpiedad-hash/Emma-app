@@ -1438,7 +1438,7 @@ Deno.serve(async (req) => {
         if (b.detalle) { // herramientas del turno y pendientes abiertos, para el banco de casos
           const { data: rg } = await sb.from('mabel_registro').select('resultado,motivo,herramientas').eq('tel_key', telKey).order('creado', { ascending: false }).limit(1);
           const { data: dv } = await sb.from('derivados').select('datos').eq('datos->>telKey', telKey).eq('borrado', false);
-          r.registro = rg?.[0] || null; r.derivados = (dv || []).map((x: any) => x.datos); r.derivados_todos = (dv || []).map((x: any) => x.datos); r.pedidos = await verPedidos(); r.fichas = (await sb.from('clientas').select('id,tel_key,borrado').like('id', 'cb' + telKey + '%')).data || []; r.ficha = (await sb.from('clientas').select('datos').eq('id', 'cb' + telKey).maybeSingle()).data?.datos || null; r.alertas = await alertasDePrueba(telKey);
+          r.registro = rg?.[0] || null; r.derivados = (dv || []).map((x: any) => x.datos).filter((d: any) => !d.resuelto); /* 18/12: solo los abiertos, como en los otros modos */ r.derivados_todos = (dv || []).map((x: any) => x.datos); r.pedidos = await verPedidos(); r.fichas = (await sb.from('clientas').select('id,tel_key,borrado').like('id', 'cb' + telKey + '%')).data || []; r.ficha = (await sb.from('clientas').select('datos').eq('id', 'cb' + telKey).maybeSingle()).data?.datos || null; r.alertas = await alertasDePrueba(telKey);
         }
         return Response.json(r);
       });
