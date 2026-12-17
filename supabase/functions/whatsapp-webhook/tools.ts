@@ -1035,6 +1035,10 @@ async function sumarSaldo(ctx: Ctx, x: number) {
   if (!ctx.clienta || !(x > 0)) return;
   await conReintento(async () => { const { data } = await sb.from('clientas').select('*').eq('id', ctx.clienta.id).single(); await guardarClienta(data, { ...data.datos, saldoFavor: num(data.datos.saldoFavor) + x }); });
 }
+async function restarSaldo(ctx: Ctx, x: number) {
+  if (!ctx.clienta || !(x > 0)) return;
+  await conReintento(async () => { const { data } = await sb.from('clientas').select('*').eq('id', ctx.clienta.id).single(); await guardarClienta(data, { ...data.datos, saldoFavor: Math.max(0, num(data.datos.saldoFavor) - x) }); });
+}
 /** Pago que no llega al total: queda como pago parcial (fila de pagos con parcial: true y p.pagosParciales). El pedido sigue sin pagar. */
 /** 10/12 (MAI-05): ¿al pedido todavía no le salió el total? Pendiente de un vivo de hoy o de ayer (no Ventas · mes, no web),
  *  sin total por la API (p.totalAPI) y sin mensaje del total a este número desde el día del vivo. */
@@ -1304,6 +1308,12 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
 
   // Registrar (misma lógica que registrarPagos de la app)
   const ajuste = monto - (esp.total - ya);
+  // 15/12 (Yoan, caso del pedido #37): si lo que sobra es la cadetería (tarifa o envío y medio) más un redondeo de hasta $30, es el envío, no saldo a favor.
+  // Antes se comparaba exacto (ajuste === tar): $260 = 250 + 10 de redondeo quedaba todo como saldo a favor y el envío además figuraba pago.
+  const tar15 = Math.round(tar * 1.5);
+  const envioSobra = envCobro || cobro ? 0 : (ajuste >= tar - 2 && ajuste - tar <= 30 ? tar : ajuste >= tar15 - 2 && ajuste - tar15 <= 30 ? tar15 : 0);
+  const cadePend = objetivo.some((r) => !['retiro', 'agencia'].includes(String(r.entrega || r.datos?.entrega || '')) && String(r.datos?.cobroEnvio || '') !== 'pago');
+  const aFavor = !envioSobra && ajuste > 30 ? ajuste : 0;
   const res = await conReintento(async () => {
     const frescas: any[] = [];
     for (const r of objetivo) { const { data } = await sb.from('pedidos').select('*').eq('id', r.id).single(); frescas.push(data); }
@@ -1325,6 +1335,7 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     }
     const g0 = gs[gs.length - 1].g;
     g0.envio = envCobro; g0.recargo = esp.rec; g0.esperado = esp.total; g0.ajuste = ajuste; g0.monto = (+g0.monto || 0) + envCobro + esp.rec + ajuste - ya;
+    if (aFavor) g0.aFavor = aFavor; // 15/12: cuánto de este pago se cargó como saldo a favor (si después resulta ser el envío, guardar_entrega lo descuenta)
     if (ya) { g0.parciales = ya; g0.esperado = esp.total - ya; } // 10/12: lo que ya pagó en partes está en sus propias filas de pagos
     g0.origen = cobro ? 'cobro' : 'mabel';
     if (a.nota) g0.nota = String(a.nota).slice(0, 200);
@@ -1377,20 +1388,20 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
   }
   // 10/12 (Yoan): lo que pagó de más (que no es el envío de la cadetería) queda como saldo a favor de la clienta, con una nota para el equipo.
   const saldoCli = num(ctx.clienta?.datos?.saldoFavor);
-  const esEnvio = ajuste === tar;
-  if (ajuste > 30 && !esEnvio) {
+  if (aFavor) {
     await sumarSaldo(ctx, ajuste);
     await registrarDerivado(ctx.telKey, ctx.clienta, `Pagó $${ajuste} de más ($${monto} por ${cuenta}, era $${esp.total - ya}): quedó como saldo a favor${saldoCli > 0 ? ' (ya tenía $' + saldoCli + ')' : ''}. Revisar`, 'pago', true, 'mabel', ctx.inicio);
     return { ok: true, pedidos_marcados: res, cuenta, esperado: esp.total - ya, transferido: monto, diferencia: ajuste, a_favor: ajuste, ...(webJunto ? { sale_junto: webJunto } : {}),
-      que_hacer: juntosTxt + (webJunto ? webJunto.que_decir + ' ' : '') + `Quedó pagado y le sobraron $${ajuste}: decile "Recibido ✅ Te quedaron $${ajuste} a favor para tu próxima compra". No le preguntes por la diferencia ni la pases a Yanaina.` + (webJunto?.entrega_cargada ? '' : ' Seguí con cómo recibe el pedido.') };
+      que_hacer: juntosTxt + (webJunto ? webJunto.que_decir + ' ' : '') + (cadePend && ajuste > tar ? `Quedó pagado y sobran $${ajuste}. Si en la conversación dijo que incluía el envío o pide cadetería, guardá la entrega con tipo cadetería y envio_transferido=${tar} (se descuenta solo del saldo) y decile "Recibido ✅ El envío quedó pago y te quedaron $${ajuste - tar} a favor para tu próxima compra". Si no se sabe, preguntale "¿$${tar} de los $${ajuste} de más son para la cadetería?". No la pases a Yanaina.`
+        : `Quedó pagado y le sobraron $${ajuste}: decile "Recibido ✅ Te quedaron $${ajuste} a favor para tu próxima compra". No le preguntes por la diferencia ni la pases a Yanaina.`) + (webJunto?.entrega_cargada ? '' : ' Seguí con cómo recibe el pedido.') };
   }
   return {
     ok: true, pedidos_marcados: res, cuenta, esperado: esp.total - ya, transferido: monto, diferencia: ajuste,
     ...(ya ? { completo_pagos_en_partes: true, pagado_antes: ya } : {}),
     ...(webJunto ? { sale_junto: webJunto } : {}),
     que_hacer: juntosTxt + (webJunto ? webJunto.que_decir + ' ' : '') + (ya ? `Con este pago completó el pedido (antes había pagado $${ya}): decile "Recibido ✅ Ya quedó pago todo". ` : '') + (ajuste <= 30 ? 'Es redondeo o exacto: no digas nada de la diferencia.' + (webJunto?.entrega_cargada ? '' : ' Seguí con cómo recibe el pedido.')
-      : objetivo.some((r) => String(r.datos.avisoDespacho || '').includes(AVISO_TRANSFIERE)) ? `Sobran justo $${tar} y ya había dicho que transfería el envío: guardá la entrega con tipo cadetería y envio_transferido=${tar} sin preguntar, y confirmale que el envío quedó pago.`
-      : `Sobran justo $${tar}: preguntale "¿los $${tar} de más son para la cadetería?". Si dice que sí, guardá la entrega con tipo cadetería y envio_transferido=${tar}. Si dice que no, pasalo a Yanaina con la diferencia.`),
+      : objetivo.some((r) => String(r.datos.avisoDespacho || '').includes(AVISO_TRANSFIERE)) ? `Sobran $${ajuste} (el envío de $${envioSobra}${ajuste !== envioSobra ? ' más redondeo' : ''}) y ya había dicho que transfería el envío: guardá la entrega con tipo cadetería y envio_transferido=${envioSobra} sin preguntar, y confirmale que el envío quedó pago.`
+      : `Sobran $${ajuste} (el envío de $${envioSobra}${ajuste !== envioSobra ? ' más redondeo' : ''}). Si ya dijo que incluía el envío, guardá la entrega con tipo cadetería y envio_transferido=${envioSobra} sin preguntar y confirmale que el envío quedó pago. Si no, preguntale "¿los $${ajuste} de más son para la cadetería?". Si dice que sí, guardá la entrega con tipo cadetería y envio_transferido=${envioSobra}. Si dice que no, pasalo a Yanaina con la diferencia.`),
   };
 }
 // 09/12 (Parte B): registra el envío de cadetería que pagó aparte (pedido ya pago). Queda como otro pago del pedido (envio = lo del envío)
@@ -1663,7 +1674,13 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
       if (tipo === 'cadeteria' && x > 0 && pagoEnvio && p.pago?.id === pagoEnvio.id) {
         const { data: g } = await sb.from('pagos').select('*').eq('id', pagoEnvio.id).single();
         const prev = Math.max(0, num(g?.datos?.envio)), aj = num(g?.datos?.ajuste);
-        if (g && aj + prev >= x && prev !== x) { const d = { ...g.datos, envio: x, ajuste: aj + prev - x, esperado: num(g.datos.esperado) - prev + x }; await sb.from('pagos').update({ datos: d, actualizado: new Date().toISOString() }).eq('id', g.id); }
+        if (g && aj + prev >= x && prev !== x) {
+          const d: any = { ...g.datos, envio: x, ajuste: aj + prev - x, esperado: num(g.datos.esperado) - prev + x };
+          // 15/12 (Yoan, caso del pedido #37): si esa plata se había cargado como saldo a favor, se descuenta del saldo (si no, queda contada dos veces)
+          const af = Math.max(0, num(g.datos.aFavor)), baja = Math.min(af, x - prev);
+          if (baja > 0) { d.aFavor = af - baja; await restarSaldo(ctx, baja); }
+          await sb.from('pagos').update({ datos: d, actualizado: new Date().toISOString() }).eq('id', g.id);
+        }
       }
     }
   });

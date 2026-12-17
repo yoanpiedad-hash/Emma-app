@@ -110,6 +110,13 @@ En cada publicación:
 - Los pines para volver atrás están en el comentario de `index.ts`.
 - El texto de Mabel (`prompt.ts`) se toca en una sola pasada por tanda (cada cambio rehace la caché y cuesta).
 
+## Regla antes de publicar cualquier cambio de Mabel
+1. Leé completo todo lo de Mabel: textos de mensajes, instrucciones (prompt) y código de sus herramientas.
+2. Verificá que el cambio nuevo no se pise ni se contradiga con ninguna regla o comportamiento que ya exista.
+3. Si hay choque o duda, frená y avisale a Yoan qué choca con qué, antes de seguir.
+4. Corré el banco de casos de prueba completo dos veces y que pase entero.
+5. Publicá solo en la tanda de madrugada, con el ok de Yoan, y nunca durante un vivo (lunes a viernes 18 a 22 h).
+
 ## Cómo probar sin tocar la base
 Servir la carpeta con un servidor local y, con Playwright, reemplazar `vendor/supabase-2.45.4.js` por un Supabase falso que devuelva datos de ejemplo y anote los `upsert` (lo que "se subiría"). Así se prueba que abren todas las pestañas sin errores y qué escribiría cada botón. Además: `node --check` de cada `.js` y del script de cada `.html`.
 
