@@ -20,6 +20,14 @@ const telKeyDe = (t: string) => { const d = String(t || '').replace(/\D/g, ''); 
 const excluidos = (A: Record<string, string>, tks: string[]) => excluidosDe(sb, A, tks);
 const j = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' } });
 
+async function totalesYaEnviados(tks: string[]) {
+  const m = new Map<string, string>();
+  if (!tks.length) return m;
+  const { data, error } = await sb.from('mabel_mensajes').select('id,tel_key,texto').in('tel_key', [...new Set(tks)]).eq('direccion', 'out').eq('tipo', 'plantilla').eq('media->>plantilla', 'emma_total_3').gte('creado', new Date(Date.now() - 4 * 864e5).toISOString()).limit(1000);
+  if (error) { console.error('totalesYaEnviados:', error.message); return m; }
+  for (const r of data || []) m.set(r.tel_key + '|' + String(r.texto || ''), r.id);
+  return m;
+}
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return j({});
   const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
@@ -70,9 +78,13 @@ Deno.serve(async (req) => {
   const items: any[] = Array.isArray(body.items) ? body.items.slice(0, 120) : [];
   const res: any[] = [];
   const ex = CON_FILTRO.has(body.plantilla) ? await excluidos(A, items.map((it) => telKeyDe(it.tel)).filter((t) => t.length === 8)) : new Map<string, string>();
+  // 18/12 (tanda 3): un total que ya salió igual (mismo número, mismo texto, últimos 4 días) no se manda de nuevo.
+  // Si la tanda se cortó, el botón vuelve a mandar y acá salen como ya enviados, así la app los marca sin repetirlos.
+  const yaSalio = body.plantilla === 'emma_total_3' ? await totalesYaEnviados(items.map((it) => telKeyDe(it.tel)).filter((t) => t.length === 8)) : new Map<string, string>();
   for (const it of items) {
     const tk = telKeyDe(it.tel), vars = (it.vars || []).map((x: any) => String(x ?? '').replace(/\s*\n+\s*/g, ' · ').trim());
     if (ex.has(tk)) { res.push({ ref: it.ref, ok: false, skip: ex.get(tk), error: SKIP_TXT[ex.get(tk)!] || ex.get(tk) }); continue; }
+    { const previo = yaSalio.get(tk + '|' + p.texto(vars)); if (previo) { res.push({ ref: it.ref, ok: true, id: previo, ya: true }); continue; } }
     if (tk.length !== 8 || vars.length !== p.n || vars.some((x: string) => !x)) { res.push({ ref: it.ref, ok: false, error: 'faltan datos o teléfono' }); continue; }
     const r = await fetch(`${A.WHATSAPP_API_BASE || 'https://api.dualhook.com/v25.0'}/${A.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
       method: 'POST', headers: { Authorization: `Bearer ${Deno.env.get('WHATSAPP_TOKEN')}`, 'Content-Type': 'application/json' },
