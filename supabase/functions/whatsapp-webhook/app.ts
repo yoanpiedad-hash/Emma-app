@@ -400,7 +400,16 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
     try {
       const fv = liveActivo || await vivoReciente(ctx, cfg);
       const tiene = (estado?.pedidos_abiertos || []).some((p: any) => p.fecha_live === fv);
-      const nom = fv && !tiene ? ctx.textos.map(nombreCandidato).find(Boolean) : null;
+      let nom = fv && !tiene ? ctx.textos.map(nombreCandidato).find(Boolean) : null;
+      // 18/12 (tanda 2): el equipo le preguntó el usuario desde el celular ("¿tu usuario es govaa26?") y ella contesta que sí → se busca ese
+      const norm = (x: string) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (fv && !tiene && !nom && ctx.textos.some((x) => /^(s[i]+p?|si+ soy( yo)?|soy yo|esa soy( yo)?|ese|esa|es ese|correcto|exacto|eso|asi es)( bella| gracias| si+)?$/.test(norm(x)))) {
+        const { data: ecos } = await sb.from('mabel_mensajes').select('texto').eq('tel_key', telKey).eq('direccion', 'echo').gte('creado', new Date(Date.now() - 30 * 60e3).toISOString()).order('creado', { ascending: false }).limit(3);
+        for (const e of ecos || []) {
+          const mu = /(?:usuari[oa](?: de tik ?tok| en tik ?tok)?(?: es)?|\bsos)\s*:?\s+@?([\p{L}\p{N}._]{2,30})/iu.exec(String(e?.texto || ''));
+          if (mu && !/^(de|el|la|vos|tu|no|si)$/i.test(mu[1])) { nom = mu[1]; break; }
+        }
+      }
       if (nom) {
         const ts = String(lote[0]?.creado || new Date().toISOString());
         const r: any = await vincularPedido(ctx, { nombre: nom, confirmar: true, ts });
@@ -412,6 +421,14 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
         } else if (r?.derivado) vincTxt = 'PEDIDO DUDOSO: se presentó como "' + nom + '" y ya se le pasó a Yanaina para que lo revise. Decile la frase del pase. No le digas "estamos en vivo, conectate".';
         else if (r?.varios_genericos) vincTxt = 'VARIOS PEDIDOS CON ESE NOMBRE: ' + r.que_hacer;
         else if (r?.en_espera) vincTxt = 'PEDIDO EN BÚSQUEDA: se presentó como "' + nom + '" y su pedido todavía no aparece (lo están cargando en el vivo). El sistema lo busca cada minuto y le escribe solo cuando aparece. Si su mensaje era solo para presentarse, saludar o confirmar, tu respuesta final tiene que ser exactamente: silencio. Si preguntó otra cosa, contestá solo eso, sin hablar del pedido. Nunca le digas "estamos en vivo, conectate", no le pidas el usuario y no llames vincular_pedido.';
+      }
+      // 18/12 (tanda 2, pedido de Yoan): número sin ficha y sin pedido en el vivo que no dijo su usuario de TikTok. No se adivina por prenda,
+      // precio u hora (dos clientas pueden haber comprado lo mismo): Mabel le pide el usuario una sola vez. Sin espera callada.
+      else if (fv && !tiene && !ctx.clienta) {
+        const { data: yaPidio } = await sb.from('mabel_mensajes').select('id').eq('tel_key', telKey).eq('direccion', 'out').gte('creado', new Date(Date.now() - 12 * 3600e3).toISOString()).ilike('texto', '%usuario de TikTok%').limit(1);
+        vincTxt = yaPidio?.length
+          ? 'CLIENTA SIN IDENTIFICAR EN EL VIVO: ya le pediste el usuario de TikTok y todavía no lo dio. Si ahora dice un nombre o usuario, llamá vincular_pedido con ese nombre. Si escribe para confirmar o por su pedido y sigue sin decirlo, pasá a Yanaina (pedido) con lo que dijo. No busques el pedido por la prenda, el precio ni la hora, y no le pidas el usuario de nuevo.'
+          : 'CLIENTA SIN IDENTIFICAR EN EL VIVO: este número no tiene pedido en el vivo y no dijo su usuario de TikTok. Si escribe para confirmar, saluda, dice lo que compró o pregunta por su pedido o su total, contestá solo esto (con tu presentación antes si es tu primer mensaje de hoy): "Estamos en vivo, bella 🫶 Si es para confirmar tu pedido, dejame tu usuario de TikTok así lo encuentro". No busques el pedido por la prenda, el precio ni la hora, y no llames vincular_pedido sin el usuario o el número de pedido. Si es una pregunta general, contestala normal.';
       }
     } catch (e) { console.error('vincular (antes del modelo):', (e as Error).message || e); }
   }

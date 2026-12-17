@@ -1781,11 +1781,22 @@ export async function vivoReciente(ctx?: Ctx | null, cfg?: Record<string, any>):
 }
 // 11/12: el nombre que da la clienta al presentarse ("Hola chicas, soy Paula" → "Paula"; "Soy Luciana de tiktok" → "Luciana").
 // Sin "soy", solo un mensaje corto que parece un nombre (1 a 3 palabras, sin pregunta). null si no se presenta.
-const SALUDO_RE = /^(hola+s?|holis|holi|buen[oa]s?|buen dia|buenas (tardes|noches|dias)|que tal|como (estan|andan|va)|chic[oa]s|bell[ao]s?|hermos[ao]s?|amig[ao]s|gente|emma|mabel|perdon|disculpa(n|me)?|y)\b[\s,.!¡:;-]*/;
-const NO_NOMBRE = new Set(['si', 'no', 'dale', 'ok', 'oka', 'okey', 'okay', 'gracias', 'graciass', 'mil', 'confirmo', 'confirmado', 'listo', 'lista', 'perfecto', 'genial', 'bien', 'joya', 'ya', 'pague', 'pago', 'transferi', 'amo', 'divino', 'divina', 'precioso', 'preciosa', 'consulta', 'pregunta', 'quiero', 'queria', 'tengo', 'pedido', 'pedi', 'total', 'cuanto', 'precio', 'talle', 'hay', 'stock', 'envio', 'retiro', 'agencia', 'cadete', 'estoy', 'esta', 'vivo', 'live', 'link', 'entro', 'me', 'te', 'que', 'cuando', 'donde', 'como', 'tienen', 'tenes', 'quedo', 'queda', 'mio', 'mia', 'lo', 'la', 'el', 'un', 'una', 'mi', 'tu', 'su', 'para', 'por', 'con', 'buenisimo', 'barbaro', 'super', 'claro', 'obvio', 'hola', 'buenas', 'besos', 'beso', 'saludos', 'chau', 'jaja', 'jajaja', 'ahi', 'aca', 'voy', 'paso', 'sale', 'mando', 'mande', 'compre', 'compro', 'llevo']);
+const SALUDO_RE = /^(hola+s?|holis|holi|buen[oa]s (tardes|noches|dias)|buen[oa]s?|buen dia|que tal|como (estan|andan|va)|chic[oa]s|bell[ao]s?|hermos[ao]s?|amig[ao]s|gente|emma|mabel|perdon|disculpa(n|me)?|y)\b[\s,.!¡:;-]*/;
+const NO_NOMBRE = new Set(['si', 'no', 'dale', 'ok', 'oka', 'okey', 'okay', 'gracias', 'graciass', 'mil', 'confirmo', 'confirmado', 'listo', 'lista', 'perfecto', 'genial', 'bien', 'joya', 'ya', 'pague', 'pago', 'transferi', 'amo', 'divino', 'divina', 'precioso', 'preciosa', 'consulta', 'pregunta', 'quiero', 'queria', 'tengo', 'pedido', 'pedi', 'total', 'cuanto', 'precio', 'talle', 'hay', 'stock', 'envio', 'retiro', 'agencia', 'cadete', 'estoy', 'esta', 'vivo', 'live', 'link', 'entro', 'me', 'te', 'que', 'cuando', 'donde', 'como', 'tienen', 'tenes', 'quedo', 'queda', 'mio', 'mia', 'lo', 'la', 'el', 'un', 'una', 'mi', 'tu', 'su', 'para', 'por', 'con', 'buenisimo', 'barbaro', 'super', 'claro', 'obvio', 'hola', 'buenas', 'besos', 'beso', 'saludos', 'chau', 'jaja', 'jajaja', 'ahi', 'aca', 'voy', 'paso', 'sale', 'mando', 'mande', 'compre', 'compro', 'llevo',
+  // 18/12 (tanda 2, vivo del 17/12): saludos, días, lugares, colores y adjuntos que se tomaban como nombre ("Hola buenas tardes" → "tardes")
+  'sii', 'siii', 'sip', 'este', 'ese', 'esa', 'es', 'tardes', 'noches', 'dias', 'dia', 'buenos', 'buen', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo', 'hoy', 'manana', 'muchacha', 'chica', 'interior', 'montevideo', 'canelones', 'maldonado', 'colonia', 'rocha', 'florida', 'durazno', 'salto', 'paysandu', 'rivera', 'artigas', 'tacuarembo', 'soriano', 'flores', 'lavalleja', 'treinta', 'cerro', 'largo', 'negro', 'rio', 'san', 'jose', 'pando', 'piriapolis', 'minas', 'mercedes', 'melo', 'trinidad', 'blanco', 'blanca', 'negra', 'rojo', 'roja', 'azul', 'verde', 'rosa', 'rosado', 'beige', 'gris', 'marron', 'chocolate', 'nude', 'celeste', 'lila', 'bordo', 'video', 'sticker', 'audio', 'imagen', 'foto', 'documento', 'ubicacion', 'contacto']);
+// 18/12 (tanda 2): el nombre se corta antes de lo que viene después ("Gladys les encargué…", "Carolina la del short…")
+const CORTE_NOMBRE = / (?:les|la del|el del|la de la|encargu[eé]|ped[ií]|compr[eé]|x el|por el|cargo|confirmo|quiero confirmar|hace|estoy)\b/i;
+// 18/12 (tanda 2): el usuario dicho explícito: "@lokita", "@ lokita", "estoy x 444", "estoy por 444", "usuario 444", "mi usuario es 444"
+const USUARIO_EXPL = /(?:^|[\s,.!¡(])(?:@\s?|estoy (?:x|por)\s+|(?:mi )?usuari[oa](?: de tik ?tok| en tik ?tok)?(?: es)?:?\s+)@?([\p{L}\p{N}._]{2,30})/iu;
+const sinEmoji = (v: string) => String(v || '').replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u200d\uFE0F]/gu, ' ').replace(/\s+/g, ' ').trim();
 export function nombreCandidato(texto: string): string | null {
   let t = String(texto || '').replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u200d\uFE0F]/gu, ' ').replace(/\s+/g, ' ').trim();
   if (!t || t.length > 160) return null;
+  if (/^\[[^\]]*\]$/.test(t)) return null; // 18/12: "[sticker]", "[video]", "[audio]" solos nunca son un nombre
+  // 18/12 (tanda 2): el usuario explícito va primero ("soy Carolina la del short cargo estoy x 444" → "444")
+  const ux = USUARIO_EXPL.exec(t);
+  if (ux && !NO_NOMBRE.has(sinTildes(ux[1])) && !/^(no|de|en|del|el|la)$/i.test(ux[1])) return ux[1];
   const m = /(?:^|[\s,.!¡])(?:soy|me llamo|mi nombre es|mi usuario(?: de tik ?tok| en tik ?tok)? es|mi user es|mi usuario)\s+(.+)$/i.exec(t);
   let nom = '';
   if (m) nom = m[1];
@@ -1793,16 +1804,19 @@ export function nombreCandidato(texto: string): string | null {
     if (/[?¿]/.test(t)) return null;
     let r = sinTildes(t), prev = '';
     while (r && r !== prev) { prev = r; r = r.replace(SALUDO_RE, '').trim(); }
+    const n0 = r.split(' ').filter(Boolean).length;
+    r = (' ' + r).split(CORTE_NOMBRE)[0].trim(); // 18/12: "gladys les encargue hace minutos" → "gladys"
     const w = r.split(' ').filter(Boolean);
     if (!w.length || w.length > 3 || w.some((x) => NO_NOMBRE.has(x) || x.length < 2 || /^\d+$/.test(x))) return null;
-    // el nombre tal como lo escribió (con tildes), sin el saludo
-    const orig = t.split(/\s+/); nom = orig.slice(Math.max(0, orig.length - w.length)).join(' ');
+    // el nombre tal como lo escribió (con tildes), sin el saludo ni lo que sigue
+    const orig = sinEmoji(t).split(/\s+/).filter((x) => sinTildes(x)); const ini = Math.max(0, orig.length - n0); nom = orig.slice(ini, ini + w.length).join(' ');
   }
+  nom = (' ' + nom).split(CORTE_NOMBRE)[0].trim();
   nom = nom.split(/[,.!?¿;:\n]| y | que | te | por | quer[ií]a| compr| ped[ií]| mi pedido| del (vivo|live)| de(l)? tik ?tok| en tik ?tok| en el (vivo|live)| del tik ?tok/i)[0];
   nom = nom.replace(/\s+(de )?tik ?tok$/i, '').replace(/^[\s"'“”-]+|[\s"'“”-]+$/g, '').trim();
   const pal = nom.split(/\s+/).filter(Boolean).slice(0, 5);
   nom = pal.join(' ');
-  if (nom.length < 2 || NO_NOMBRE.has(sinTildes(nom)) || /^(yo|ella|la clienta|nueva|nuevo|(la|el|una|un) (de|que|del)\b)/.test(sinTildes(nom))) return null;
+  if (nom.length < 2 || NO_NOMBRE.has(sinTildes(nom)) || sinTildes(nom).split(' ').every((x) => NO_NOMBRE.has(x)) || /^(yo|ella|la clienta|nueva|nuevo|(la|el|una|un) (de|que|del)\b)/.test(sinTildes(nom))) return null;
   return nom;
 }
 async function dejarEnEspera(ctx: Ctx, a: any) {
@@ -1823,6 +1837,8 @@ async function limpiarEspera(ctx: Ctx) {
 export async function vincularPedido(ctx: Ctx, a: any) {
   const num = parseInt(String(a?.num ?? '').replace(/\D/g, ''), 10) || 0, nombre = String(a?.nombre || '').trim(), prenda = String(a?.prenda || '').trim();
   if (!num && !nombre && !prenda) return { ok: false, que_hacer: 'Pedile el número de pedido o su usuario de TikTok.' };
+  // 18/12 (tanda 2, pedido de Yoan): sin usuario ni número de pedido no se busca por la prenda (dos clientas pueden haber comprado lo mismo)
+  if (!num && !nombre) return { ok: false, falta_usuario: true, que_hacer: 'Sin su usuario de TikTok no se busca por la prenda, el precio ni la hora. Preguntale una sola vez: "Si es para confirmar tu pedido, dejame tu usuario de TikTok así lo encuentro 🫶". Si ya se lo preguntaste y no lo dio, pasá a Yanaina (pedido) con lo que dijo.' };
   if (!ctx.clienta) await cargarClienta(ctx); // 11/12: el reintento del repaso llega sin la ficha cargada (el número puede ya tener ficha)
   const ayer = new Date(Date.now() - 36 * 3600e3).toISOString().slice(0, 10);
   const { data: lvs0 } = await sb.from('lives').select('id,datos').gte('datos->>fecha', ayer).eq('borrado', false);
@@ -1875,7 +1891,6 @@ export async function vincularPedido(ctx: Ctx, a: any) {
     const xs = cand.filter((x) => !String(x.c.datos.tel || '').replace(/\D/g, '') && pw.some((w) => (x.p.datos.prendas || []).some((pr: any) => normN(pr.nombre).split(' ').some((y) => y === w || edRatio(y, w) >= 0.8))));
     const conNombre = nombre ? xs.filter((x) => x.sim >= 0.5) : xs;
     if (conNombre.length === 1) elegido = conNombre[0];
-    else if (!nombre && xs.length === 1) elegido = xs[0];
   }
   if (!elegido) return (await dejarEnEspera(ctx, a)) || { ok: false, no_encontrado: true, que_hacer: NO_ENC };
   const telC = String(elegido.c.datos.tel || '').replace(/\D/g, '');
