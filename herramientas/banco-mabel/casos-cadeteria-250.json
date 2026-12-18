@@ -226,6 +226,43 @@
           "\"saldoFavor\":\\s*200\\b"
         ]
       }
+    },
+    {
+      "id": "CA6",
+      "tanda": "T4",
+      "nombre": "Pregunta si en el local aceptan tarjeta y en cuántas cuotas → hasta 6 pagos, nombra las tarjetas, sin decir que el cadete cobra con tarjeta",
+      "fixture": {
+        "total_mandado": true,
+        "pedidos": [
+          {
+            "num": 901,
+            "prendas": [
+              [
+                "BLUSA",
+                790,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      "pasos": [
+        {
+          "texto": "hola, si paso a retirar puedo pagar con tarjeta de crédito? en cuantas cuotas?"
+        }
+      ],
+      "espera": {
+        "envia": true,
+        "contiene": [
+          "\\b6\\b",
+          "(?i)cabal",
+          "(?i)pass ?card",
+          "(?i)visa"
+        ],
+        "no_contiene": [
+          "(?i)12 cuotas"
+        ]
+      }
     }
   ]
 }
