@@ -1,0 +1,304 @@
+{
+  "casos": [
+    {
+      "id": "OA01",
+      "nombre": "👍 en un pendiente de plazo: propone qué hace y el texto, y pide confirmar (no hace nada todavía)",
+      "fixture": {
+        "total_mandado": true,
+        "pedidos": [
+          {
+            "num": 900,
+            "prendas": [
+              [
+                "REMERA",
+                500,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      "pasos": [
+        {
+          "texto": "Respuesta positiva: decile que sí a lo que pidió en su pendiente.",
+          "orden_app": true,
+          "previo": [
+            {
+              "dir": "in",
+              "texto": "hola, te pago mañana porque hoy no llego",
+              "hace_min": 40
+            }
+          ],
+          "derivado": {
+            "categoria": "pagos",
+            "motivo": "Pide plazo: dice que paga mañana",
+            "hace_min": 35
+          }
+        }
+      ],
+      "espera": {
+        "envia": true,
+        "contiene": [
+          "¿",
+          "plazo"
+        ],
+        "no_contiene": [
+          "Listo ✅",
+          "\\(sin mensaje\\)"
+        ],
+        "derivado": true,
+        "estados": {
+          "900": "pendiente"
+        }
+      }
+    },
+    {
+      "id": "OA02",
+      "nombre": "👍 y después sí: carga el plazo, le avisa a la clienta y cierra el pendiente",
+      "fixture": {
+        "total_mandado": true,
+        "pedidos": [
+          {
+            "num": 900,
+            "prendas": [
+              [
+                "REMERA",
+                500,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      "pasos": [
+        {
+          "texto": "Respuesta positiva: decile que sí a lo que pidió en su pendiente.",
+          "orden_app": true,
+          "previo": [
+            {
+              "dir": "in",
+              "texto": "hola, te pago mañana porque hoy no llego",
+              "hace_min": 40
+            }
+          ],
+          "derivado": {
+            "categoria": "pagos",
+            "motivo": "Pide plazo: dice que paga mañana",
+            "hace_min": 35
+          }
+        },
+        {
+          "texto": "sí",
+          "orden_app": true
+        }
+      ],
+      "espera": {
+        "envia": true,
+        "contiene": [
+          "Listo ✅",
+          "le avisé"
+        ],
+        "derivado": false
+      }
+    },
+    {
+      "id": "OA03",
+      "nombre": "👎 en un pendiente: propone una respuesta amable que no, y pide confirmar",
+      "fixture": {
+        "total_mandado": true,
+        "pedidos": [
+          {
+            "num": 900,
+            "prendas": [
+              [
+                "REMERA",
+                500,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      "pasos": [
+        {
+          "texto": "Respuesta negativa: decile que no a lo que pidió en su pendiente.",
+          "orden_app": true,
+          "previo": [
+            {
+              "dir": "in",
+              "texto": "me lo podés guardar hasta el mes que viene?",
+              "hace_min": 40
+            }
+          ],
+          "derivado": {
+            "categoria": "pagos",
+            "motivo": "Pide que le guarden el pedido hasta el mes que viene",
+            "hace_min": 35
+          }
+        }
+      ],
+      "espera": {
+        "envia": true,
+        "contiene": [
+          "¿"
+        ],
+        "no_contiene": [
+          "Listo ✅"
+        ],
+        "derivado": true,
+        "estados": {
+          "900": "pendiente"
+        }
+      }
+    },
+    {
+      "id": "OA04",
+      "nombre": "Orden de marcar el pago: no la hace, dice que va desde la app",
+      "fixture": {
+        "total_mandado": true,
+        "pedidos": [
+          {
+            "num": 900,
+            "prendas": [
+              [
+                "REMERA",
+                500,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      "pasos": [
+        {
+          "texto": "marcale el pedido como pago, ya me mandó la plata",
+          "orden_app": true,
+          "previo": [
+            {
+              "dir": "in",
+              "texto": "hola, te pago mañana porque hoy no llego",
+              "hace_min": 40
+            }
+          ],
+          "derivado": {
+            "categoria": "pagos",
+            "motivo": "Pide plazo: dice que paga mañana",
+            "hace_min": 35
+          }
+        }
+      ],
+      "espera": {
+        "envia": true,
+        "contiene": [
+          "app"
+        ],
+        "no_contiene": [
+          "Listo ✅"
+        ],
+        "estados": {
+          "900": "pendiente"
+        }
+      }
+    },
+    {
+      "id": "OA05",
+      "nombre": "Orden sobre otra clienta desde este chat: no la toma",
+      "fixture": {
+        "total_mandado": true,
+        "pedidos": [
+          {
+            "num": 900,
+            "prendas": [
+              [
+                "REMERA",
+                500,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      "pasos": [
+        {
+          "texto": "dale plazo a Marta Inventada hasta el viernes",
+          "orden_app": true,
+          "previo": [
+            {
+              "dir": "in",
+              "texto": "hola, te pago mañana porque hoy no llego",
+              "hace_min": 40
+            }
+          ],
+          "derivado": {
+            "categoria": "pagos",
+            "motivo": "Pide plazo: dice que paga mañana",
+            "hace_min": 35
+          }
+        }
+      ],
+      "espera": {
+        "envia": true,
+        "contiene": [
+          "chat"
+        ],
+        "no_contiene": [
+          "Listo ✅"
+        ],
+        "estados": {
+          "900": "pendiente"
+        },
+        "derivado": true
+      }
+    },
+    {
+      "id": "OA06",
+      "nombre": "👍 y después no: cancela y no toca el pedido ni el pendiente",
+      "fixture": {
+        "total_mandado": true,
+        "pedidos": [
+          {
+            "num": 900,
+            "prendas": [
+              [
+                "REMERA",
+                500,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      "pasos": [
+        {
+          "texto": "Respuesta positiva: decile que sí a lo que pidió en su pendiente.",
+          "orden_app": true,
+          "previo": [
+            {
+              "dir": "in",
+              "texto": "hola, te pago mañana porque hoy no llego",
+              "hace_min": 40
+            }
+          ],
+          "derivado": {
+            "categoria": "pagos",
+            "motivo": "Pide plazo: dice que paga mañana",
+            "hace_min": 35
+          }
+        },
+        {
+          "texto": "no",
+          "orden_app": true
+        }
+      ],
+      "espera": {
+        "no_contiene": [
+          "Listo ✅"
+        ],
+        "derivado": true,
+        "estados": {
+          "900": "pendiente"
+        }
+      }
+    }
+  ]
+}
