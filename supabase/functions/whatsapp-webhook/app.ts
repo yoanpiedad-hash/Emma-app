@@ -84,6 +84,7 @@ async function registrarTurno(telKey: string, origen: string, r: any, tr: Traza,
   try {
     if (!r || r.motivo === 'sin mensajes pendientes' || r.motivo === 'otra invocación está atendiendo esta conversación') return;
     const resultado = r.error ? 'error' : r.respuesta ? 'respondio' : r.reintentar ? 'reintento' : tr.tok.llamadas ? 'silencio' : 'filtro';
+    if (esTelPrueba(telKey) && !String(origen).startsWith('prueba')) origen = 'prueba-' + origen; // 18/12 (tanda 4): todo lo de 099000xxx queda marcado como prueba
     const { error } = await sb.from('mabel_registro').insert({ tel_key: telKey, origen, version: VERSION, mensajes: tr.ids, resultado, motivo: r.motivo ? String(r.motivo).slice(0, 300) : null, respuesta: corto(r.respuesta || r.silencio || r.nota || '', 1500) || null, herramientas: tr.herr, tokens: tr.tok.llamadas ? tr.tok : null, error: r.error ? String(r.error).slice(0, 500) : null, ms: Date.now() - t0 });
     if (error) console.error('registro:', error.message);
   } catch (e) { console.error('registro:', (e as Error).message); }
