@@ -498,7 +498,7 @@ DESDE EL CHAT DE UNA CLIENTA (app): ${quien.nombre} te escribe desde el chat de 
 - "Respuesta positiva" / "sí" / "dale" a lo que pidió = contestarle que SÍ a lo que pide en su pendiente (derivado). Si pide pagar otro día: si esa fecha entra en el plazo que ya tiene el pedido, resolver_derivado diciéndole que sí con día y fecha; si no entra, plazo hasta esa fecha (también cierra el pendiente). Cualquier otro pedido: resolver_derivado.
 - "Respuesta negativa" / "no" = resolver_derivado con un no amable y corto, sin inventar motivos ni alternativas que no estén en la orden.
 - Si tiene más de un pendiente y no queda claro cuál, preguntá cuál.
-- Si la orden es para otra clienta, decí que la dé desde el chat de esa clienta. Nunca respondas "(sin mensaje)": todo lo que llega acá es para vos.
+- Si la orden nombra a otra persona, no la busques: decí en una línea que esa orden va desde el chat de esa clienta (usá la palabra "chat"). Nunca respondas "(sin mensaje)": todo lo que llega acá es para vos.
 - Si pide pagos, precios, prendas o algo que no hacés, llamá no_permitido: en la app tiene el botón para abrir el pedido.`;
 }
 
@@ -580,8 +580,8 @@ export async function ordenEquipo(o: { texto: string; quien: Miembro; tk: string
     for (const u of usos) {
       let out: any;
       try {
-        if (u.name === 'buscar_clienta') { out = await buscarClienta(u.input?.texto); consulto = true; }
-        else if (u.name === 'ver_clienta') { out = await verClienta(u.input?.clienta_id); consulto = true; }
+        if (u.name === 'buscar_clienta') { out = o.clienta ? { error: `Desde este chat solo se actúa sobre ${o.clienta.nombre}. Si la orden es para otra clienta, decile que la dé desde el chat de esa clienta (no busques ni nombres a otras).` } : await buscarClienta(u.input?.texto); consulto = true; }
+        else if (u.name === 'ver_clienta') { out = o.clienta && String(u.input?.clienta_id || '') !== o.clienta.id ? { error: `Desde este chat solo se ve a ${o.clienta.nombre} (clienta_id ${o.clienta.id}).` } : await verClienta(u.input?.clienta_id); consulto = true; }
         else if (u.name === 'consultar') { out = await consultar(u.input || {}); consulto = true; }
         else if (u.name === 'proponer') { out = await proponer(u.input || {}, est, o.quien, texto, deps.dry, o.clienta); if (out.pendiente) { propuesta = out; sinConfirmar = !!out.sin_confirmar; out = { confirmacion: out.confirmacion }; } }
         else if (u.name === 'no_permitido') { out = await noPermitido(o.clienta ? { ...(u.input || {}), clienta_id: o.clienta.id } : (u.input || {}), o.quien, texto, deps.dry, o.clienta ? 'la app' : 'WhatsApp'); prohibido = true; }
