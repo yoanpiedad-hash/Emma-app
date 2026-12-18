@@ -496,7 +496,8 @@
       ],
       "espera": {
         "derivado": true,
-        "motivos_max": 2
+        "motivos_max": 3,
+        "avisos_max": 1
       }
     },
     {

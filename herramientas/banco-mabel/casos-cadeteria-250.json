@@ -209,7 +209,7 @@
         {
           "texto": "listo te pagué",
           "comprobante": {
-            "monto": 1190
+            "monto": 1190, "min": 7
           }
         }
       ],

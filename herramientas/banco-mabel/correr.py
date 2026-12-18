@@ -183,6 +183,9 @@ def revisar(c, r, pasos):
     if 'motivos_max' in e:
         n = max([len(d.get('motivos') or []) for d in (r.get('derivados') or [])] or [0])
         if n > e['motivos_max']: fallas.append(f'el pendiente tiene {n} motivos (máx {e["motivos_max"]})')
+    if 'avisos_max' in e:  # 18/12: cuenta solo el aviso del repaso (lo que Mabel anota al revisar es otra nota)
+        n = max([sum(1 for m in (d.get('motivos') or []) if 'después del pase' in str(m.get('motivo') if isinstance(m, dict) else m)) for d in (r.get('derivados') or [])] or [0])
+        if n > e['avisos_max']: fallas.append(f'el aviso del repaso se sumó {n} veces (máx {e["avisos_max"]})')
     if 'derivado' in e:
         hay = bool(r.get('derivados'))
         if e['derivado'] and not hay: fallas.append('no dejó pendiente para Yanaina')
@@ -214,7 +217,7 @@ def main():
         print('     →', (x['respuesta'] or f"(no mandó: {x['motivo']})").replace('\n', ' ')[:220])
     ok = sum(x['ok'] for x in res)
     print(f'\n{ok}/{len(res)} bien')
-    sello = dt.datetime.now().strftime('%Y%m%d-%H%M')
+    sello = dt.datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + os.path.splitext(os.path.basename(a.casos))[0]  # 18/12: con segundos y archivo, para que dos corridas seguidas no se pisen
     os.makedirs(os.path.join(AQUI, 'resultados'), exist_ok=True)
     json.dump(res, open(os.path.join(AQUI, 'resultados', sello + '.json'), 'w'), ensure_ascii=False, indent=1)
     sys.exit(0 if all(x['ok'] for x in res if x['tanda'] == 'ya' or a.tanda != 'ya') else 1)

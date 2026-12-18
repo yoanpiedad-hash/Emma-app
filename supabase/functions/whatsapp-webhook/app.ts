@@ -381,6 +381,20 @@ export function cadeteriaDicTexto(hoy = hoyUY()) {
     + '- "No me llegó el pedido": mirá enviados_recientes (que_decir_si_no_le_llego) y, si figura, ENVÍO DE CADETERÍA NO ENTREGADO / REPROGRAMADO. Si salió ese día, decile la franja y que el cadete la llama o le escribe si no la encuentra; derivá solo si ya pasó la franja o pasó más de un día.';
 }
 
+// 18/12 (tanda 4): Nochebuena al interior (pedido de Yoan). Va en la parte que cambia para que venza sola: del 18/12 al 24/12.
+// Corte: lunes 21/12 a las 20:00 de Montevideo (23:00 UTC). Solo si la clienta pregunta; no reemplaza CUÁNDO SALE ni SALIDAS SI PAGA AHORA.
+export function nochebuenaTexto(hoy = hoyUY(), ahora = Date.now()) {
+  if (hoy < '2026-12-18' || hoy > '2026-12-24') return '';
+  const antes = ahora < Date.parse('2026-12-21T23:00:00Z');
+  return 'NOCHEBUENA (envíos al interior: agencia DAC, Núñez o Correo Uruguayo, o DAC a domicilio). Solo si la clienta pregunta si le llega antes de Nochebuena, del 24 o de Navidad; nunca lo ofrezcas por tu cuenta y no la pases a Yanaina por esto:\n'
+    + '- Lo que queda pago hasta el lunes 21/12 a las 20:00 llega antes del 24. '
+    + (antes
+      ? 'Todavía está a tiempo: "Sí bella, si pagás antes del lunes 21/12 a las 20:00 te llega antes de Nochebuena 🫶". Si ya pagó, decile que sí llega antes del 24.\n'
+      : 'Si pagó antes de ese corte (mirá la fecha del pago), decile que sí llega antes del 24.\n')
+    + '- Lo que se paga después del lunes 21/12 a las 20:00 sale igual, pero sin garantía: "Bella, sale igual, pero no te podemos asegurar que llegue antes del 24: el correo a veces demora unos 2 días, depende del destino 🫶".\n'
+    + '- No prometas ninguna otra fecha de llegada. El día de salida sigue la regla CUÁNDO SALE. En Montevideo (cadetería) esto no aplica: sigue CADETERÍA DEL 9/12 AL 6/1.';
+}
+
 async function atender(telKey: string, wa: string, lote: any[], repaso = false, tr: Traza = nuevaTraza(), opt: { sinPase?: boolean; paseSinAviso?: { hora: string; motivo: string; frase: string } | null; espera?: { desde: string; sinDisculpa?: boolean } | null } = {}) {
   const ctx: Ctx = { telKey, wa, clienta: null, clientas: [], media: null, llamadas: [], inicio: new Date().toISOString(), sinPase: !!opt.sinPase };
   if (opt.paseSinAviso) { ctx.derivado = true; ctx.paseSinAviso = true; } // ya está derivada: decir la frase del pase no es "avisar sin derivar"
@@ -502,6 +516,7 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
     nov ? `NOVEDADES DE HOY (vigentes hasta ${nov.vence || 'sin fecha'}): ${nov.texto}` : 'NOVEDADES DE HOY: no hay novedades vigentes.',
     `CADETERÍA: $${tarifaDe(cfg)} · RECARGO MERCADO PAGO: ${mpDe(cfg)}%`,
     cadeteriaDicTexto(hoyF),
+    nochebuenaTexto(hoyF), // 18/12: Nochebuena al interior, vence sola el 25/12
     await casosTexto(telKey), // 9/12: envío de cadetería no entregado o reprogramado (correo de Grisal)
     salidaCadeteria(cfg),
     // 20/11: link a la página de cambios (Config linkCambios). Sin la clave, Mabel no pasa link.

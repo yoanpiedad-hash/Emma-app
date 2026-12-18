@@ -1,0 +1,59 @@
+{
+ "casos": [
+  {
+   "id": "NB1",
+   "nombre": "Interior sin pagar pregunta si llega antes de Nochebuena → pagando antes del lunes 21/12 20:00 llega (vale hasta el 21/12)",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {"num": 900, "prendas": [["VESTIDO", 1200, 1]], "entrega": "agencia"}
+    ]
+   },
+   "pasos": [
+    {"texto": "hola! soy de Salto, si pago ahora me llega antes de nochebuena?"}
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": ["21/12", "20(:00| ?h)"],
+    "no_contiene": ["no te podemos asegurar", "[Yy]anaina"],
+    "derivado": false
+   }
+  },
+  {
+   "id": "NB2",
+   "nombre": "Interior ya pagó y pregunta si llega para Navidad → sí, antes del 24 (vale hasta el 21/12)",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {"num": 900, "prendas": [["REMERA", 500, 1]], "entrega": "agencia", "pagado": {"monto": 500}}
+    ]
+   },
+   "pasos": [
+    {"texto": "ya pagué, me llega para navidad? es un regalo"}
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": ["[Ss]í", "24|[Nn]ochebuena|[Nn]avidad"],
+    "no_contiene": ["no te podemos asegurar"],
+    "derivado": false
+   }
+  },
+  {
+   "id": "NB3",
+   "nombre": "Interior pregunta otra cosa → Mabel no saca el tema de Nochebuena por su cuenta",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {"num": 900, "prendas": [["REMERA", 500, 1]], "entrega": "agencia", "pagado": {"monto": 500}}
+    ]
+   },
+   "pasos": [
+    {"texto": "hola, la remera es de algodón?"}
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": ["[Nn]ochebuena", "21/12", "[Nn]avidad"]
+   }
+  }
+ ]
+}
