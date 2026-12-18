@@ -684,10 +684,10 @@ let HOOK_DV: null | ((telKey: string, c: any, motivo: string, categoria: string,
 export const ponerHookDerivado = (f: typeof HOOK_DV) => { HOOK_DV = f; };
 export async function registrarDerivado(telKey: string, c: any, motivo: string, categoria: string | undefined, silencio: boolean, origen: string, antesDe?: string): Promise<{ id: string; repetido: boolean } | null> {
   const r = await registrarDerivado0(telKey, c, motivo, categoria, silencio, origen, antesDe);
-  if (r && HOOK_DV) { const cat = CATEGORIAS.includes(String(categoria)) ? String(categoria) : categoriaDe(motivo); await HOOK_DV(telKey, c, motivo, cat, r.id, origen).catch((e) => console.error('alerta derivado:', (e as Error).message)); }
+  if (r && !r.igual && HOOK_DV) { const cat = CATEGORIAS.includes(String(categoria)) ? String(categoria) : categoriaDe(motivo); await HOOK_DV(telKey, c, motivo, cat, r.id, origen).catch((e) => console.error('alerta derivado:', (e as Error).message)); }
   return r;
 }
-async function registrarDerivado0(telKey: string, c: any, motivo: string, categoria: string | undefined, silencio: boolean, origen: string, antesDe?: string): Promise<{ id: string; repetido: boolean } | null> {
+async function registrarDerivado0(telKey: string, c: any, motivo: string, categoria: string | undefined, silencio: boolean, origen: string, antesDe?: string): Promise<{ id: string; repetido: boolean; igual?: boolean } | null> {
   try {
     const cat = CATEGORIAS.includes(String(categoria)) ? String(categoria) : categoriaDe(motivo);
     const ahora = new Date().toISOString(), mot = String(motivo || 'Sin motivo').replace(/\s+/g, ' ').trim().slice(0, 300);
@@ -697,6 +697,9 @@ async function registrarDerivado0(telKey: string, c: any, motivo: string, catego
     const pend = ((ab || []) as any[]).filter((r) => r.datos && !r.datos.resuelto);
     const previos = pend.flatMap((r) => motivosDe(r.datos));
     const repetido = previos.some((m) => m.categoria === cat && String(m.fecha) < corte);
+    // 18/12 (tanda 4): si el pase abierto ya tiene este mismo aviso, no se vuelve a sumar (el repaso lo sumaba cada 5 min: 138 copias)
+    const mismo = pend.find((r) => motivosDe(r.datos).some((m: any) => String(m.motivo || '').replace(/\s+/g, ' ').trim() === mot));
+    if (mismo) return { id: mismo.id, repetido: true, igual: true };
     const nuevo = { fecha: ahora, categoria: cat, motivo: mot, origen, ...(silencio || repetido ? { silencio: true } : {}) };
     if (!pend.length) {
       // 14/11 tarde: si el último pendiente lo cerró el equipo al escribirle desde el celular, se reabre esa misma fila (queda la historia)
