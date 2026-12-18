@@ -108,16 +108,19 @@ function renderDerivados() {
   const ix = mbIndice(), pend = dvPendientes(), sinPed = d => { const f = mbFicha(d.tel || d.telKey, ix); return !f || !f.abiertos.length; };
   const q = norm(UI.mb.dq), qd = q.replace(/\D/g, '');
   const cuenta = {}; pend.forEach(d => { const k = mbCat(d.categoria)[0]; cuenta[k] = (cuenta[k] || 0) + 1; });
-  const nSin = pend.filter(sinPed).length;
+  const nSin = pend.filter(sinPed).length, nCon = pend.length - nSin;
+  // 18/12: filtro con pedido abierto / sin pedido abierto (pedido abierto = pendiente, guardado o listo). true quedó de antes = 'sin'.
+  if (UI.mb.sinPed === true) UI.mb.sinPed = 'sin';
   if (UI.mb.cat !== 'todas' && !MB_CATS.some(c => c[0] === UI.mb.cat)) UI.mb.cat = 'todas';
   // Con algo escrito en el buscador se busca en todos los pendientes (sin filtro de categoría) y también en los resueltos.
-  let lista = pend.filter(d => q ? dvCoincide(d, ix, q, qd) : (UI.mb.cat === 'todas' || mbCat(d.categoria)[0] === UI.mb.cat) && (!UI.mb.sinPed || sinPed(d)))
+  let lista = pend.filter(d => q ? dvCoincide(d, ix, q, qd) : (UI.mb.cat === 'todas' || mbCat(d.categoria)[0] === UI.mb.cat) && (!UI.mb.sinPed || (UI.mb.sinPed === 'con' ? !sinPed(d) : sinPed(d))))
     .sort((a, b) => dvDesde(a).localeCompare(dvDesde(b))); // 25/11: del que espera hace más al más reciente, todo junto (las categorías son solo filtro)
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
   const res = (DB.derivados || []).filter(d => d.resuelto && (q ? dvCoincide(d, ix, q, qd) && !d.unidoA : new Date(d.resuelto) >= hoy)).sort((a, b) => String(b.resuelto).localeCompare(String(a.resuelto))).slice(0, q ? 20 : 999);
   let h = `<div class="ptabs"><button class="ptab${UI.mb.cat === 'todas' ? ' on' : ''}" data-act="dvFiltro" data-k="todas">Todos<span class="n">${pend.length}</span></button>`
     + MB_CATS.map(c => `<button class="ptab${UI.mb.cat === c[0] ? ' on' : ''}${cuenta[c[0]] ? '' : ' vac'}" data-act="dvFiltro" data-k="${c[0]}">${c[1]} ${esc(c[2])}<span class="n">${cuenta[c[0]] || 0}</span></button>`).join('')
-    + `<button class="ptab${UI.mb.sinPed ? ' on' : ''}${nSin ? '' : ' vac'}" data-act="dvSinPed" title="Solo las que no tienen pedido abierto">Sin pedido<span class="n">${nSin}</span></button></div>`;
+    + `<button class="ptab${UI.mb.sinPed === 'con' ? ' on' : ''}${nCon ? '' : ' vac'}" data-act="dvSinPed" data-k="con" title="Solo las que tienen un pedido abierto (pendiente, guardado o listo)">Con pedido<span class="n">${nCon}</span></button>`
+    + `<button class="ptab${UI.mb.sinPed === 'sin' ? ' on' : ''}${nSin ? '' : ' vac'}" data-act="dvSinPed" data-k="sin" title="Solo las que no tienen pedido abierto">Sin pedido<span class="n">${nSin}</span></button></div>`;
   h += lista.length ? lista.map(d => dvItemHTML(d, ix)).join('')
     : `<div class="empty">${q ? 'Ningún pendiente con esa búsqueda' : pend.length ? 'No hay pendientes con este filtro' : '🎉 No hay nada pendiente: Mabel no te pasó nada o ya está todo resuelto'}</div>`;
   if (res.length) h += `<div class="row mt" data-act="dvVerRes" style="cursor:pointer"><span class="small muted">${q ? 'Resueltos' : 'Resueltos hoy'} (${res.length})</span><span class="grow"></span><span class="muted">${UI.mb.verRes ? '▲' : '▼'}</span></div>`
@@ -519,7 +522,7 @@ Object.assign(ACT, {
   mbIrDerivados: () => { UI.mb.sub = 'derivados'; UI.mb.cat = 'todas'; UI.mb.sinPed = false; ACT.tab({ t: 'mabel' }); },
   mbIrAjustes: () => { UI.mb.sub = 'ajustes'; ACT.tab({ t: 'mabel' }); },
   dvFiltro: d => { UI.mb.cat = d.k; render(); },
-  dvSinPed: () => { UI.mb.sinPed = !UI.mb.sinPed; render(); },
+  dvSinPed: d => { const k = (d && d.k) || 'sin'; UI.mb.sinPed = UI.mb.sinPed === k ? false : k; render(); },
   dvVerRes: () => { UI.mb.verRes = !UI.mb.verRes; render(); },
   dvResolver: d => { const x = dvPorId(d.id); if (!x) return; x.resuelto = ahoraISO(); x.resueltoPor = (NUBE.user && NUBE.user.email) || ''; saveDerivados(); toast('✓ Resuelto. Si fue sin querer, está en "Resueltos hoy"'); render(); },
   dvVerSolos: () => { UI.mb.verSolos = !UI.mb.verSolos; render(); },
