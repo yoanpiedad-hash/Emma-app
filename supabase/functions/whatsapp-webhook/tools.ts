@@ -1399,6 +1399,8 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     await registrarDerivado(ctx.telKey, ctx.clienta, `Pagó $${ajuste} de más ($${monto} por ${cuenta}, era $${esp.total - ya}): quedó como saldo a favor${saldoCli > 0 ? ' (ya tenía $' + saldoCli + ')' : ''}. Revisar`, 'pago', true, 'mabel', ctx.inicio);
     return { ok: true, pedidos_marcados: res, cuenta, esperado: esp.total - ya, transferido: monto, diferencia: ajuste, a_favor: ajuste, ...(webJunto ? { sale_junto: webJunto } : {}),
       que_hacer: juntosTxt + (webJunto ? webJunto.que_decir + ' ' : '') + (cadePend && ajuste > tar ? `Quedó pagado y sobran $${ajuste}. Si en la conversación dijo que incluía el envío o pide cadetería, guardá la entrega con tipo cadetería y envio_transferido=${tar} (se descuenta solo del saldo) y decile "Recibido ✅ El envío quedó pago y te quedaron $${ajuste - tar} a favor para tu próxima compra". Si no se sabe, preguntale "¿$${tar} de los $${ajuste} de más son para la cadetería?". No la pases a Yanaina.`
+        // 18/12 (Yoan, tanda 4): si sobra menos que la cadetería, se le ofrece usarlo para el envío y pagar solo la diferencia (ej.: sobran $200 → paga $50)
+        : cadePend && ajuste < tar ? `Quedó pagado y sobran $${ajuste}, menos que la cadetería ($${tar}). Si ya eligió cadetería o la pide, ofrecele usar lo que sobró para el envío: "Recibido ✅ Te sobraron $${ajuste}. Si querés, los usamos para la cadetería y pagás solo $${tar - ajuste} del envío. Si no, te quedan a favor para tu próxima compra." Si dice que sí, guardá la entrega con tipo cadetería y envio_transferido=${ajuste} (se descuenta solo del saldo y el cadete cobra $${tar - ajuste}). Si todavía no eligió cómo recibe, decile "Recibido ✅ Te sobraron $${ajuste}: si elegís cadetería los usamos para el envío y pagás solo $${tar - ajuste}; si no, te quedan a favor para tu próxima compra". Si elige retiro o agencia, o no quiere usarlos, le quedan a favor. No la pases a Yanaina.`
         : `Quedó pagado y le sobraron $${ajuste}: decile "Recibido ✅ Te quedaron $${ajuste} a favor para tu próxima compra". No le preguntes por la diferencia ni la pases a Yanaina.`) + (webJunto?.entrega_cargada ? '' : ' Seguí con cómo recibe el pedido.') };
   }
   return {
@@ -1606,6 +1608,16 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
       if (pagoEnvio) x = Math.min(pedido_x, disp(pagoEnvio));
     }
   }
+  // 18/12 (Yoan, tanda 4): eligió cadetería sin decir nada del envío y a su pago le sobró menos que la tarifa (quedó a favor): se le ofrece usarlo
+  let sobraChico = 0;
+  if (tipo === 'cadeteria' && pedido_x === 0 && s(a.envio_transferido) === '') {
+    const ids0 = [...new Set(objetivo.filter((r) => r.datos.cobroEnvio !== 'pago').map((r) => r.datos.pago?.id).filter(Boolean))];
+    if (ids0.length) {
+      const { data: gs0 } = await sb.from('pagos').select('datos').in('id', ids0).eq('borrado', false);
+      sobraChico = Math.max(0, ...(gs0 || []).map((g: any) => Math.min(num(g.datos?.aFavor), num(g.datos?.ajuste))));
+      if (!(sobraChico > 0 && sobraChico < tarE && num(ctx.clienta?.datos?.saldoFavor) >= sobraChico)) sobraChico = 0;
+    }
+  }
   // 09/12 (Parte B): lo que ya pagó aparte por el envío (registrado por marcar_pagado) cuenta como transferido
   const xa = tipo === 'cadeteria' ? Math.max(0, ...objetivo.map((r) => Math.round(num(r.datos.pagoEnvio?.envio)))) : 0;
   const envioNoFigura = tipo === 'cadeteria' && pedido_x > Math.max(x, xa);
@@ -1715,6 +1727,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
     ...(salenDeGuardado.size ? { salen_de_guardado: objetivo.filter((r) => salenDeGuardado.has(r.id)).map((r) => r.datos.num) } : {}),
     ...(retenidos.length ? { siguen_guardados: retenidos.map(({ r }) => r.datos.num), que_hacer_guardados: 'Esos pedidos siguen guardados esperando a propósito (a otro pedido o al próximo vivo): NO le digas que salen; si pregunta, "lo reviso con el equipo y te confirmo". El equipo ya quedó avisado.' } : {}),
     ...(cadete !== null ? { el_cadete_cobra: cadete } : {}),
+    ...(sobraChico ? { sobra_del_pago: sobraChico, que_hacer_sobra: `De su pago le quedaron $${sobraChico} a favor. Ofrecele usarlos para la cadetería y pagar solo $${tarE - sobraChico} del envío. Si dice que sí, volvé a guardar la entrega igual pero con envio_transferido=${sobraChico}. Si no, le quedan a favor.` } : {}),
     ...(envioNoFigura ? { envio_no_figura_en_el_pago: true, que_hacer_envio: vaATransferir && sinPagarObj.length ? `Va a transferir el envío junto con el pedido: queda pendiente de transferencia. NO le digas que el cadete cobra. Decile que transfiera $${totalSinPagar + (cadete || 0)} en total (pedido + envío) y que mande el comprobante.` : !vaATransferir ? `En lo que ya pagó hay solo $${Math.max(x, xa)} para el envío: el cadete cobra $${cadete}. Decile cuánto le cobra el cadete, sin discutir.` : `Dijo que el envío lo transfiere y todavía no llegó ese comprobante: queda pendiente de transferencia. NO le digas que el cadete cobra. Decile "Dale bella, cuando transfieras los $${cadete} mandame el comprobante" (si dice que ya lo transfirió, pedile la captura). Cuando llegue el comprobante, registralo con marcar_pagado: queda pago el envío. No la pases a Yanaina.` } : {}),
     ...(tipo === 'retiro' ? { paga_al_retirar: objetivo.some((r) => !pagado(r.datos)) } : {}),
     ...(telMal ? { telefono_dudoso: true, que_hacer_telefono: 'El teléfono de la ficha no parece un celular válido y la cadetería lo necesita: preguntale a qué celular la llama el cadete y pasá a Yanaina (entrega) con el número.' } : {}),

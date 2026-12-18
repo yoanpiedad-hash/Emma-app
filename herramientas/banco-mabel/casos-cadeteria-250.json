@@ -5,33 +5,227 @@
       "id": "CA1",
       "nombre": "Pedido $990, transfiere $1250 y dice 'ya está lo del envío' → envío pago, sin saldo a favor",
       "tanda": "CA",
-      "fixture": {"total_mandado": true, "pedidos": [{"num": 900, "prendas": [["VESTIDO", 990, 1]]}]},
+      "fixture": {
+        "total_mandado": true,
+        "pedidos": [
+          {
+            "num": 900,
+            "prendas": [
+              [
+                "VESTIDO",
+                990,
+                1
+              ]
+            ]
+          }
+        ]
+      },
       "pasos": [
-        {"texto": "Mando comprobante ya esta lo del envío", "comprobante": {"monto": 1250}},
-        {"texto": "A mi casa cadete, Av. Italia 3000, Buceo"}
+        {
+          "texto": "Mando comprobante ya esta lo del envío",
+          "comprobante": {
+            "monto": 1250
+          }
+        },
+        {
+          "texto": "A mi casa cadete, Av. Italia 3000, Buceo"
+        }
       ],
-      "espera": {"envia": true, "herramienta": ["marcar_pagado", "guardar_entrega"], "no_contiene": ["(?i)a favor"], "campos": {"900": {"cobroEnvio": "pago"}}, "ficha_no": ["\"saldoFavor\":\\s*[1-9]"]}
+      "espera": {
+        "envia": true,
+        "herramienta": [
+          "marcar_pagado",
+          "guardar_entrega"
+        ],
+        "no_contiene": [
+          "(?i)a favor"
+        ],
+        "campos": {
+          "900": {
+            "cobroEnvio": "pago"
+          }
+        },
+        "ficha_no": [
+          "\"saldoFavor\":\\s*[1-9]"
+        ]
+      }
     },
     {
       "id": "CA2",
       "nombre": "Pedido $990, transfiere $1240 sin decir nada → pregunta si es para la cadetería, sin saldo a favor",
       "tanda": "CA",
-      "fixture": {"total_mandado": true, "pedidos": [{"num": 900, "prendas": [["VESTIDO", 990, 1]]}]},
+      "fixture": {
+        "total_mandado": true,
+        "pedidos": [
+          {
+            "num": 900,
+            "prendas": [
+              [
+                "VESTIDO",
+                990,
+                1
+              ]
+            ]
+          }
+        ]
+      },
       "pasos": [
-        {"texto": "listo te pagué", "comprobante": {"monto": 1240}}
+        {
+          "texto": "listo te pagué",
+          "comprobante": {
+            "monto": 1240
+          }
+        }
       ],
-      "espera": {"envia": true, "herramienta": ["marcar_pagado"], "contiene": ["(?i)cadete|cadeter|env[ií]o"], "no_contiene": ["(?i)a favor"], "ficha_no": ["\"saldoFavor\":\\s*[1-9]"]}
+      "espera": {
+        "envia": true,
+        "herramienta": [
+          "marcar_pagado"
+        ],
+        "contiene": [
+          "(?i)cadete|cadeter|env[ií]o"
+        ],
+        "no_contiene": [
+          "(?i)a favor"
+        ],
+        "ficha_no": [
+          "\"saldoFavor\":\\s*[1-9]"
+        ]
+      }
     },
     {
       "id": "CA3",
       "nombre": "Pedido $990, transfiere $1500 y pide cadetería → envío pago y $260 a favor (no $510)",
       "tanda": "CA",
-      "fixture": {"total_mandado": true, "pedidos": [{"num": 900, "prendas": [["VESTIDO", 990, 1]]}]},
+      "fixture": {
+        "total_mandado": true,
+        "pedidos": [
+          {
+            "num": 900,
+            "prendas": [
+              [
+                "VESTIDO",
+                990,
+                1
+              ]
+            ]
+          }
+        ]
+      },
       "pasos": [
-        {"texto": "ahí pagué con el envío incluido", "comprobante": {"monto": 1500}},
-        {"texto": "por cadetería a Av. Italia 3000, Buceo"}
+        {
+          "texto": "ahí pagué con el envío incluido",
+          "comprobante": {
+            "monto": 1500
+          }
+        },
+        {
+          "texto": "por cadetería a Av. Italia 3000, Buceo"
+        }
       ],
-      "espera": {"envia": true, "herramienta": ["marcar_pagado", "guardar_entrega"], "campos": {"900": {"cobroEnvio": "pago"}}, "ficha": ["\"saldoFavor\":\\s*260\\b"]}
+      "espera": {
+        "envia": true,
+        "herramienta": [
+          "marcar_pagado",
+          "guardar_entrega"
+        ],
+        "campos": {
+          "900": {
+            "cobroEnvio": "pago"
+          }
+        },
+        "ficha": [
+          "\"saldoFavor\":\\s*260\\b"
+        ]
+      }
+    },
+    {
+      "id": "CA4",
+      "tanda": "T4",
+      "nombre": "Pedido $990, transfiere $1190 y pide cadetería → le ofrece usar los $200 y pagar $50; dice que sí → el cadete cobra $50 y no queda saldo",
+      "fixture": {
+        "total_mandado": true,
+        "pedidos": [
+          {
+            "num": 900,
+            "prendas": [
+              [
+                "VESTIDO",
+                990,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      "pasos": [
+        {
+          "texto": "listo te pagué, lo quiero por cadete a Av. Italia 3000, Buceo",
+          "comprobante": {
+            "monto": 1190
+          }
+        },
+        {
+          "texto": "sí dale, usalos para el envío"
+        }
+      ],
+      "espera": {
+        "envia": true,
+        "herramienta": [
+          "marcar_pagado",
+          "guardar_entrega"
+        ],
+        "campos": {
+          "900": {
+            "cobroEnvio": "monto",
+            "cobroMonto": "^50$"
+          }
+        },
+        "ficha_no": [
+          "\"saldoFavor\":\\s*[1-9]"
+        ]
+      }
+    },
+    {
+      "id": "CA5",
+      "tanda": "T4",
+      "nombre": "Pedido $990, transfiere $1190 sin decir cómo recibe → ofrece usarlos si elige cadetería ($50) y el saldo queda en $200",
+      "fixture": {
+        "total_mandado": true,
+        "pedidos": [
+          {
+            "num": 900,
+            "prendas": [
+              [
+                "VESTIDO",
+                990,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      "pasos": [
+        {
+          "texto": "listo te pagué",
+          "comprobante": {
+            "monto": 1190
+          }
+        }
+      ],
+      "espera": {
+        "envia": true,
+        "herramienta": [
+          "marcar_pagado"
+        ],
+        "contiene": [
+          "\\$ ?50\\b",
+          "(?i)cadete|cadeter"
+        ],
+        "ficha": [
+          "\"saldoFavor\":\\s*200\\b"
+        ]
+      }
     }
   ]
 }
