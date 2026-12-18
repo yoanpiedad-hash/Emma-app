@@ -996,8 +996,11 @@ async function repasarPendientes(soloTel = '', dry = false) {
   if (!soloTel && !dry) { try { const ha = await tareasAlertas(); if (ha.length) hechos.push({ alertas: ha }); } catch (e) { hechos.push({ alertas: 'error ' + String((e as Error).message || e).slice(0, 120) }); } }
   if (!soloTel && !dry) { try { const n = await vencerPedidosWeb(); if (n) hechos.push({ pedidos_web_vencidos: n }); } catch (e) { hechos.push({ pedidos_web_vencidos: 'error ' + String((e as Error).message || e).slice(0, 120) }); } }
   // 25/11: antes traía las primeras 500 de todas (ya había 486): ahora solo las que el repaso puede necesitar
+  // 18/12 (gasto de Supabase): de las conversaciones con Yanaina (~820, el estado queda para siempre) solo las de los últimos 3 días
+  // (pase o ventana): las de antes ya se repasaron y quedan fuera de las 24 h de WhatsApp. Antes traía todas cada minuto (~400 KB).
+  const hace3d = new Date(Date.now() - 3 * 864e5).toISOString();
   const qc = sb.from('conversaciones').select('id,datos').eq('borrado', false);
-  const { data: convs, error: eCv } = await (soloTel ? qc.eq('id', soloTel) : qc.or('datos->>estado.eq.yanaina,datos->>estado.eq.espera_tecnica,datos->>devuelta.not.is.null,datos->>buscar.not.is.null,datos->>pagoEspera.not.is.null,datos->>entregaEspera.not.is.null').limit(2000));
+  const { data: convs, error: eCv } = await (soloTel ? qc.eq('id', soloTel) : qc.or(`and(datos->>estado.eq.yanaina,or(datos->>hasta.gt."${hace3d}",datos->>derivadoEn.gt."${hace3d}")),datos->>estado.eq.espera_tecnica,datos->>devuelta.not.is.null,datos->>buscar.not.is.null,datos->>pagoEspera.not.is.null,datos->>entregaEspera.not.is.null`).limit(2000));
   if (eCv) return [{ motivo: 'error al leer conversaciones: ' + eCv.message }];
   // Clientas en espera de que aparezca su pedido (vincular_pedido sin resultado durante el vivo)
   for (const c of (convs || []).filter((c: any) => c.datos?.buscar && c.datos.buscar.hasta > ahora && !equipo.includes(c.id) && !/^99000\d{3}$/.test(c.id)).slice(0, 10)) {
@@ -1148,9 +1151,15 @@ async function repasarPendientes(soloTel = '', dry = false) {
   }
   try { hechos.push(...await repasarEsperaTecnica(convs || [], soloTel, dry, equipo, solo)); } catch (e) { hechos.push({ espera_tecnica: 'error ' + String((e as Error).message || e).slice(0, 120) }); }
   if (dry) return hechos; // banco: no levanta pendientes de otras clientas
-  try { hechos.push(...(await revisarEsperas(null)).map((x: any) => ({ esperas: x }))); } catch (e) { hechos.push({ esperas: 'error ' + String((e as Error).message || e).slice(0, 120) }); } // 26/11 (Parte A)
-  try { hechos.push(...(await cerrarSolos(null)).map((x: any) => ({ tel: x.telKey, cerrado_solo: x.regla || x.error }))); } catch (e) { hechos.push({ cerrar_solos: 'error ' + String((e as Error).message || e).slice(0, 120) }); } // 26/11 (Parte B)
-  try { const { data: enEsp } = await sb.from('conversaciones').select('id').eq('datos->>estado', 'espera_tecnica').limit(1000); // 08/12: en espera técnica no se levanta pendiente por clienta
+  // 18/12 (gasto de Supabase): lo que lee mucho va cada 5 o 10 minutos; cada minuto solo las clientas que escribieron recién.
+  const minuto = new Date().getUTCMinutes(), cada5 = minuto % 5 === 0, cada10 = minuto % 10 === 0;
+  if (cada5) { try { hechos.push(...(await revisarEsperas(null)).map((x: any) => ({ esperas: x }))); } catch (e) { hechos.push({ esperas: 'error ' + String((e as Error).message || e).slice(0, 120) }); } } // 26/11 (Parte A)
+  try {
+    let tksCerrar: string[] | null = null;
+    if (!cada10) { const { data: rec } = await sb.from('mabel_mensajes').select('tel_key').gte('creado', new Date(Date.now() - 3 * 60e3).toISOString()).limit(500); tksCerrar = [...new Set((rec || []).map((m: any) => String(m.tel_key)))].filter((k) => !/^99000\d{3}$/.test(k)); } // el repaso real nunca toca los números del banco
+    if (!tksCerrar || tksCerrar.length) hechos.push(...(await cerrarSolos(tksCerrar)).map((x: any) => ({ tel: x.telKey, cerrado_solo: x.regla || x.error })));
+  } catch (e) { hechos.push({ cerrar_solos: 'error ' + String((e as Error).message || e).slice(0, 120) }); } // 26/11 (Parte B)
+  if (cada5) try { const { data: enEsp } = await sb.from('conversaciones').select('id').eq('datos->>estado', 'espera_tecnica').limit(1000); // 08/12: en espera técnica no se levanta pendiente por clienta
     hechos.push(...await levantarSinRespuesta([...equipo, ...(enEsp || []).map((x: any) => x.id)], solo, va)); } catch (e) { hechos.push({ sin_respuesta: 'error ' + String((e as Error).message || e).slice(0, 120) }); }
   return hechos;
 }

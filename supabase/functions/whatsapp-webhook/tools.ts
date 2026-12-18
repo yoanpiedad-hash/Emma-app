@@ -75,8 +75,11 @@ const ALS_PRUEBA = new AsyncLocalStorage<Record<string, any> | null>();
 export const conCfgPrueba = <T>(c: Record<string, any> | null, f: () => Promise<T>) => ALS_PRUEBA.run(c, f);
 /** 23/11 (pedido web): valor simulado del modo prueba (nunca lo ve la atención real). */
 export const pruebaDe = (k: string) => { const s = ALS_PRUEBA.getStore(); return s ? s[k] : undefined; };
+// 18/12 (gasto de Supabase): los registros que solo usa el servidor (alertas, avisos, órdenes, logs) se leen aparte donde hacen falta.
+// alertasEquipo sola pesa ~220 KB y config se lee en cada turno y en cada repaso: así cada lectura baja de ~265 KB a ~12 KB.
+export const CONFIG_SOLO_SERVIDOR = ['alertasEquipo', 'alertasEquipoPrueba', 'equipoOrdenes', 'equipoOrdenesPrueba', 'liberacionesAvisos', 'liberacionesAvisosPrueba', 'retirosNoVino', 'retirosNoVinoPrueba', 'recordatoriosLog', 'gestionBorradores'];
 export async function leerConfig(): Promise<Record<string, any>> {
-  const { data } = await sb.from('config').select('clave,valor');
+  const { data } = await sb.from('config').select('clave,valor').not('clave', 'in', '(' + CONFIG_SOLO_SERVIDOR.join(',') + ')');
   const o: Record<string, any> = {};
   for (const r of data || []) o[r.clave] = r.valor;
   const cfgPrueba = ALS_PRUEBA.getStore();
