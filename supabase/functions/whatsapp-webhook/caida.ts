@@ -15,7 +15,7 @@ export class ErrorApi extends Error {
 /** Clasifica una respuesta fallida de la API de Claude. */
 export function clasificar(status: number, j: any): TipoError {
   const t = String(j?.error?.type || ''), m = String(j?.error?.message || '');
-  if (/credit balance|billing|purchase credits|spend limit/i.test(m) || status === 402) return 'credito';
+  if (/credit balance|billing|purchase credits|spend limit|usage limits?|reached your specified/i.test(m) || status === 402) return 'credito';
   if (status === 401 || status === 403 || t === 'authentication_error' || t === 'permission_error') return 'cuenta';
   if (status === 429 || status === 529 || status >= 500 || t === 'overloaded_error' || t === 'rate_limit_error' || t === 'api_error') return 'pasajero';
   return 'pedido';
