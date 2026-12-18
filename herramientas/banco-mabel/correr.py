@@ -32,6 +32,8 @@ def post(url, key, body, intentos=2):
                 return json.loads(r.read() or b'{}')
         except urllib.error.HTTPError as e:
             txt = e.read().decode(errors='replace')
+            if e.code == 429 and 'tope_pruebas' in txt:  # 18/12: tope diario de gasto de las pruebas: se corta todo
+                sys.exit('⛔ Tope diario de pruebas alcanzado: ' + txt[:300])
             if i + 1 == intentos: return {'error': f'HTTP {e.code}: {txt[:300]}'}
         except Exception as e:  # corte de red: un reintento
             if i + 1 == intentos: return {'error': str(e)[:300]}
