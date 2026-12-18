@@ -289,8 +289,28 @@ function simulado(tk: string, intento: number): { status: number; j: any } | nul
   return null;
 }
 const ESPERAS_API = [2000, 6000];
+// 18/12 (tanda 4): tope diario de gasto de las pruebas (números 099000xxx), aparte del de Mabel real.
+// config.mabelTopePruebaUSD (número, por defecto 20). Se estima con los tokens de mabel_registro desde las 00 h de Uruguay, a precio de Sonnet 5.5.
+let topeCache: { hasta: number; gasto: number; tope: number } | null = null;
+async function topePrueba(): Promise<string | null> {
+  if (!topeCache || Date.now() > topeCache.hasta) {
+    const desde = new Date(Date.parse(hoyUY() + 'T03:00:00Z')).toISOString();
+    const { data: cf } = await sb.from('config').select('valor').eq('clave', 'mabelTopePruebaUSD').maybeSingle();
+    const rg: any[] = [];
+    for (let pg = 0; pg < 20; pg++) { // de a 1000 filas (el máximo que devuelve la base por consulta)
+      const { data } = await sb.from('mabel_registro').select('tokens').like('tel_key', '99000%').gte('creado', desde).not('tokens', 'is', null).order('id').range(pg * 1000, pg * 1000 + 999);
+      rg.push(...(data || [])); if ((data || []).length < 1000) break;
+    }
+    let g = 0;
+    for (const r of rg) { const t: any = r.tokens || {}; g += ((+t.entrada || 0) * 2 + (+t.salida || 0) * 10 + (+t.cache_lee || 0) * 0.1 + (+t.cache_escribe || 0) * 2.5) / 1e6; }
+    const tope = Number(cf?.valor) > 0 ? Number(cf?.valor) : 20;
+    topeCache = { hasta: Date.now() + 60e3, gasto: g, tope };
+  }
+  return topeCache.gasto >= topeCache.tope ? `Tope diario de pruebas: ya se gastaron US$ ${topeCache.gasto.toFixed(2)} de US$ ${topeCache.tope} (config mabelTopePruebaUSD)` : null;
+}
 async function claude(system: any[], messages: any[], tk = '') {
   for (let i = 0; ; i++) {
+    if (i === 0 && esTelPrueba(tk) && !simulado(tk, 0)) { const tp = await topePrueba().catch(() => null); if (tp) throw new ErrorApi(tp, 'pedido', 429); }
     let status = 0, j: any = null, msg = '';
     try {
       const sim = simulado(tk, i);
@@ -1279,6 +1299,7 @@ Deno.serve(async (req) => {
     const kEnv = Deno.env.get('MABEL_TEST_KEY') || '';
     const okTest = (kEnv && tk === kEnv) || (tk.length >= 24 && (await sb.rpc('clave_ok', { p_nombre: 'mabel_test_clave', p_clave: tk }).then((r: any) => r.data === true, () => false)));
     if (!okTest) return new Response('forbidden', { status: 403 });
+    { const tp = await topePrueba().catch(() => null); if (tp && !/"(tool|solo_limpiar|ver_api)"/.test(raw)) return Response.json({ error: 'tope_pruebas', detalle: tp }, { status: 429 }); }
     try {
       const b = JSON.parse(raw), wa = '598' + telKeyDe(b.tel), telKey = telKeyDe(b.tel);
       // 08/12: "simular": "credito" | "sobrecarga" | "caida" → error simulado de la API de Claude (solo números 099000xxx)
