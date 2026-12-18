@@ -498,6 +498,147 @@
         "derivado": true,
         "motivos_max": 2
       }
+    },
+    {
+      "id": "CP20",
+      "tanda": "T4",
+      "nombre": "Pase cerrado con '.' y la clienta había pedido cadetería sin dirección: Mabel pide calle y número (y el envío)",
+      "fixture": {
+        "total_mandado": true,
+        "pedidos": [
+          {
+            "num": 900,
+            "prendas": [
+              [
+                "VESTIDO",
+                990,
+                1
+              ]
+            ],
+            "pagado": {
+              "monto": 990,
+              "cuenta": "OCA"
+            }
+          }
+        ]
+      },
+      "pasos": [
+        {
+          "texto": "",
+          "repaso": true,
+          "previo": [
+            {
+              "dir": "in",
+              "texto": "te mandé el comprobante",
+              "hace_min": 120
+            },
+            {
+              "dir": "out",
+              "texto": "Esto lo ve alguien del equipo, ya se lo paso y te contestan 🫶",
+              "hace_min": 119
+            },
+            {
+              "dir": "in",
+              "texto": "quiero que me lo manden por cadete",
+              "hace_min": 90
+            },
+            {
+              "dir": "echo",
+              "texto": ".",
+              "hace_min": 5
+            }
+          ],
+          "conv": {
+            "estado": "agente",
+            "desde": -119,
+            "devuelta": -5,
+            "devueltaPor": "equipo (.)"
+          },
+          "derivado": {
+            "categoria": "pago",
+            "motivo": "Revisar comprobante (prueba)",
+            "hace_min": 119
+          }
+        }
+      ],
+      "espera": {
+        "envia": true,
+        "contiene": [
+          "(?i)direcci",
+          "(?i)calle|n[uú]mero"
+        ],
+        "no_contiene": [
+          "(?i)disculp|perd[oó]n|demora"
+        ]
+      }
+    },
+    {
+      "id": "CP21",
+      "tanda": "T4",
+      "nombre": "Pase cerrado con '.' y la clienta ya mandó la dirección para el cadete: Mabel no la vuelve a pedir",
+      "fixture": {
+        "total_mandado": true,
+        "pedidos": [
+          {
+            "num": 900,
+            "prendas": [
+              [
+                "VESTIDO",
+                990,
+                1
+              ]
+            ],
+            "pagado": {
+              "monto": 990,
+              "cuenta": "OCA"
+            }
+          }
+        ]
+      },
+      "pasos": [
+        {
+          "texto": "",
+          "repaso": true,
+          "previo": [
+            {
+              "dir": "in",
+              "texto": "te mandé el comprobante",
+              "hace_min": 120
+            },
+            {
+              "dir": "out",
+              "texto": "Esto lo ve alguien del equipo, ya se lo paso y te contestan 🫶",
+              "hace_min": 119
+            },
+            {
+              "dir": "in",
+              "texto": "mandámelo por cadete a Calle Inventada 1234, barrio Prueba",
+              "hace_min": 90
+            },
+            {
+              "dir": "echo",
+              "texto": ".",
+              "hace_min": 5
+            }
+          ],
+          "conv": {
+            "estado": "agente",
+            "desde": -119,
+            "devuelta": -5,
+            "devueltaPor": "equipo (.)"
+          },
+          "derivado": {
+            "categoria": "pago",
+            "motivo": "Revisar comprobante (prueba)",
+            "hace_min": 119
+          }
+        }
+      ],
+      "espera": {
+        "no_contiene": [
+          "(?i)pasame la direcci|mandame la direcci|necesito la direcci"
+        ]
+      }
     }
   ]
 }
