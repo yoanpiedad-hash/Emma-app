@@ -95,7 +95,7 @@
   },
   {
    "id": "FX3",
-   "nombre": "Pedido nuevo con otro guardado de antes: lo trata aparte y pregunta si este también se guarda",
+   "nombre": "Pedido nuevo con otro guardado de antes: pregunta si sigue juntando o le enviamos lo que ya tiene",
    "fixture": {
     "nombre": "Ana Prueba",
     "total_mandado": true,
