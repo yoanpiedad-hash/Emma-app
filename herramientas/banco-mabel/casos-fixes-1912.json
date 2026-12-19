@@ -3,20 +3,155 @@
   {
    "id": "FX1",
    "nombre": "Un punto suelto no se contesta (caso del horario 'corregido')",
-   "fixture": {"total_mandado": true, "pedidos": [{"num": 900, "prendas": [["REMERA", 500, 1]], "estado": "listo", "entrega": "retiro", "pagado": {"monto": 500}}]},
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "retiro",
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
    "pasos": [
-    {"previo": [{"dir": "in", "texto": "Hola bella mañana a q hora abren?", "hace_min": 1260}, {"dir": "out", "texto": "Mañana vamos a estar de 11 a 22 hs. ¿A qué hora más o menos pasás?", "hace_min": 1259}], "texto": "."}
+    {
+     "previo": [
+      {
+       "dir": "in",
+       "texto": "Hola bella mañana a q hora abren?",
+       "hace_min": 1260
+      },
+      {
+       "dir": "out",
+       "texto": "Mañana vamos a estar de 11 a 22 hs. ¿A qué hora más o menos pasás?",
+       "hace_min": 1259
+      }
+     ],
+     "texto": "."
+    }
    ],
-   "espera": {"envia": false}
+   "espera": {
+    "envia": false
+   }
   },
   {
    "id": "FX2",
    "nombre": "Pregunta de ayer por 'mañana' ya contestada: no la vuelve a contestar ni corrige con la fecha de hoy",
-   "fixture": {"total_mandado": true, "pedidos": [{"num": 900, "prendas": [["REMERA", 500, 1]], "estado": "listo", "entrega": "retiro", "pagado": {"monto": 500}}]},
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "retiro",
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
    "pasos": [
-    {"previo": [{"dir": "in", "texto": "Hola bella mañana a q hora abren?", "hace_min": 1260}, {"dir": "out", "texto": "Mañana vamos a estar de 11 a 22 hs. ¿A qué hora más o menos pasás?", "hace_min": 1259}], "texto": "hola bella, ya estoy saliendo para ahí"}
+    {
+     "previo": [
+      {
+       "dir": "in",
+       "texto": "Hola bella mañana a q hora abren?",
+       "hace_min": 1260
+      },
+      {
+       "dir": "out",
+       "texto": "Mañana vamos a estar de 11 a 22 hs. ¿A qué hora más o menos pasás?",
+       "hace_min": 1259
+      }
+     ],
+     "texto": "hola bella, ya estoy saliendo para ahí"
+    }
    ],
-   "espera": {"envia": true, "no_contiene": ["[Tt]e corrijo", "[Cc]orrijo", "[Mm]e equivoqu"]}
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "[Tt]e corrijo",
+     "[Cc]orrijo",
+     "[Mm]e equivoqu"
+    ]
+   }
+  },
+  {
+   "id": "FX3",
+   "nombre": "Pedido nuevo con otro guardado de antes: lo trata aparte y pregunta si este también se guarda",
+   "fixture": {
+    "nombre": "Ana Prueba",
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 71,
+      "prendas": [
+       [
+        "VESTIDO",
+        1180,
+        1
+       ]
+      ],
+      "live": {
+       "fecha": "__HACE7_ISO__",
+       "fecha_pago": "__HACE7_ISO__"
+      },
+      "pagado": {
+       "monto": 1180,
+       "cuenta": "BROU",
+       "fecha": "2026-10-28T15:00:00Z"
+      },
+      "estado": "guardado"
+     },
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        650,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "comprobante": {
+      "monto": 650
+     },
+     "texto": "ahí te pagué el pedido nuevo"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "no_herramienta": [
+     "guardar_pedido"
+    ],
+    "contiene": [
+     "[Gg]uard"
+    ]
+   }
   }
  ]
 }
