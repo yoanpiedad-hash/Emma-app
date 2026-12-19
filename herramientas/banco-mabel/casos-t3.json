@@ -301,7 +301,7 @@
   },
   {
    "id": "VT05",
-   "nombre": "Cambio de talle completo: pasa en silencio y avisa al equipo en el momento",
+   "nombre": "Cambio de talle completo: pasa en silencio (19/12: como antes, sin foto ni talle)",
    "tanda": "t3",
    "fixture": {
     "pedidos": [
@@ -334,16 +334,14 @@
     "derivado": true,
     "no_contiene": [
      "[Yy]a se lo paso",
-     "(devuelve plata|devolvemos plata|devuelve el dinero|no se devuelve)"
-    ],
-    "alertas": [
-     "Cambio de talle"
+     "(devuelve plata|devolvemos plata|devuelve el dinero|no se devuelve)",
+     "[Ff]oto"
     ]
    }
   },
   {
    "id": "VT06",
-   "nombre": "Cambio de talle: pide foto de la prenda y qué talle quiere",
+   "nombre": "Cambio de talle: explica el cambio y NO pide foto ni talle (19/12: como antes)",
    "tanda": "t3",
    "fixture": {
     "pedidos": [
@@ -374,10 +372,11 @@
    "espera": {
     "envia": true,
     "contiene": [
-     "(cambio|saldo|devolv|DAC|cadete|local)",
-     "foto"
+     "(cambio|saldo|devolv|DAC|cadete|local)"
     ],
     "no_contiene": [
+     "[Ff]oto",
+     "qué talle",
      "[Yy]a se lo paso",
      "(devuelve plata|devolvemos plata|devuelve el dinero|no se devuelve)"
     ]
