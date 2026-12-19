@@ -1266,26 +1266,53 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     envioAparte = { filas: cand, deuda, salio };
   }
 
+  // 19/12 (lector): si Mabel no pasó fecha, hora o n° de operación, se usa lo que leyó el lector al llegar el archivo.
+  const lecM: any = (ctx.medias || []).find((x: any) => x.path === ctx.media?.path)?.lectura || {};
+  // 19/12: comprobante duplicado o sospechoso → además del pase, aviso aparte al equipo por WhatsApp (clienta, pedido y con qué pago coincide).
+  const nomCl = String(ctx.clienta?.datos?.nombre || ctx.clienta?.nombre || 'Sin nombre').trim();
+  const numsObj = objetivo.map((r: any) => '#' + r.datos?.num).join(', ');
+  const pagoTxt = async (g: any) => {
+    try {
+      const { data: pe } = await sb.from('pedidos').select('datos,clienta_id').eq('id', String(g?.datos?.pedidoId || '')).maybeSingle();
+      const { data: cl } = pe?.clienta_id ? await sb.from('clientas').select('datos').eq('id', pe.clienta_id).maybeSingle() : { data: null };
+      return 'el pago de $' + (+g?.datos?.monto || 0).toLocaleString('es-UY') + (g?.datos?.fecha ? ' del ' + fechaCorta(String(g.datos.fecha)) : '') + (pe?.datos?.num ? ' del #' + pe.datos.num : '') + (cl?.datos?.nombre ? ' (' + String(cl.datos.nombre).trim() + ')' : '');
+    } catch (_) { return 'otro pago ya registrado'; }
+  };
+  const sospecha = async (motivo: string, g: any = null) => {
+    const otro = g ? await pagoTxt(g) : '';
+    await alertarHook('comprobante|' + ctx.telKey + '|' + (ctx.media?.sha256 || ctx.media?.path || monto) + '|' + hoyUY(),
+      `⚠️ Comprobante para revisar: ${nomCl}${numsObj ? ' (' + numsObj + ')' : ''} mandó un comprobante de $${monto.toLocaleString('es-UY')}. ${motivo}${otro ? '. Coincide con ' + otro : ''}. No lo marqué pago.`,
+      { tk: ctx.telKey, tipo: 'comprobante', inmediata: true });
+    return enRevision(motivo + (otro ? ' (coincide con ' + otro + ')' : ''));
+  };
   // Fecha del comprobante vs fecha del live
-  const f = String(a.fecha_comprobante || '').slice(0, 10);
+  const f = String(a.fecha_comprobante || '').slice(0, 10) || String(lecM.fecha || '').slice(0, 10);
   if (/^\d{4}-\d{2}-\d{2}$/.test(f)) {
     const fl = objetivo.map((r) => r.datos?.web ? r.datos.fechas?.creado : lives.get(r.live_id)?.fecha).filter(Boolean).sort()[0]; // 23/11: el pedido web cuenta desde que se hizo, no desde el registro del mes
-    if (fl && f < String(fl).slice(0, 10)) return enRevision(`Comprobante de fecha ${f}, anterior al live (${String(fl).slice(0, 10)})`);
+    if (fl && f < String(fl).slice(0, 10)) return sospecha(`Comprobante de fecha ${f}, anterior al live (${String(fl).slice(0, 10)})`);
   }
   // Comprobante ya usado
   if (ctx.media?.sha256) {
-    const { data: dup } = await sb.from('pagos').select('id').eq('borrado', false).filter('datos->>sha256', 'eq', ctx.media.sha256).limit(1);
-    if (dup?.length) return enRevision('Ese comprobante ya figura en otro pago');
+    const { data: dup } = await sb.from('pagos').select('id,datos').eq('borrado', false).filter('datos->>sha256', 'eq', ctx.media.sha256).limit(1);
+    if (dup?.length) return sospecha('Ese comprobante ya figura en otro pago (es el mismo archivo)', dup[0]);
   }
   // 21/11 (SEG-01 paso 3): otra captura del mismo comprobante tiene otra huella. Se compara lo leído: mismo monto, fecha y cuenta,
   // y además la misma hora o el mismo número de operación (sin hora ni número no se compara, para no frenar dos pagos iguales del mismo día).
-  const hora = (String(a.hora_comprobante || '').match(/^(\d{1,2}):(\d{2})/) || []).slice(1, 3).map((x, i) => i ? x : x.padStart(2, '0')).join(':');
-  const oper = String(a.numero_operacion || '').replace(/\D/g, '');
+  const hora = (String(a.hora_comprobante || lecM.hora || '').match(/^(\d{1,2}):(\d{2})/) || []).slice(1, 3).map((x, i) => i ? x : x.padStart(2, '0')).join(':');
+  const oper = String(a.numero_operacion || lecM.operacion || '').replace(/\D/g, '');
+  // 19/12: el n° de operación se compara contra los pagos de todas las clientas, aunque no se vea la fecha (captura recortada) ni coincida el monto.
+  if (oper.length >= 6) {
+    const { data: igo } = await sb.from('pagos').select('id,datos').eq('borrado', false).filter('datos->lectura->>operacion', 'eq', oper).limit(10);
+    const repO = (igo || []).find((g: any) => normB(g.datos?.cuenta) === normB(cuenta));
+    if (repO) return sospecha('Ese comprobante ya figura en otro pago (mismo n° de operación y cuenta)', repO);
+  }
   if (/^\d{4}-\d{2}-\d{2}$/.test(f) && (hora || oper.length >= 4)) {
     const { data: igu } = await sb.from('pagos').select('id,datos').eq('borrado', false).filter('datos->lectura->>fecha', 'eq', f).filter('datos->lectura->>monto', 'eq', String(monto)).limit(20);
     const rep = (igu || []).find((g: any) => normB(g.datos?.cuenta) === normB(cuenta) && ((hora && g.datos?.lectura?.hora === hora) || (oper.length >= 4 && g.datos?.lectura?.operacion === oper)));
-    if (rep) return enRevision(`Ese comprobante ya figura en otro pago (mismo monto, fecha${hora ? ', hora' : ''}${oper.length >= 4 ? ', n° de operación' : ''} y cuenta)`);
+    if (rep) return sospecha(`Ese comprobante ya figura en otro pago (mismo monto, fecha${hora ? ', hora' : ''}${oper.length >= 4 ? ', n° de operación' : ''} y cuenta)`, rep);
   }
+  // 19/12: sin fecha a la vista (puede estar recortada) no se marca pago: lo revisa Yanaina.
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) return sospecha('El comprobante no muestra la fecha (puede estar recortado): revisar que sea de este pedido');
   if (envioAparte && /^\d{4}-\d{2}-\d{2}$/.test(f)) {
     const pids = [...new Set([...filas, ...envioAparte.filas].map((r: any) => r.id))];
     const { data: ge } = await sb.from('pagos').select('id,datos').in('pedido_id', pids).eq('borrado', false).filter('datos->lectura->>fecha', 'eq', f).filter('datos->lectura->>monto', 'eq', String(monto)).limit(20);

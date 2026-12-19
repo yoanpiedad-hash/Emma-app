@@ -616,6 +616,7 @@ const MODELO_LECTURA = ENV('MABEL_MODELO_LECTURA') || 'claude-haiku-5-5';
 const LECTURA_SYS = 'Mirás un archivo que mandó una clienta por WhatsApp a una tienda de ropa de Uruguay. Contestá SOLO un JSON, sin texto alrededor: {"es_comprobante": true|false, "monto": número en pesos sin puntos, "cuenta_destino": "banco o billetera de destino tal como figura (BROU, Mi Dinero, OCA, Prex, Mercado Pago, Itaú, Santander…)", "titular_destino": "", "banco_origen": "", "fecha": "AAAA-MM-DD", "hora": "HH:MM", "operacion": "número de operación o referencia"}. es_comprobante = comprobante de transferencia, depósito o pago. Si no lo es, {"es_comprobante": false}. Lo que no se vea, vacío.';
 const plataTxt = (n: number) => '$' + Math.round(n).toLocaleString('es-UY');
 function lineaLectura(L: any) {
+  if (L?.lectura_fallida) return '[archivo: la lectura automática falló; si es un comprobante, leé vos el monto, la fecha y el n° de operación]';
   if (!L?.es_comprobante) return '';
   const f = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(L.fecha || ''));
   return '[comprobante: ' + [+L.monto > 0 ? plataTxt(+L.monto) : 'monto sin leer', L.cuenta_destino || '', [f ? f[2] + '/' + f[1] : '', L.hora || ''].filter(Boolean).join(' '), L.operacion ? 'op. ' + L.operacion : ''].filter(Boolean).join(', ') + ']';
@@ -628,14 +629,19 @@ async function leerComprobante(m: any): Promise<any> {
     if (error || !blob) return null;
     const buf = new Uint8Array(await blob.arrayBuffer()), mime = String(m.media.mime || 'image/jpeg').split(';')[0], esPdf = mime.includes('pdf');
     if (!esPdf && !/^image\/(jpeg|png|gif|webp)$/.test(mime)) return null;
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST', headers: { 'x-api-key': ENV('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: MODELO_LECTURA, max_tokens: 300, system: LECTURA_SYS, messages: [{ role: 'user', content: [esPdf ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64(buf) } } : { type: 'image', source: { type: 'base64', media_type: mime, data: b64(buf) } }, { type: 'text', text: 'Leé el archivo.' }] }] }),
-    });
+    // 19/12 (lector): el modelo chico pensaba por defecto y se comía los 300 tokens → respuesta vacía → "monto 0" en ~la mitad de los archivos.
+    // Ahora sin pensar y con más lugar; si el modelo no acepta "thinking: disabled" (400), se reintenta sin ese parámetro.
+    const cuerpo = (sinPensar: boolean) => JSON.stringify({ model: MODELO_LECTURA, max_tokens: 1000, ...(sinPensar ? { thinking: { type: 'disabled' } } : {}), system: LECTURA_SYS, messages: [{ role: 'user', content: [esPdf ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64(buf) } } : { type: 'image', source: { type: 'base64', media_type: mime, data: b64(buf) } }, { type: 'text', text: 'Leé el archivo.' }] }] });
+    const pedir = (sinPensar: boolean) => fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': ENV('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: cuerpo(sinPensar) });
+    let r = await pedir(true);
+    if (r.status === 400) r = await pedir(false);
     if (!r.ok) { console.error('lectura:', r.status); return null; }
-    const j = await r.json(), tx = String((j.content || []).map((b: any) => b.text || '').join('')).trim();
-    const L = JSON.parse((tx.match(/\{[\s\S]*\}/) || ['{}'])[0]);
-    L.monto = Math.round(+String(L.monto ?? '').toString().replace(/[^\d.,]/g, '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.') || 0);
+    const j = await r.json(), tx = String((j.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text || '').join('')).trim();
+    let L: any = {};
+    try { L = JSON.parse((tx.match(/\{[\s\S]*\}/) || ['{}'])[0]); } catch (_) { L = {}; }
+    // Sin "es_comprobante" la lectura falló (respuesta vacía o cortada): no se guarda como "$0", queda marcada para que Mabel lo sepa.
+    if (typeof L.es_comprobante !== 'boolean') { console.error('lectura: sin JSON', j.stop_reason, tx.slice(0, 80)); L = { lectura_fallida: true }; }
+    if (!L.lectura_fallida) L.monto = Math.round(+String(L.monto ?? '').toString().replace(/[^\d.,]/g, '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.') || 0);
     const linea = lineaLectura(L);
     const media = { ...m.media, lectura: L };
     const texto = linea ? [String(m.texto || '').trim(), linea].filter(Boolean).join(' ') : m.texto;
