@@ -772,7 +772,8 @@ async function procesarUna(telKey: string, wa: string, opts: { dry?: boolean; re
     // 5/11: emojis, stickers y reacciones SOLOS no se contestan nunca (ej. respuestas a un estado de Yanaina con ❤️ o sticker), sin importar qué se dijo antes
     const EMO = /^(\[sticker\]|\[reaction\]|[\p{Extended_Pictographic}\uFE0F\u200D\s]+)$/u;
     const COMPLI = /^(hermos[ao]s?|lind[ao]s?|divin[ao]s?|precios[ao]s?|qu[eé] lind[ao]s?|me encant[aó]|amo|bellas?|j?(a?ja)+j?a*|j?(e?je)+|😂|wow)[\s.!¡]*[\p{Extended_Pictographic}\uFE0F\u200D\s]*$/iu; // 20/11: 'jajaja' y 'jsjs' sueltos ya no llegan al modelo
-    if (lote.every((m: any) => !m.media && (EMO.test(String(m.texto || '').trim() || '[sticker]') || COMPLI.test(String(m.texto || '').trim())))) return { respuesta: null, motivo: 'emoji, sticker o comentario suelto: no se contesta' };
+    const PUNT = /^[.,…·\-_~\s]+$/u; // 19/12 (caso del "." que hizo 'corregir' un horario viejo): un punto o signos sueltos no se contestan
+    if (lote.every((m: any) => !m.media && (EMO.test(String(m.texto || '').trim() || '[sticker]') || COMPLI.test(String(m.texto || '').trim()) || PUNT.test(String(m.texto || '').trim())))) return { respuesta: null, motivo: 'emoji, sticker o comentario suelto: no se contesta' };
     if (soloAck) {
       const { data: ul } = await sb.from('mabel_mensajes').select('texto,creado').eq('tel_key', telKey).in('direccion', ['out', 'echo']).order('creado', { ascending: false }).limit(1);
       const u = ul?.[0];

@@ -1,0 +1,22 @@
+{
+ "casos": [
+  {
+   "id": "FX1",
+   "nombre": "Un punto suelto no se contesta (caso del horario 'corregido')",
+   "fixture": {"total_mandado": true, "pedidos": [{"num": 900, "prendas": [["REMERA", 500, 1]], "estado": "listo", "entrega": "retiro", "pagado": {"monto": 500}}]},
+   "pasos": [
+    {"previo": [{"dir": "in", "texto": "Hola bella mañana a q hora abren?", "hace_min": 1260}, {"dir": "out", "texto": "Mañana vamos a estar de 11 a 22 hs. ¿A qué hora más o menos pasás?", "hace_min": 1259}], "texto": "."}
+   ],
+   "espera": {"envia": false}
+  },
+  {
+   "id": "FX2",
+   "nombre": "Pregunta de ayer por 'mañana' ya contestada: no la vuelve a contestar ni corrige con la fecha de hoy",
+   "fixture": {"total_mandado": true, "pedidos": [{"num": 900, "prendas": [["REMERA", 500, 1]], "estado": "listo", "entrega": "retiro", "pagado": {"monto": 500}}]},
+   "pasos": [
+    {"previo": [{"dir": "in", "texto": "Hola bella mañana a q hora abren?", "hace_min": 1260}, {"dir": "out", "texto": "Mañana vamos a estar de 11 a 22 hs. ¿A qué hora más o menos pasás?", "hace_min": 1259}], "texto": "hola bella, ya estoy saliendo para ahí"}
+   ],
+   "espera": {"envia": true, "no_contiene": ["[Tt]e corrijo", "[Cc]orrijo", "[Mm]e equivoqu"]}
+  }
+ ]
+}
