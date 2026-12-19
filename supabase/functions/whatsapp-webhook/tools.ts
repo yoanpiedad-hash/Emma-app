@@ -276,10 +276,14 @@ export async function buscarPedido(ctx: Ctx) {
     const cadeteInfo = (r: any) => {
       const k = paqDe.get(r.id), ts = k?.grisalEnviado || k?.grisalCopiado; if (!k || !ts) return null;
       const dia = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(ts)), z = zonaDe(k.envio?.barrio || c?.datos?.barrio);
-      if (!enDiciembre(hoyF)) return { salio_con_la_cadeteria_el: dia, salida_confirmada: true };
+      // 19/12 (decisión 4): Grisal Express hace la entrega; si hay nº de seguimiento, Mabel lo pasa con el link público de rastreo.
+      const seg = String(k.grisalSeguimiento || '').trim();
+      const gx: any = seg ? { entrega_a_cargo_de: 'Grisal Express', numero_seguimiento_grisal: seg, link_rastreo_grisal: 'https://www.grisalexpress.com.uy/rastrear',
+        si_pregunta_por_su_envio: `Además de lo que corresponda, decile que la entrega en Montevideo la hace Grisal Express, pasale su número de pedido #${r.datos?.num ?? ''} y el número de seguimiento ${seg}, y el link https://www.grisalexpress.com.uy/rastrear ("ahí podés rastrearlo y tenés el WhatsApp de soporte para hablar directo con ellos"). Una sola vez por conversación.` } : {};
+      if (!enDiciembre(hoyF)) return { salio_con_la_cadeteria_el: dia, salida_confirmada: true, ...gx };
       const fin = finFranja(z as any, dia), hoySale = dia === hoyF, ayer = dia === new Date(Date.parse(hoyF + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
       const enFranja = hoySale && horaMin < fin; // 11/12: la entrega es para el día de salida (ya no "ese día o el siguiente")
-      return { salio_con_la_cadeteria_el: dia, salida_confirmada: true, franja_de_su_zona: franjaTxt(z as any, dia), que_decir_si_no_le_llego: enFranja
+      return { salio_con_la_cadeteria_el: dia, salida_confirmada: true, ...gx, franja_de_su_zona: franjaTxt(z as any, dia), que_decir_si_no_le_llego: enFranja
         ? `Tu paquete salió hoy con la cadetería. Entregan de ${franjaTxt(z as any)} y si no te encuentran, el cadete te llama o te escribe. NO la pases a Yanaina.`
         : 'Ya pasó la franja de entrega (o pasó más de un día): decile "Lo reviso con la cadetería y te confirmo 🫶" y pasá a Yanaina (entrega, con_frase_propia) con "No le llegó el paquete de cadetería del ' + dia + '". Si figura ENVÍO DE CADETERÍA NO ENTREGADO o REPROGRAMADO, usá ese dato en vez de esto.' };
     };

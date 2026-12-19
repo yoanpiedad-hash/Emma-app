@@ -1420,7 +1420,7 @@ Deno.serve(async (req) => {
         if (fx.paquete) { // 26/11: paquete armado hoy con el pedido N (fx.paquete = número de orden en fixture.pedidos, desde 1)
           const pidK = 'pb' + telKey + '-' + (+fx.paquete || 1), kid = 'kb' + telKey, f0 = new Date().toISOString();
           // 9/12: fx.paquete_cadeteria = { barrio } → paquete de cadetería ya pasado a Grisal hoy (prueba de "no me llegó")
-          const kc = fx.paquete_cadeteria, tK = kc ? 'cadeteria' : 'agencia', dK = kc ? { grisalEnviado: f0, envio: { barrio: String(kc.barrio || ''), tel: telKey } } : {};
+          const kc = fx.paquete_cadeteria, tK = kc ? 'cadeteria' : 'agencia', dK = kc ? { grisalEnviado: f0, envio: { barrio: String(kc.barrio || ''), tel: telKey }, ...(kc.seguimiento ? { grisalSeguimiento: String(kc.seguimiento) } : {}) } : {};
           await sb.from('paquetes').upsert({ id: kid, tipo: tK, fecha: f0, pedidos: [pidK], datos: { id: kid, tipo: tK, fecha: f0, pedidos: [pidK], nums: [900], clienteId: cid, ...dK }, borrado: false, actualizado: f0 });
         }
         // 23/11 (pedido web): prendas de prueba [k, nombre, talle, stock, precio, publicado?] → modelo num 9<tel3><k> (ej. 91041), stock sb<tel>-<k>

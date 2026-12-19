@@ -534,6 +534,55 @@
     ],
     "derivado": false
    }
+  },
+  {
+   "id": "G12",
+   "nombre": "Pregunta por su envío de cadetería: Grisal + nº de pedido + nº de seguimiento + link de rastreo",
+   "tanda": "G",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "cuenta": "BROU",
+       "monto": 500
+      },
+      "estado": "enviado",
+      "entrega": "cadeteria"
+     }
+    ],
+    "paquete": 1,
+    "paquete_cadeteria": {
+     "barrio": "Pocitos",
+     "seguimiento": "GX123456"
+    },
+    "clienta": {
+     "direccion": "Av. Brasil 2500",
+     "barrio": "Pocitos"
+    }
+   },
+   "pasos": [
+    {
+     "texto": "hola, cómo hago para saber dónde viene mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "Grisal",
+     "GX123456",
+     "grisalexpress.com.uy/rastrear"
+    ],
+    "derivado": false
+   }
   }
  ]
 }
