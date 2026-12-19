@@ -163,7 +163,7 @@
    },
    "pasos": [
     {
-     "texto": "hola! puedo ir a la tienda el sábado a las 15 a ver ropa?",
+     "texto": "hola! puedo ir a la tienda el sábado __SAB_DIA__ a las 15 a ver ropa?",
      "cfg": {
       "horariosRetiro": [
        {
@@ -196,7 +196,7 @@
    },
    "pasos": [
     {
-     "texto": "hola! puedo ir a la tienda el sábado a las 9 a ver ropa?",
+     "texto": "hola! puedo ir a la tienda el sábado __SAB_DIA__ a las 9 a ver ropa?",
      "cfg": {
       "horariosRetiro": [
        {
