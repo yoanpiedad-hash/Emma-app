@@ -12,6 +12,7 @@ import { SYSTEM_BASE } from './prompt.ts';
 import { proximosVivosTexto, respuestaStockTexto } from './vivo.ts';
 import { HERR_LIBERAR, liberarPedido, revisarLiberados, liberacionContexto, limpiarRegPrueba } from './liberar.ts';
 import { HERR_CAMBIO_TICKET, cambioTicket, revisarCambios } from './cambios.ts'; // 19/12: seguimiento de cambios
+import { HERR_CITA, confirmarCita } from './cita.ts'; // 19/12: cita en la tienda dentro de horario
 import { casosTexto, HERR_NOVEDAD_ENVIO, novedadEnvio, grisalTk, mensajeDeGrisal } from './envios.ts';
 import { enDiciembre } from './grisal.ts';
 import { miembroEquipo, atenderEquipo, telKeysEquipo, ordenEquipo } from './equipo.ts';
@@ -321,7 +322,7 @@ async function claude(system: any[], messages: any[], tk = '') {
       else {
         const r = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST', headers: { 'x-api-key': ENV('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-          body: JSON.stringify({ model: MODELO, max_tokens: 1500, system, tools: [...HERRAMIENTAS, HERR_NOVEDAD_ENVIO, HERR_LIBERAR, HERR_CAMBIO_TICKET], messages }),
+          body: JSON.stringify({ model: MODELO, max_tokens: 1500, system, tools: [...HERRAMIENTAS, HERR_NOVEDAD_ENVIO, HERR_LIBERAR, HERR_CAMBIO_TICKET, HERR_CITA], messages }),
         });
         status = r.status; j = await r.json().catch(() => ({}));
         if (r.ok) { apiOk(esTelPrueba(tk)).catch((e) => console.error('apiOk:', (e as Error).message)); return j; }
@@ -595,7 +596,7 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
     }
     const res: any[] = [];
     for (const u of usos) {
-      let out: any; try { out = u.name === 'novedad_envio' ? (ctx.llamadas.push(u.name), await novedadEnvio(telKey, ctx.clienta, u.input || {})) : u.name === 'liberar_pedido' ? (ctx.llamadas.push(u.name), await liberarPedido(ctx, u.input || {})) : u.name === 'cambio_ticket_envio' ? (ctx.llamadas.push(u.name), await cambioTicket(ctx, u.input || {})) : await ejecutar(u.name, u.input, ctx); } catch (e) { out = { error: String((e as Error).message || e) }; }
+      let out: any; try { out = u.name === 'novedad_envio' ? (ctx.llamadas.push(u.name), await novedadEnvio(telKey, ctx.clienta, u.input || {})) : u.name === 'liberar_pedido' ? (ctx.llamadas.push(u.name), await liberarPedido(ctx, u.input || {})) : u.name === 'confirmar_cita_tienda' ? (ctx.llamadas.push(u.name), await confirmarCita(ctx, u.input || {})) : u.name === 'cambio_ticket_envio' ? (ctx.llamadas.push(u.name), await cambioTicket(ctx, u.input || {})) : await ejecutar(u.name, u.input, ctx); } catch (e) { out = { error: String((e as Error).message || e) }; }
       tr.herr.push({ nombre: u.name, datos: u.input, resultado: corto(out) });
       res.push({ type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(out) });
     }

@@ -152,6 +152,72 @@
      "[Gg]uard"
     ]
    }
+  },
+  {
+   "id": "FX4",
+   "nombre": "Cita en la tienda dentro del horario cargado: Mabel la confirma sola, sin pase",
+   "tanda": "FX",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": []
+   },
+   "pasos": [
+    {
+     "texto": "hola! puedo ir a la tienda el sábado a las 15 a ver ropa?",
+     "cfg": {
+      "horariosRetiro": [
+       {
+        "fecha": "__SAB_ISO__",
+        "desde": "11:00",
+        "hasta": "22:00"
+       }
+      ]
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "confirmar_cita_tienda"
+    ],
+    "contiene": [
+     "te esperamos"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "FX5",
+   "nombre": "Cita en la tienda fuera del horario cargado: pasa a Yanaina como antes",
+   "tanda": "FX",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": []
+   },
+   "pasos": [
+    {
+     "texto": "hola! puedo ir a la tienda el sábado a las 9 a ver ropa?",
+     "cfg": {
+      "horariosRetiro": [
+       {
+        "fecha": "__SAB_ISO__",
+        "desde": "11:00",
+        "hasta": "22:00"
+       }
+      ]
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "confirmar_cita_tienda"
+    ],
+    "no_contiene": [
+     "te esperamos"
+    ],
+    "derivado": true
+   }
   }
  ]
 }
