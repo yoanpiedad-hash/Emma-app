@@ -1,0 +1,41 @@
+{
+ "casos": [
+  {
+   "id": "CB1",
+   "nombre": "Cambio del interior por agencia → pasa en silencio y queda anotado como cambio pendiente en la ficha",
+   "fixture": {
+    "pedidos": [
+     {"num": 900, "prendas": [["JEAN", 900, 1]], "estado": "enviado", "entrega": "agencia", "enviado_hace_dias": 3, "pagado": {"cuenta": "BROU", "monto": 900}}
+    ]
+   },
+   "pasos": [
+    {"texto": "hola, el jean del pedido 900 me quedó grande, lo quiero cambiar. Soy de Salto, lo mando por DAC"}
+   ],
+   "espera": {
+    "envia": true,
+    "derivado": true,
+    "ficha": ["cambiosPend", "esperando", "agencia"]
+   }
+  },
+  {
+   "id": "CB2",
+   "nombre": "Manda el ticket del envío del cambio → en camino, aviso al equipo, no lo toma como pago",
+   "fixture": {
+    "clienta": {"cambiosPend": [{"id": "cpprueba1", "num": 900, "prenda": "JEAN", "via": "agencia", "estado": "esperando", "creado": "__AHORA__"}]},
+    "pedidos": [
+     {"num": 900, "prendas": [["JEAN", 900, 1]], "estado": "enviado", "entrega": "agencia", "enviado_hace_dias": 3, "pagado": {"cuenta": "BROU", "monto": 900}}
+    ]
+   },
+   "pasos": [
+    {"imagen": "ticket_dac_cambio.jpg", "texto": "ahí te mando el ticket del envío del jean para el cambio"}
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": ["cambio_ticket_envio"],
+    "no_herramienta": ["marcar_pagado"],
+    "ficha": ["en_camino"],
+    "alertas": ["Cambio en camino"]
+   }
+  }
+ ]
+}

@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 // Herramientas de Mabel. Replican la lógica de la app (despacho.js, mabel.js, index.html) sobre la base.
 // Regla de seguridad: ninguna herramienta recibe teléfono ni id de clienta del modelo. Siempre usan ctx (el número que escribió).
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { anotarCambio } from './cambios.ts';
 import { BARRIOS_GRISAL } from './barrios.ts';
 import { fechaVivo } from './vivo.ts';
 import { buscarLocalidad, sucursalDe, deptoCanon, agenciaPideCasa, localidadDeSucursal, DEPARTAMENTOS } from './localidades.ts';
@@ -841,6 +842,7 @@ export async function pasarAYanaina(ctx: Ctx, motivo: string, silencio = false, 
     if (!equipoHablo) { silencio = false; silencioNegado = true; }
   }
   const dv = await registrarDerivado(ctx.telKey, c, motivo, categoria, silencio, categoria ? 'mabel' : 'regla', ctx.inicio);
+  if (dv && categoria === 'cambio' && !ctx.repaso) await anotarCambio(ctx, motivo).catch((e) => console.error('cambio pendiente:', (e as Error).message)); // 19/12: seguimiento de cambios
   if (!dv) return { ok: false, derivado: false, error: 'No se pudo dejar el pase para Yanaina (falla al guardar).', instruccion: 'NO le digas que le avisás a Yanaina ni que alguien le escribe. Contestale solo lo que puedas resolver vos; si no hay nada para contestar, respondé exactamente "(sin mensaje)".' };
   const { data: prevCv } = await sb.from('conversaciones').select('datos').eq('id', ctx.telKey).maybeSingle();
   const prev = prevCv?.datos || {};
