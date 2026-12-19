@@ -1047,6 +1047,34 @@ async function sumarSaldo(ctx: Ctx, x: number) {
   if (!ctx.clienta || !(x > 0)) return;
   await conReintento(async () => { const { data } = await sb.from('clientas').select('*').eq('id', ctx.clienta.id).single(); await guardarClienta(data, { ...data.datos, saldoFavor: num(data.datos.saldoFavor) + x }); });
 }
+// 19/12 (Yoan): el saldo a favor lo crea SOLO el equipo desde la pestaña Cambios. Lo que sobra de un pago queda "para aprobar" (datos.saldoPend) y avisa al equipo.
+const pendTotal = (c: any) => (Array.isArray(c?.datos?.saldoPend) ? c.datos.saldoPend : []).reduce((t: number, x: any) => t + Math.max(0, num(x?.monto)), 0);
+async function anotarSaldoPend(ctx: Ctx, x: number, motivo: string, pagoId = '') {
+  if (!ctx.clienta || !(x > 0)) return;
+  let it: any = null;
+  await conReintento(async () => {
+    const { data } = await sb.from('clientas').select('*').eq('id', ctx.clienta.id).single();
+    const l: any[] = Array.isArray(data.datos.saldoPend) ? [...data.datos.saldoPend] : [];
+    it = { id: 'sp' + Date.now().toString(36), monto: Math.round(x), motivo: String(motivo).slice(0, 200), ...(pagoId ? { pagoId } : {}), creado: new Date().toISOString(), origen: 'mabel' };
+    l.push(it); await guardarClienta(data, { ...data.datos, saldoPend: l.slice(-30) });
+    if (ctx.clienta) ctx.clienta.datos = { ...data.datos, saldoPend: l.slice(-30) };
+  });
+  const nom = String(ctx.clienta?.datos?.nombre || '0' + ctx.telKey);
+  await alertarHook('saldopend|' + ctx.clienta.id + '|' + it.id, `💰 Saldo a favor para aprobar: ${nom}, $${Math.round(x).toLocaleString('es-UY')}. ${motivo}. Aprobalo o descartalo en la pestaña Cambios.`, { tk: ctx.telKey, tipo: 'saldo', inmediata: true });
+}
+// Baja lo pendiente de aprobar de ese pago (ej. lo que sobró era el envío); devuelve cuánto bajó.
+async function bajarSaldoPend(ctx: Ctx, pagoId: string, x: number): Promise<number> {
+  if (!ctx.clienta || !(x > 0) || !pagoId) return 0;
+  let bajo = 0;
+  await conReintento(async () => {
+    bajo = 0;
+    const { data } = await sb.from('clientas').select('*').eq('id', ctx.clienta.id).single();
+    const l: any[] = (Array.isArray(data.datos.saldoPend) ? data.datos.saldoPend : []).map((y: any) => ({ ...y }));
+    for (const y of l) { if (bajo >= x || y.pagoId !== pagoId) continue; const b = Math.min(num(y.monto), x - bajo); y.monto = num(y.monto) - b; bajo += b; }
+    if (bajo > 0) await guardarClienta(data, { ...data.datos, saldoPend: l.filter((y) => num(y.monto) > 0) });
+  });
+  return bajo;
+}
 async function restarSaldo(ctx: Ctx, x: number) {
   if (!ctx.clienta || !(x > 0)) return;
   await conReintento(async () => { const { data } = await sb.from('clientas').select('*').eq('id', ctx.clienta.id).single(); await guardarClienta(data, { ...data.datos, saldoFavor: Math.max(0, num(data.datos.saldoFavor) - x) }); });
@@ -1242,6 +1270,19 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
       }
     }
   }
+  // 19/12 (pago de dos pedidos, uno guardado): si el monto no cierra con lo elegido pero cierra justo con otra combinación de sus pedidos sin pagar
+  // (pendientes o guardados), se marca esa combinación en vez de dejar lo que sobra a favor. Si cierran varias, sigue como antes.
+  if (!cobro && objetivo.length) {
+    const totDe = (ps: any[]) => ps.reduce((t, r) => t + calcTotal(r.datos, lives.get(r.live_id)), 0);
+    const okCon = (ps: any[]) => { const b = totDe(ps); return [b, b + tar, Math.round(b * (1 + mp / 100)), Math.round((b + tar) * (1 + mp / 100))].some((e) => monto >= e - 2 && monto <= e + 30); };
+    if (!okCon(objetivo) && monto > totDe(objetivo) + 30) {
+      const ant2 = filas.filter((r) => esAnteriorAMabel(r, lives.get(r.live_id), cfg));
+      const sp2 = filas.filter((r) => !pagado(r.datos) && !parcialDe(r.datos) && ['pendiente', 'guardado'].includes(r.datos.estado) && (r.datos.prendas || []).length && !ant2.includes(r)).slice(0, 8);
+      const hits: any[][] = [];
+      for (let m = 1; m < (1 << sp2.length); m++) { const ps = sp2.filter((_, i) => (m >> i) & 1); if (okCon(ps)) hits.push(ps); }
+      if (hits.length === 1) objetivo = hits[0];
+    }
+  }
   // 09/12 (Parte B, decisión del 12/11, caso #17): el pedido ya está pago y manda aparte el envío de cadetería ($250, o $375 con cambio).
   let envioAparte: { filas: any[]; deuda: number; salio: boolean } | null = null;
   if (!objetivo.length) {
@@ -1353,6 +1394,7 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
   const envioSobra = envCobro || cobro ? 0 : (ajuste >= tar - 2 && ajuste - tar <= 30 ? tar : ajuste >= tar15 - 2 && ajuste - tar15 <= 30 ? tar15 : 0);
   const cadePend = objetivo.some((r) => !['retiro', 'agencia'].includes(String(r.entrega || r.datos?.entrega || '')) && String(r.datos?.cobroEnvio || '') !== 'pago');
   const aFavor = !envioSobra && ajuste > 30 ? ajuste : 0;
+  let pagoAFavor = '';
   const res = await conReintento(async () => {
     const frescas: any[] = [];
     for (const r of objetivo) { const { data } = await sb.from('pedidos').select('*').eq('id', r.id).single(); frescas.push(data); }
@@ -1372,7 +1414,7 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
       }
       gs.push({ g, p, r });
     }
-    const g0 = gs[gs.length - 1].g;
+    const g0 = gs[gs.length - 1].g; pagoAFavor = g0.id;
     g0.envio = envCobro; g0.recargo = esp.rec; g0.esperado = esp.total; g0.ajuste = ajuste; g0.monto = (+g0.monto || 0) + envCobro + esp.rec + ajuste - ya;
     if (aFavor) g0.aFavor = aFavor; // 15/12: cuánto de este pago se cargó como saldo a favor (si después resulta ser el envío, guardar_entrega lo descuenta)
     if (ya) { g0.parciales = ya; g0.esperado = esp.total - ya; } // 10/12: lo que ya pagó en partes está en sus propias filas de pagos
@@ -1428,13 +1470,12 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
   // 10/12 (Yoan): lo que pagó de más (que no es el envío de la cadetería) queda como saldo a favor de la clienta, con una nota para el equipo.
   const saldoCli = num(ctx.clienta?.datos?.saldoFavor);
   if (aFavor) {
-    await sumarSaldo(ctx, ajuste);
-    await registrarDerivado(ctx.telKey, ctx.clienta, `Pagó $${ajuste} de más ($${monto} por ${cuenta}, era $${esp.total - ya}): quedó como saldo a favor${saldoCli > 0 ? ' (ya tenía $' + saldoCli + ')' : ''}. Revisar`, 'pago', true, 'mabel', ctx.inicio);
+    await anotarSaldoPend(ctx, ajuste, `Pagó $${monto} por ${cuenta} y el pedido era $${esp.total - ya} (${res.map((x: any) => '#' + x).join(', ')})${saldoCli > 0 ? '; ya tenía $' + saldoCli + ' a favor' : ''}`, pagoAFavor);
     return { ok: true, pedidos_marcados: res, cuenta, esperado: esp.total - ya, transferido: monto, diferencia: ajuste, a_favor: ajuste, ...(webJunto ? { sale_junto: webJunto } : {}),
       que_hacer: juntosTxt + (webJunto ? webJunto.que_decir + ' ' : '') + (cadePend && ajuste > tar ? `Quedó pagado y sobran $${ajuste}. Si en la conversación dijo que incluía el envío o pide cadetería, guardá la entrega con tipo cadetería y envio_transferido=${tar} (se descuenta solo del saldo) y decile "Recibido ✅ El envío quedó pago y te quedaron $${ajuste - tar} a favor para tu próxima compra". Si no se sabe, preguntale "¿$${tar} de los $${ajuste} de más son para la cadetería?". No la pases a Yanaina.`
         // 18/12 (Yoan, tanda 4): si sobra menos que la cadetería, se le ofrece usarlo para el envío y pagar solo la diferencia (ej.: sobran $200 → paga $50)
         : cadePend && ajuste < tar ? `Quedó pagado y sobran $${ajuste}, menos que la cadetería ($${tar}). Si ya eligió cadetería o la pide, ofrecele usar lo que sobró para el envío: "Recibido ✅ Te sobraron $${ajuste}. Si querés, los usamos para la cadetería y pagás solo $${tar - ajuste} del envío. Si no, te quedan a favor para tu próxima compra." Si dice que sí, guardá la entrega con tipo cadetería y envio_transferido=${ajuste} (se descuenta solo del saldo y el cadete cobra $${tar - ajuste}). Si todavía no eligió cómo recibe, decile "Recibido ✅ Te sobraron $${ajuste}: si elegís cadetería los usamos para el envío y pagás solo $${tar - ajuste}; si no, te quedan a favor para tu próxima compra". Si elige retiro o agencia, o no quiere usarlos, le quedan a favor. No la pases a Yanaina.`
-        : `Quedó pagado y le sobraron $${ajuste}: decile "Recibido ✅ Te quedaron $${ajuste} a favor para tu próxima compra". No le preguntes por la diferencia ni la pases a Yanaina.`) + (webJunto?.entrega_cargada ? '' : ' Seguí con cómo recibe el pedido.') };
+        : `Quedó pagado y le sobraron $${ajuste}: decile "Recibido ✅ Te sobraron $${ajuste}, el equipo lo revisa y te confirma 🫶". No digas que quedó a favor (eso lo aprueba el equipo), no le preguntes por la diferencia ni la pases a Yanaina.`) + (webJunto?.entrega_cargada ? '' : ' Seguí con cómo recibe el pedido.') };
   }
   return {
     ok: true, pedidos_marcados: res, cuenta, esperado: esp.total - ya, transferido: monto, diferencia: ajuste,
@@ -1648,7 +1689,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
     if (ids0.length) {
       const { data: gs0 } = await sb.from('pagos').select('datos').in('id', ids0).eq('borrado', false);
       sobraChico = Math.max(0, ...(gs0 || []).map((g: any) => Math.min(num(g.datos?.aFavor), num(g.datos?.ajuste))));
-      if (!(sobraChico > 0 && sobraChico < tarE && num(ctx.clienta?.datos?.saldoFavor) >= sobraChico)) sobraChico = 0;
+      if (!(sobraChico > 0 && sobraChico < tarE && num(ctx.clienta?.datos?.saldoFavor) + pendTotal(ctx.clienta) >= sobraChico)) sobraChico = 0;
     }
   }
   // 09/12 (Parte B): lo que ya pagó aparte por el envío (registrado por marcar_pagado) cuenta como transferido
@@ -1729,7 +1770,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
           const d: any = { ...g.datos, envio: x, ajuste: aj + prev - x, esperado: num(g.datos.esperado) - prev + x };
           // 15/12 (Yoan, caso del pedido #37): si esa plata se había cargado como saldo a favor, se descuenta del saldo (si no, queda contada dos veces)
           const af = Math.max(0, num(g.datos.aFavor)), baja = Math.min(af, x - prev);
-          if (baja > 0) { d.aFavor = af - baja; await restarSaldo(ctx, baja); }
+          if (baja > 0) { d.aFavor = af - baja; const bp = await bajarSaldoPend(ctx, g.id, baja); if (baja - bp > 0) await restarSaldo(ctx, baja - bp); }
           await sb.from('pagos').update({ datos: d, actualizado: new Date().toISOString() }).eq('id', g.id);
         }
       }
@@ -1747,8 +1788,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
   const frC = dic && tipo === 'cadeteria' ? (saleTxt ? 'Sale ' + saleTxt + ' y la cadetería' : 'La cadetería') + ' entrega de ' + franjaTxt(zonaC as any, (salC as any)?.iso || '') + ', sin horario puntual: fijate que haya alguien para recibir 🚚' : 'La cadetería te manda un WhatsApp para confirmar la entrega 🚚';
   const telMal = dic && tipo === 'cadeteria' && !telValido(ctx.clienta?.datos?.tel);
   if (envioASaldo) {
-    await conReintento(async () => { const { data } = await sb.from('clientas').select('*').eq('id', ctx.clienta.id).single(); await guardarClienta(data, { ...data.datos, saldoFavor: num(data.datos.saldoFavor) + envioASaldo }); });
-    await registrarDerivado(ctx.telKey, ctx.clienta, `Pasó de cadetería (envío transferido) a ${tipo}: los $${envioASaldo} del envío quedaron como saldo a favor`, 'entrega', true, 'mabel', ctx.inicio);
+    await anotarSaldoPend(ctx, envioASaldo, `Pasó de cadetería (envío ya transferido) a ${tipo}: los $${envioASaldo} del envío`);
   }
   if (retiroLejos) {
     const d = await derivar(ctx, `Quiere retirar y pagar el ${s(a.retiro_fecha)}, después del plazo de pago (${retiroLejos}): autorizar`, 'pago');

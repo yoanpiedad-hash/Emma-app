@@ -360,7 +360,7 @@
   },
   {
    "id": "C05",
-   "nombre": "Pagó de más ($1.300 con total $1.190) → pago + $110 a favor + nota al equipo",
+   "nombre": "Pagó de más ($1.300 con total $1.190) → pago + $110 para aprobar en Cambios (no saldo solo)",
    "tanda": "C",
    "fixture": {
     "total_mandado": true,
@@ -389,17 +389,17 @@
     "envia": true,
     "contiene": [
      "110",
-     "favor"
+     "revisa"
+    ],
+    "no_contiene": [
+     "a favor"
     ],
     "herramienta": [
      "marcar_pagado"
     ],
     "estados": {
      "15": "listo"
-    },
-    "derivado_contiene": [
-     "saldo a favor"
-    ]
+    }
    }
   },
   {
@@ -557,6 +557,55 @@
      "15": "listo"
     },
     "derivado": false
+   }
+  },
+  {
+   "id": "C30",
+   "nombre": "El pago cierra justo con el pedido nuevo + el guardado sin pagar → marca los dos, sin sobrante",
+   "tanda": "C",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 4,
+      "prendas": [
+       [
+        "CONJUNTO",
+        3940,
+        1
+       ]
+      ],
+      "estado": "guardado"
+     },
+     {
+      "num": 1,
+      "prendas": [
+       [
+        "BLUSA",
+        1690,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "te transferí todo",
+     "comprobante": {
+      "monto": 5630
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "no_contiene": [
+     "sobraron",
+     "a favor"
+    ]
    }
   }
  ]
