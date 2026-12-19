@@ -302,6 +302,7 @@ table.t td{padding:7px 6px;border-bottom:1px solid var(--bd);vertical-align:top}
   <button class="tab on" data-act="tab" data-t="live">📦 Live</button>
   <button class="tab" data-act="tab" data-t="mabel">🤖 Mabel<span id="bdg-mabel"></span></button>
   <button class="tab" data-act="tab" data-t="clientes">👥 Clientes</button>
+  <button class="tab" data-act="tab" data-t="cambios">🔄 Cambios</button>
   <button class="tab" data-act="tab" data-t="guardados">📦 Guardados<span id="bdg-guard"></span></button>
   <button class="tab" data-act="tab" data-t="mostrador">🏪 Mostrador</button>
   <button class="tab" data-act="tab" data-t="config">⚙️ Config</button>
@@ -392,6 +393,24 @@ table.t td{padding:7px 6px;border-bottom:1px solid var(--bd);vertical-align:top}
 <section class="panel" id="p-guardados">
   <div class="small muted mb">Del más viejo (arriba) al más nuevo. Plazo: 30 días. Desde el día 20 se pone en rojo y se avisa.</div>
   <div id="lista-guardados"></div>
+</section>
+
+<!-- ═════════ CAMBIOS (19/12) ═════════ -->
+<section class="panel" id="p-cambios">
+  <div class="small muted mb">Cambios que pasó Mabel. Cuando la prenda llega, tocá ✅ Concretar: se le suma el saldo a favor y Mabel le avisa a ella y al equipo.</div>
+  <div id="cbt-f" class="ptabs"></div>
+  <div id="cbt-lista"></div>
+  <div class="card mt">
+    <b>💰 Cargar saldo a favor a mano</b>
+    <div class="small muted mb">Ej.: no había cambio al retirar, o dejó prendas para cuando reingresen.</div>
+    <div id="cbs-slot"></div>
+    <div id="cbt-saldo-cli"></div>
+    <div id="cbt-saldo-form" class="row mt" style="flex-wrap:wrap" hidden>
+      <input id="cbt-monto" inputmode="numeric" placeholder="Monto $" style="width:120px">
+      <input id="cbt-motivo" placeholder="Motivo" class="grow" style="flex:1;min-width:180px">
+      <button class="b pri" data-act="cbtSaldo">Cargar</button>
+    </div>
+  </div>
 </section>
 
 <!-- ═════════ DESPACHO ═════════ -->
@@ -2269,6 +2288,7 @@ Object.assign(ACT, {
 <script src="mabel.js"></script>
 <script src="mabeltab.js"></script>
 <script src="mabelorden.js"></script>
+<script src="cambiostab.js"></script>
 <script src="stock.js"></script>
 <script src="ventas.js"></script>
 <script src="cierre.js"></script>
