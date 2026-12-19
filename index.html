@@ -397,7 +397,7 @@ table.t td{padding:7px 6px;border-bottom:1px solid var(--bd);vertical-align:top}
 
 <!-- ═════════ CAMBIOS (19/12) ═════════ -->
 <section class="panel" id="p-cambios">
-  <div class="small muted mb">Cambios que pasó Mabel. Cuando la prenda llega, tocá ✅ Concretar: se le suma el saldo a favor y Mabel le avisa a ella y al equipo.</div>
+  <div class="small muted mb">Cambios que pasó Mabel y pagos de más. El saldo a favor se crea solo acá: ✅ Concretar en un cambio, o ✅ Aprobar saldo en un pago de más.</div>
   <div id="cbt-f" class="ptabs"></div>
   <div id="cbt-lista"></div>
   <div class="card mt">
@@ -1349,7 +1349,7 @@ function cuerpoCambio(p, c) {
     <div class="box mt small">
       <div>⬅️ <b>Entró:</b> ${esc(cb.entra.join(', ') || '—')}</div>
       <div style="margin-top:4px">➡️ <b>Sale:</b> ${esc(cb.sale.join(', ') || '—')}</div>
-      <div style="margin-top:4px">${cb.cobrar ? `💵 <b>Cobrar diferencia: ${fmt(cb.cobrar)}</b>` : cb.favor ? `💰 Quedó ${fmt(cb.favor)} a favor en la ficha` : 'Sin diferencia'}</div>
+      <div style="margin-top:4px">${cb.cobrar ? `💵 <b>Cobrar diferencia: ${fmt(cb.cobrar)}</b>` : cb.favor ? `💰 ${fmt(cb.favor)} a favor (aprobar en Cambios)` : 'Sin diferencia'}</div>
     </div>
     ${p.estado === 'enviado' ? `<div class="alert ok">🚚 Salió el ${fechaUY(p.fechas.enviado)}</div>` : `<div class="sec"><div class="sec-t">Estado</div><div class="row">${est}</div></div>`}
     <div class="sec"><div class="sec-t">Entrega</div><div class="row">${segs}</div>${UI.cadDraft[id] ? cadDraftHTML(p) : entregaDetHTML(p, c, ent)}</div>
@@ -1799,7 +1799,8 @@ function registrarCambio() {
   saveMostrador();
   v.entra.forEach(pr => moverStock(pr.stockId, +pr.qty, 'cambio', v.id));
   v.sale.forEach(pr => moverStock(pr.stockId, -pr.qty, 'cambio', v.id));
-  if (dif < 0) { const c = cliById(C.cli); c.saldoFavor = (+c.saldoFavor || 0) - dif; c.ultimoUso = ahoraISO(); recalcSaldosClienta(c.id); guardar(); }
+  // 19/12 (Yoan): la diferencia a favor queda para aprobar en la pestaña Cambios (Pagos de más), no se carga sola
+  if (dif < 0) { const c = cliById(C.cli); (c.saldoPend = c.saldoPend || []).push({ id: uid('sp'), monto: Math.round(-dif), motivo: 'Cambio en mostrador: diferencia a favor', creado: ahoraISO(), origen: 'app' }); c.ultimoUso = ahoraISO(); guardar(); }
   if (C.envio !== 'mano') {
     const c = cliById(C.cli), vp = C.vinc && pedById(C.vinc);
     const o = crearPedido(liveActual(), c);
@@ -1813,7 +1814,7 @@ function registrarCambio() {
     guardar(); saveMostrador();
   } else if (C.vinc) { v.vinculadoA = C.vinc; saveMostrador(); }
   UI.cam = { cli: null, entra: [], sale: [], vinc: null, envio: 'mano', res: v.ordenId ? { ordenId: v.ordenId } : null };
-  toast((dif > 0 ? `✓ Cambio registrado · cobrar ${fmt(dif)}` : dif < 0 ? `✓ Cambio registrado · ${fmt(-dif)} a favor` : '✓ Cambio registrado') + (v.ordenId ? ' · orden de envío creada' : ''), 3500);
+  toast((dif > 0 ? `✓ Cambio registrado · cobrar ${fmt(dif)}` : dif < 0 ? `✓ Cambio registrado · ${fmt(-dif)} a favor para aprobar en Cambios` : '✓ Cambio registrado') + (v.ordenId ? ' · orden de envío creada' : ''), 3500);
   render();
 }
 

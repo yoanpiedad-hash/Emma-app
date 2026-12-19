@@ -77,8 +77,8 @@ Object.assign(ACT, {
     ps.forEach(p => { const el = document.getElementById('rep-' + p.id), v = Math.max(0, num(el ? el.value : 0)); if (v > 0) reparto.push({ p, v }); });
     const usado = reparto.reduce((s2, r) => s2 + r.v, 0), monto = +x.monto || 0, sobra = monto - usado;
     if (sobra < -1) return toast(`Repartiste ${fmt(usado)}: es más que el pago (${fmt(monto)})`);
-    const txt = reparto.map(r => `#${r.p.num}: ${fmt(r.v)}`).join('\n') + (sobra > 1 ? `\nSaldo a favor: ${fmt(sobra)}` : '');
-    if (!confirm(`¿Confirmás el reparto del pago de ${fmt(monto)} (${x.cuenta})?\n\n${txt || 'Todo como saldo a favor'}`)) return;
+    const txt = reparto.map(r => `#${r.p.num}: ${fmt(r.v)}`).join('\n') + (sobra > 1 ? `\nSobra ${fmt(sobra)}: queda para aprobar en Cambios` : '');
+    if (!confirm(`¿Confirmás el reparto del pago de ${fmt(monto)} (${x.cuenta})?\n\n${txt || 'Todo queda para aprobar en Cambios'}`)) return;
     const fecha = x.ts || ahoraISO(), hechos = [];
     reparto.forEach(({ p, v }) => {
       const g = { id: uid('g'), pedidoId: p.id, clienteId: c.id, cuenta: x.cuenta || '?', medio: medioDe(x.cuenta), monto: v, fecha, origen: 'sinaplicar', antes: p.estado, parcial: true, nota: 'Pago sin aplicar repartido' };
@@ -89,7 +89,8 @@ Object.assign(ACT, {
       const pago = completarACuenta(p);
       hechos.push({ pid: p.id, num: p.num, monto: v, gid: g.id, completo: !!pago });
     });
-    if (sobra > 1) { c.saldoFavor = (+c.saldoFavor || 0) + sobra; c.ultimoUso = ahoraISO(); }
+    // 19/12 (Yoan): lo que sobra no se carga solo como saldo: queda para aprobar en la pestaña Cambios (Pagos de más)
+    if (sobra > 1) { (c.saldoPend = c.saldoPend || []).push({ id: uid('sp'), monto: Math.round(sobra), motivo: `Sobró del pago de ${fmt(monto)} (${x.cuenta || '?'}) repartido en Pagos`, creado: ahoraISO(), origen: 'app' }); c.ultimoUso = ahoraISO(); }
     x.aplicado = { ts: ahoraISO(), por: (typeof NUBE !== 'undefined' && NUBE.user && (NUBE.user.email || NUBE.user.id)) || '', reparto: hechos, saldo: sobra > 1 ? sobra : 0 };
     UI.pag.rep = null; savePagos(); guardar();
     toast('✓ Pago repartido' + (hechos.some(h => h.completo) ? ' · ' + hechos.filter(h => h.completo).map(h => '#' + h.num).join(' ') + ' pago' : '')); render();

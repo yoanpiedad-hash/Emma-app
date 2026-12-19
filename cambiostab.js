@@ -15,6 +15,12 @@
     for (const c of DB.clientes) for (const x of (c.cambiosPend || [])) if (x && EST[x.estado]) out.push({ c, x });
     return out.sort((a, b) => String(a.x.creado || '').localeCompare(String(b.x.creado || '')));
   }
+  // 19/12 (Yoan): el saldo a favor se crea SOLO acá. Lo que sobra de un pago (Mabel o Pagos) queda en c.saldoPend hasta que el equipo lo aprueba.
+  function deMas() {
+    const out = [];
+    for (const c of DB.clientes) for (const y of (c.saldoPend || [])) if (y && +y.monto > 0) out.push({ c, y });
+    return out.sort((a, b) => String(a.y.creado || '').localeCompare(String(b.y.creado || '')));
+  }
   /** Precio de la prenda del cambio en su pedido (por defecto para el saldo). */
   function precioPrenda(c, x) {
     const ps = pedidosDe(c.id).filter(p => !p.cambio && (x.pid ? p.id === x.pid : +p.num === +x.num));
@@ -36,10 +42,19 @@
     const box = $('#cbt-lista'); if (!box) return;
     const todos = pendientes(), f = UI.cbt.f;
     const n = { montevideo: todos.filter(r => zona(r.x) === 'montevideo').length, interior: todos.filter(r => zona(r.x) === 'interior').length };
-    $('#cbt-f').innerHTML = [['todos', 'Todos', todos.length], ['montevideo', 'Montevideo', n.montevideo], ['interior', 'Interior', n.interior]]
+    const dm = deMas();
+    $('#cbt-f').innerHTML = [['todos', 'Todos', todos.length], ['montevideo', 'Montevideo', n.montevideo], ['interior', 'Interior', n.interior], ['demas', 'Pagos de más', dm.length]]
       .map(([k, t, c]) => `<button class="b sm${f === k ? ' pri' : ''}" data-act="cbtFiltro" data-f="${k}">${t} (${c})</button>`).join('');
-    const rs = todos.filter(r => f === 'todos' || zona(r.x) === f);
-    box.innerHTML = rs.length ? rs.map(({ c, x }) => {
+    const rs = f === 'demas' ? [] : todos.filter(r => f === 'todos' || zona(r.x) === f);
+    const htmlDm = (f === 'demas' || f === 'todos') ? dm.map(({ c, y }) => `<div class="card" style="padding:10px 12px;margin-bottom:8px">
+        <div class="row" style="flex-wrap:wrap;gap:6px;align-items:center">
+          <div style="flex:1;min-width:180px"><b>${esc(c.nombre)}</b> <span class="chip ac">💸 ${fmt(+y.monto)} de más</span>
+            <div class="small muted">${esc(y.motivo || '')} · ${fechaC(y.creado)}</div></div>
+          <button class="b sm pri" data-act="cbtSpOk" data-c="${c.id}" data-y="${y.id}">✅ Aprobar saldo</button>
+          <button class="b sm" data-act="cbtSpNo" data-c="${c.id}" data-y="${y.id}" title="No queda como saldo a favor">✖</button>
+        </div></div>`).join('') : '';
+    if (f === 'demas') { box.innerHTML = htmlDm || '<div class="empty">No hay pagos de más para aprobar 🎉</div>'; }
+    else box.innerHTML = htmlDm + (rs.length ? rs.map(({ c, x }) => {
       const pre = precioPrenda(c, x);
       return `<div class="card" style="padding:10px 12px;margin-bottom:8px">
         <div class="row" style="flex-wrap:wrap;gap:6px;align-items:center">
@@ -49,14 +64,35 @@
           <button class="b sm pri" data-act="cbtConcretar" data-c="${c.id}" data-x="${x.id}">✅ Concretar</button>
           <button class="b sm" data-act="cbtDescartar" data-c="${c.id}" data-x="${x.id}" title="No se hace el cambio">✖</button>
         </div></div>`;
-    }).join('') : '<div class="empty">No hay cambios pendientes 🎉</div>';
+    }).join('') : (htmlDm ? '' : '<div class="empty">No hay cambios pendientes 🎉</div>'));
     const c = UI.cbt.cli && cliById(UI.cbt.cli);
     $('#cbt-saldo-cli').innerHTML = c ? `<div class="small mt">Clienta: <b>${esc(c.nombre)}</b> · saldo a favor actual ${fmt(+c.saldoFavor || 0)}</div>` : '';
     $('#cbt-saldo-form').hidden = !c;
   };
 
   const buscar = (cid, xid) => { const c = cliById(cid); const x = c && (c.cambiosPend || []).find(y => y.id === xid); return { c, x }; };
+  const buscarSp = (cid, yid) => { const c = cliById(cid); const y = c && (c.saldoPend || []).find(z => z.id === yid); return { c, y }; };
+  const cerrarSp = (c, y, estado, monto) => {
+    c.saldoPend = (c.saldoPend || []).filter(z => z.id !== y.id);
+    (c.saldoPendHist = c.saldoPendHist || []).push({ ...y, estado, montoFinal: monto || 0, cerrado: ahoraISO() });
+    c.saldoPendHist = c.saldoPendHist.slice(-30);
+  };
   Object.assign(ACT, {
+    cbtSpOk: d => {
+      const { c, y } = buscarSp(d.c, d.y); if (!y) return;
+      const r = prompt(`Saldo a favor para ${c.nombre}:\n${y.motivo || ''}`, String(+y.monto || ''));
+      if (r === null) return;
+      const monto = Math.round(+String(r).replace(/[^\d]/g, '') || 0);
+      if (!monto) { alert('Poné un monto mayor a 0.'); return; }
+      anotarSaldo(c, monto, 'Pago de más aprobado: ' + (y.motivo || ''));
+      cerrarSp(c, y, 'aprobado', monto); saveClientes(); render();
+      toast && toast(`✅ ${fmt(monto)} de saldo a favor para ${c.nombre}.`);
+    },
+    cbtSpNo: d => {
+      const { c, y } = buscarSp(d.c, d.y); if (!y) return;
+      if (!confirm(`¿Descartar los ${fmt(+y.monto)} de más de ${c.nombre}? No quedan como saldo a favor.`)) return;
+      cerrarSp(c, y, 'descartado', 0); saveClientes(); render();
+    },
     cbtFiltro: d => { UI.cbt.f = d.f; render(); },
     cbtLlego: d => { const { c, x } = buscar(d.c, d.x); if (!x) return; x.estado = 'llego'; x.llego = ahoraISO(); saveClientes(); render(); },
     cbtDescartar: d => {
