@@ -348,7 +348,8 @@ function varsTotal(p) {
   return [String(c.nombre || '').trim() || 'bella', String(p.num), partes.join(' · '), fmt(Math.max(0, t.total - pa)).replace(/^\$\s*/, ''), fecha];
 }
 function pendientesTotal(l) {
-  return (l ? l.pedidos || [] : []).filter(p => !p.borrado && !p.cambio && p.prendas && p.prendas.length && p.estado === 'pendiente' && !p.totalAPI);
+  // 19/12: también los guardados sin pagar (antes solo 'pendiente': a un pedido que se guardó antes de mandar los totales no le llegaba el total)
+  return (l ? l.pedidos || [] : []).filter(p => !p.borrado && !p.cambio && p.prendas && p.prendas.length && (p.estado === 'pendiente' || (p.estado === 'guardado' && !p.pago)) && !p.totalAPI);
 }
 async function enviarTotalesAPI() {
   const l = liveActual(); if (!l) return;
