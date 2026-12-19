@@ -1,0 +1,64 @@
+{
+ "casos": [
+  {
+   "id": "LC1",
+   "nombre": "Comprobante sin fecha a la vista (recortado) → no se marca pago, pasa a Yanaina y avisa al equipo",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {"num": 900, "prendas": [["REMERA", 500, 1]]}
+    ]
+   },
+   "pasos": [
+    {"imagen": "k500_sinfecha.jpg", "texto": "ahí te pagué"}
+   ],
+   "espera": {
+    "envia": true,
+    "derivado": true,
+    "derivado_contiene": ["no muestra la fecha"],
+    "alertas": ["Comprobante para revisar"],
+    "estados": {"900": "pendiente"}
+   }
+  },
+  {
+   "id": "LC2",
+   "nombre": "Mismo n° de operación que un pago ya registrado, sin fecha → duplicado, pasa a Yanaina y avisa al equipo",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {"num": 900, "prendas": [["REMERA", 700, 1]]},
+     {"num": 901, "prendas": [["REMERA", 700, 1]]}
+    ]
+   },
+   "pasos": [
+    {"comprobante": {"monto": 700, "oper": "77017700"}, "texto": "pago el primero"},
+    {"imagen": "k700_sinfecha.jpg", "texto": "y este es del otro pedido"}
+   ],
+   "espera": {
+    "envia": true,
+    "derivado": true,
+    "derivado_contiene": ["n° de operación"],
+    "alertas": ["Comprobante para revisar"]
+   }
+  },
+  {
+   "id": "LC3",
+   "nombre": "Comprobante normal de hoy → el lector lo lee y Mabel lo marca pago sin pasar a Yanaina",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {"num": 900, "prendas": [["REMERA", 650, 1]]}
+    ]
+   },
+   "pasos": [
+    {"comprobante": {"monto": 650}, "texto": "listo, pagado"}
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": ["marcar_pagado"],
+    "derivado": false,
+    "alertas_no": ["Comprobante para revisar"]
+   }
+  }
+ ]
+}
