@@ -1425,7 +1425,14 @@ function campoModoAg(c, px) {
   const v = c.agenciaModo === 'domicilio' ? 'domicilio' : '';
   return `<select data-chg="cliCampo" data-cid="${c.id}" data-f="agenciaModo" id="${px || 'cf'}-agenciaModo-${c.id}"><option value=""${v ? '' : ' selected'}>Retira en la agencia</option><option value="domicilio"${v ? ' selected' : ''}>DAC a domicilio</option></select>`;
 }
+// 22/12 (Yoan): agencias solo DAC, Correo Uruguayo y Núñez (lista, no texto libre). Una agencia vieja de la ficha se muestra igual para no perderla.
+const AGENCIAS3 = ['DAC', 'Correo Uruguayo', 'Núñez'];
+function selAgencia(v, attrs) {
+  const ops = ['', ...AGENCIAS3, ...(v && !AGENCIAS3.includes(v) ? [v] : [])];
+  return `<select ${attrs}>${ops.map(o => `<option value="${esc(o)}"${o === (v || '') ? ' selected' : ''}>${o ? esc(o) + (AGENCIAS3.includes(o) ? '' : ' (vieja)') : 'Agencia…'}</option>`).join('')}</select>`;
+}
 function campoCli(c, f, ph, px) {
+  if (f === 'agencia') return selAgencia(c.agencia || '', `data-chg="cliCampo" data-cid="${c.id}" data-f="agencia" id="${px || 'cf'}-agencia-${c.id}"`);
   const inp = `<input data-chg="cliCampo" data-cid="${c.id}" data-f="${f}" id="${px || 'cf'}-${f}-${c.id}" value="${esc(c[f])}" placeholder="${esc(ph)}"${f === 'barrio' ? ' data-barrio="1" autocomplete="off"' : ''}>`;
   return f === 'barrio' ? `<div class="sw">${inp}<div class="sug"></div></div>` : inp;
 }
