@@ -982,6 +982,15 @@ async function guardarSinAplicar(ctx: Ctx, o: { cuenta: string; monto: number; l
   } catch (e) { console.error('pagosSinAplicar:', (e as Error).message); }
 }
 // ─── Agencia: departamento deducido, casa o agencia, DAC a domicilio (10/12, tanda 3) ───
+// 22/12 (Yoan): las agencias son solo DAC, Correo Uruguayo y Núñez, siempre escritas igual. Lo que venga además (la sucursal, ej. "Paso Molino") se devuelve aparte.
+export function agenciaCanon(t: string): { emp: string | null; resto: string; varias: boolean } {
+  const n = String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const pats: [string, RegExp][] = [['DAC', /\bdac\b/], ['Núñez', /\b[nm]une[zs]\b/], ['Correo Uruguayo', /\bco{1,2}r{1,2}e{1,2}o?\b(\s+uruguayo)?/]];
+  const hits = pats.filter(([, re]) => re.test(n));
+  if (hits.length !== 1) return { emp: null, resto: '', varias: hits.length > 1 };
+  const resto = n.replace(hits[0][1], ' ').replace(/\b(agencia|sucursal|de|la|el)\b/g, ' ').replace(/[-,()]/g, ' ').replace(/\s+/g, ' ').trim();
+  return { emp: hits[0][0], resto: resto ? String(t).replace(/[-,()]/g, ' ').split(/\s+/).filter((w) => resto.split(' ').includes(w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))).join(' ') : '', varias: false };
+}
 // Devuelve los datos completos o el error con lo que hay que preguntar (no se guarda nada a medias).
 export function resolverAgencia(a: any, ficha: any): { error: string; [k: string]: any } | { ciudad: string; depto: string; modo: '' | 'domicilio'; deducido: boolean; direccion: string; referencia: string } {
   const s = (v: any) => String(v ?? '').trim(), n = (v: any) => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
@@ -1640,12 +1649,14 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
   } else if (tipo === 'agencia') {
     // 10/12 (tanda 3): departamento deducido de la lista de localidades, "¿cadete o agencia?" solo en Montevideo y DAC a domicilio.
     const fichaV = ctx.clienta?.datos || {};
+    const agC = agenciaCanon(s(a.agencia));
+    if (!agC.emp) return { error: 'No se guardó nada. ' + (agC.varias ? 'Nombró más de una agencia: preguntale cuál de las tres prefiere.' : 'Solo enviamos por DAC, Correo Uruguayo o Núñez: preguntale "¿Por cuál de esas tres te lo mandamos?" (no ofrezcas otras).'), agencia_no_valida: true };
     const rA = resolverAgencia(a, fichaV);
     if ('error' in rA) return rA;
     a = { ...a, ciudad: rA.ciudad, departamento: rA.depto, direccion: rA.direccion, referencia: rA.referencia };
     modoAg = rA.modo; if (rA.deducido) hint.departamento = rA.depto;
     const mismaCiudad = normD(fichaV.ciudad) === normD(a.ciudad);
-    cambiosCli.agencia = s(a.agencia); cambiosCli.ciudad = s(a.ciudad);
+    cambiosCli.agencia = agC.emp; cambiosCli.ciudad = s(a.ciudad) + (agC.resto && !normD(s(a.ciudad)).includes(normD(agC.resto)) ? ' (' + agC.resto + ')' : '');
     if (s(a.nombre_retira)) cambiosCli.nombreEnvio = s(a.nombre_retira);
     if (s(a.ci)) cambiosCli.ci = s(a.ci);
     // 24/11 (caso del 24/11): si cambia la ciudad, la dirección se reemplaza entera; lo que no venga queda vacío (no se arrastra la de la ficha).

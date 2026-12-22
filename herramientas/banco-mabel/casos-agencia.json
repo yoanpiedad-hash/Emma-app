@@ -777,6 +777,82 @@
      }
     }
    }
+  },
+  {
+   "id": "AG19",
+   "nombre": "Pide una agencia que no usamos (Nossar) → no la guarda y ofrece DAC, Correo Uruguayo o Núñez",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "mandámelo por Nossar a Durazno, a nombre de Ana Prueba"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "DAC",
+     "Núñez"
+    ],
+    "no_contiene": [
+     "Nossar quedó",
+     "Listo"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "AG20",
+   "nombre": "Agencia con sucursal (NUÑEZ, Tres Cruces) → guarda Núñez escrito igual",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA",
+        500,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "por NUÑEZ a Florida, retiro yo Ana Prueba"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "contiene": [
+     "Núñez"
+    ],
+    "derivado": false
+   }
   }
  ]
 }
