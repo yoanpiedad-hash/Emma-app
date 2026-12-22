@@ -299,6 +299,70 @@
           "900": "pendiente"
         }
       }
+    },
+    {
+      "id": "OA07",
+      "nombre": "Pagar un pedido con Mercado Pago y el otro por transferencia: el mensaje lleva el total con recargo del 10% y el link",
+      "fixture": {
+        "total_mandado": true,
+        "pedidos": [
+          {
+            "num": 900,
+            "prendas": [
+              [
+                "REMERA",
+                1000,
+                1
+              ]
+            ]
+          },
+          {
+            "num": 901,
+            "prendas": [
+              [
+                "SHORT",
+                500,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      "pasos": [
+        {
+          "texto": "Contestale: el #900 lo paga con Mercado Pago, pasale el link con el 10%, y el #901 por transferencia.",
+          "orden_app": true,
+          "previo": [
+            {
+              "dir": "in",
+              "texto": "hola, ¿puedo pagar uno con mercado pago y el otro por transferencia?",
+              "hace_min": 30
+            }
+          ],
+          "derivado": {
+            "categoria": "pagos",
+            "motivo": "Quiere pagar un pedido con Mercado Pago y el otro por transferencia",
+            "hace_min": 25
+          }
+        }
+      ],
+      "espera": {
+        "envia": true,
+        "contiene": [
+          "1100",
+          "link.mercadopago.com.uy/emmaindumentaria",
+          "500"
+        ],
+        "no_contiene": [
+          "descuento",
+          "no lo puedo hacer"
+        ],
+        "derivado": true,
+        "estados": {
+          "900": "pendiente",
+          "901": "pendiente"
+        }
+      }
     }
   ]
 }

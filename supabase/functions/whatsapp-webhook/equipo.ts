@@ -5,7 +5,9 @@
 // El motor (ordenEquipo) no depende de WhatsApp: después lo usa también la cajita "Indicación para Mabel" de Derivados.
 // Prueba: modo prueba de Mabel con números 099000xxx en equipoNumeros (cfg). En prueba (dry) solo actúa sobre clientas 099000xxx
 // y la novedad no se graba (devuelve lo que guardaría).
-import { sb, hoyUY, uid, telKeyDe, leerConfig, pagado, estadoPago, calcTotal, cargarModelos, parcialDe, totalEnviadoEn, guardarPedido, conReintento, notaMas, limpiarEntregaAnterior, marcarNotaMabel, motivosDe, RE_PLAZO, novedadesVigentes, moverUno } from './tools.ts';
+import { sb, hoyUY, uid, telKeyDe, leerConfig, pagado, estadoPago, calcTotal, cargarModelos, parcialDe, totalEnviadoEn, guardarPedido, conReintento, notaMas, limpiarEntregaAnterior, marcarNotaMabel, motivosDe, RE_PLAZO, novedadesVigentes, moverUno, mpDe } from './tools.ts';
+// 22/12: link fijo de Mercado Pago (el mismo que pasa Mabel a clientas en prompt.ts)
+const LINK_MP = 'https://link.mercadopago.com.uy/emmaindumentaria';
 import { plazoVencido, ultimoVivoDe, esViejo, MARCA_VIEJO } from './retiros.ts';
 
 const TZ = 'America/Montevideo';
@@ -129,6 +131,8 @@ async function verClienta(id: string) {
       plazo: libre ? 'libre (sin fecha)' : (p.guardadoSinPagar?.hasta || (p.web?.pagarHasta ? String(p.web.pagarHasta).slice(0, 10) : l?.datos?.fechaPagoISO) || null),
       entrega: p.entrega || 'sin_definir', ...(p.retiroCuando ? { retiro: p.retiroCuando.texto } : {}), ...(!pagado(p) && !(await totalMandado(c.tel_key, l)) ? { total_sin_mandar: true } : {}) });
   }
+  const mp = mpDe(await leerConfig()); // 22/12: total con Mercado Pago (recargo, no descuento) de lo que debe
+  for (const x of peds) if (x.debe > 0) (x as any).con_mercado_pago = x.debe + Math.round(x.debe * mp / 100);
   const dvs = await derivadosDe(c.tel_key);
   return { clienta_id: c.id, nombre: c.nombre, ...(c.datos?.ref ? { usuario: c.datos.ref } : {}), pedidos_abiertos: peds,
     debe_en_total: peds.reduce((s, x) => s + x.debe, 0), derivados_pendientes: dvs.map((r: any) => ({ derivado_id: r.id, categoria: r.datos.categoria, motivo: motivoCorto(r.datos), desde: String(r.datos.creado || '').slice(0, 16) })),
@@ -447,7 +451,7 @@ export async function ejecutarOrden(pend: any, deps: Deps): Promise<string> {
 // ─── El modelo: entiende la orden, consulta y propone ─────────────
 const HERR = [
   { name: 'buscar_clienta', description: 'Busca clientas por nombre, usuario de TikTok o alias (sin tildes ni mayúsculas). Devuelve clienta_id, nombre y sus pedidos abiertos (#, vivo).', input_schema: { type: 'object', properties: { texto: { type: 'string' } }, required: ['texto'] } },
-  { name: 'ver_clienta', description: 'Detalle de una clienta: pedidos abiertos (total, cuánto debe, plazo, entrega, si falta mandar el total), derivados pendientes y si se le puede escribir (24 h).', input_schema: { type: 'object', properties: { clienta_id: { type: 'string' } }, required: ['clienta_id'] } },
+  { name: 'ver_clienta', description: 'Detalle de una clienta: pedidos abiertos (total, cuánto debe, cuánto queda con Mercado Pago, plazo, entrega, si falta mandar el total), derivados pendientes y si se le puede escribir (24 h).', input_schema: { type: 'object', properties: { clienta_id: { type: 'string' } }, required: ['clienta_id'] } },
   { name: 'consultar', description: 'Consultas generales, sin confirmar: deudoras_vivo (quién falta pagar; fecha del vivo opcional, si no el último), retiros (de un día, AAAA-MM-DD; si no hoy), derivados (pendientes), cobrado_hoy (por cuenta).', input_schema: { type: 'object', properties: { tipo: { type: 'string', enum: ['deudoras_vivo', 'retiros', 'derivados', 'cobrado_hoy'] }, fecha: { type: 'string' } }, required: ['tipo'] } },
   { name: 'proponer', description: 'Arma una orden para confirmar (NO cambia nada). Devuelve "confirmacion": respondé exactamente ese texto. Si devuelve error, que_hacer o falta_decidir, seguí eso (preguntá) en vez de confirmar.', input_schema: { type: 'object', properties: {
     accion: { type: 'string', enum: ['plazo', 'retiro', 'mensaje', 'guardar', 'resolver_derivado', 'novedad', 'liberar', 'dale_hasta'] },
@@ -460,7 +464,7 @@ const HERR = [
   { name: 'no_permitido', description: 'La orden pide algo que no se hace por WhatsApp (pagos, precios, prendas, borrar, masivos, cuentas, ajustes). Deja nota en el pedido de la clienta si la nombró.', input_schema: { type: 'object', properties: { que_pidio: { type: 'string' }, clienta_id: { type: 'string' } }, required: ['que_pidio'] } },
 ];
 
-function sistema(quien: Miembro, fija?: ClientaFija) {
+function sistema(quien: Miembro, fija?: ClientaFija, mp = 10) {
   const hoy = hoyUY(), dias = Array.from({ length: 15 }, (_, i) => { const f = sumarDias(hoy, i); return `${diaTxt(f)} = ${f}${i === 0 ? ' (hoy)' : i === 1 ? ' (mañana)' : ''}`; }).join('; ');
   return `Sos Mabel, la asistente virtual de Emma Indumentaria (ropa femenina, Uruguay, vende por TikTok Live). Ahora NO hablás con una clienta: te escribe ${quien.nombre}, del equipo de Emma, para darte órdenes o hacerte consultas.
 HOY: ${diaTxt(hoy)}, ${horaUY()} hs (Uruguay). Calendario: ${dias}.
@@ -478,13 +482,14 @@ QUÉ PODÉS HACER (siempre con confirmación: llamá proponer y respondé EXACTA
 - dale_hasta: "dale hasta el viernes" a una clienta que no vino ni pagó → nuevo plazo para pagar y día para retirar (la misma fecha), con mensaje_para_clienta.
 - Si te responden "liberalo" o "dale hasta…" sin nombre, después de un aviso 🏪 con una sola clienta, es esa; si el aviso tenía varias, preguntá cuál.
 CONSULTAS (directo, sin confirmar, con consultar o ver_clienta): cuánto debe una clienta y de qué pedido, quién falta pagar de un vivo, retiros de hoy/mañana, derivados pendientes, cuánto entró hoy por cuenta. Contestá con los datos, en pocas líneas (una por clienta, sin repetir el motivo entero; como mucho unas 25 líneas).
-NO HACÉS (llamá no_permitido y decí su que_decir): marcar pagos, pagos parciales o señas; cambiar precios o descuentos; sacar o agregar prendas; borrar clientas, pedidos o mensajes; mensajes masivos; tocar cuentas de cobro; cambiar ajustes de la app o de Mabel.
+MERCADO PAGO: tiene un RECARGO del ${mp}% (nunca es un descuento). Link fijo: ${LINK_MP}. Si la orden dice que pague uno o más pedidos con Mercado Pago, o pide "el link" o "el 10%", es un mensaje (o resolver_derivado si tiene un pendiente): mensaje_para_clienta lleva el número de pedido, el total con Mercado Pago (con_mercado_pago de ver_clienta; si son varios, la suma) y el link, tal cual. Si el resto va por transferencia, decí también cuánto es por transferencia (debe). Eso no es cambiar precios: no llames no_permitido.
+NO HACÉS (llamá no_permitido y decí su que_decir): marcar pagos, pagos parciales o señas; cambiar precios o hacer descuentos (el recargo de Mercado Pago no cuenta: ver arriba); sacar o agregar prendas; borrar clientas, pedidos o mensajes; mensajes masivos; tocar cuentas de cobro; cambiar ajustes de la app o de Mabel.
 
 REGLAS
 - La clienta se busca por su nombre con buscar_clienta. Si hay más de una que puede ser, preguntá cuál mostrando nombre + #pedido + vivo. Nunca adivines.
 - Si la orden es ambigua (fecha, pedido, qué decirle), preguntá. Fechas: usá el calendario de arriba; "el jueves" es el próximo jueves (si hoy es jueves, preguntá si es hoy o el de la otra semana). Siempre nombrá el día con nombre y fecha ("jueves 17/12"), nunca "mañana".
 - Plazo con varios pedidos sin pagar: preguntá "¿A todos o solo al del vivo 8/12?". Si proponer avisa que falta mandar el total, decilo y preguntá si igual lo carga.
-- mensaje_para_clienta: con tu voz de Mabel para clientas (voseo uruguayo, "bella", corto, como mucho un emoji de 🫶 ❤️ 💗 ✅ 📅). Solo lo que dice la orden: sin agregar promesas, fechas, precios, descuentos ni explicaciones que no estén en la orden. Días con nombre y fecha.
+- mensaje_para_clienta: con tu voz de Mabel para clientas (voseo uruguayo, "bella", corto, como mucho un emoji de 🫶 ❤️ 💗 ✅ 📅). Solo lo que dice la orden: sin agregar promesas, fechas, precios, descuentos ni explicaciones que no estén en la orden (los totales de ver_clienta, el total con Mercado Pago y su link sí, cuando la orden los pide). Nunca escribas "te paso…" algo (link, cuenta, total) sin ponerlo en el mismo mensaje. Días con nombre y fecha.
 - Si te responde a una pregunta tuya (ej. "2", "a todos", "solo el del 8"), retomá la orden de la charla y volvé a llamar proponer completo.
 - Toda pregunta u orden sobre clientas, pedidos, pagos, cobros, vivos, retiros, derivados (pendientes) o novedades es para vos: contestala. Solo si es claramente charla personal (un saludo o algo dirigido a otra persona, sin nada de eso), respondé exactamente "(sin mensaje)".
 - No inventes datos: todo sale de las herramientas.
@@ -557,7 +562,7 @@ export async function ordenEquipo(o: { texto: string; quien: Miembro; tk: string
   // 2) Orden o consulta nueva (si había una sin confirmar, queda descartada)
   const msgs: any[] = [...(o.historial || [])];
   if (msgs.length && msgs[msgs.length - 1].role === 'user') msgs[msgs.length - 1] = { role: 'user', content: msgs[msgs.length - 1].content + '\n' + texto }; else msgs.push({ role: 'user', content: texto });
-  const system = sistema(o.quien, o.clienta);
+  const system = sistema(o.quien, o.clienta, mpDe(await leerConfig()));
   let vacia = '', propuesta: any = null, sinConfirmar = false, consulto = false, prohibido = false;
   for (let vuelta = 0; vuelta < 7; vuelta++) {
     const j = await llamarModelo(deps.env, deps.modelo, system, msgs);
