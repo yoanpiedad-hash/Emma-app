@@ -848,8 +848,8 @@
     "herramienta": [
      "guardar_entrega"
     ],
-    "contiene": [
-     "Núñez"
+    "ficha": [
+     "\"agencia\": \"Núñez\""
     ],
     "derivado": false
    }
