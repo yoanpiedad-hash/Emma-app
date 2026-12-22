@@ -344,6 +344,9 @@ function varsTotal(p) {
   if (t.saldo) partes.push(`Saldo a favor: -${fmt(t.saldo)}`);
   const pa = typeof parcialP === 'function' ? parcialP(p) : 0;   // 10/12 (MAI-05): lo pagado a cuenta antes del total
   if (pa > 0) partes.push(`Ya pagaste: -${fmt(pa)}`);
+  // 22/12 (Mi Dinero caído): aviso temporal al final del detalle del total, desde Config (clave avisoTotal; vacío = sin aviso)
+  const avisoT = String(cfg('avisoTotal') || '').replace(/\s*\n+\s*/g, ' ').trim();
+  if (avisoT) partes.push(avisoT);
   const fecha = String((live && live.fechaPago) || '').replace(/^el\s+/i, '').trim();
   return [String(c.nombre || '').trim() || 'bella', String(p.num), partes.join(' · '), fmt(Math.max(0, t.total - pa)).replace(/^\$\s*/, ''), fecha];
 }
