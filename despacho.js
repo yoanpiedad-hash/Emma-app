@@ -350,6 +350,7 @@ function ultimoPedidoDe(cid) {
 }
 function campoD(k, label, ph, extra) {
   const v = esc(UI.desp.f[k] || '');
+  if (k === 'agencia' && typeof selAgencia === 'function') return `<div><label class="lb">${label}</label>${selAgencia(UI.desp.f[k] || '', `id="dsf-${k}" data-inp="despF" data-f="${k}" ${extra || ''}`)}</div>`;
   if (k === 'barrio') return `<div class="sw"><label class="lb">${label}</label><input id="dsf-${k}" data-inp="despF" data-f="${k}" data-barrio="1" autocomplete="off" value="${v}" placeholder="${esc(ph || '')}"><div class="sug"></div></div>`;
   return `<div><label class="lb">${label}</label><input id="dsf-${k}" data-inp="despF" data-f="${k}" value="${v}" placeholder="${esc(ph || '')}" ${extra || ''}></div>`;
 }

@@ -1,2 +1,2 @@
 // Versión visible en Config de Pedidos y de Gestión. Cambiarla (y subir la caché de sw.js) en cada publicación.
-const EMMA_VERSION = '22/12 · ⚠️ Aviso al final del total (Config: avisoTotal)';
+const EMMA_VERSION = '22/12 · Agencias: solo DAC, Correo Uruguayo y Núñez (lista)';
