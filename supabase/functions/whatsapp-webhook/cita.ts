@@ -18,7 +18,7 @@ export const HERR_CITA = {
 
 export async function confirmarCita(ctx: Ctx, a: any = {}) {
   const fecha = String(a.fecha || '').slice(0, 10), hora = hhmm(a.hora);
-  const fuera = { ok: false, que_hacer: 'Fuera de horario o sin horario cargado: decí "Dale bella, se lo paso a Yanaina para confirmarte la cita 🫶" y pasá a Yanaina (entrega, con_frase_propia=true) con "Quiere venir a la tienda: <día con nombre y fecha> <hora>". Sin dar horarios.' };
+  const fuera = { ok: false, que_hacer: 'Fuera de horario o sin horario cargado: decí "Dale bella, se lo paso al equipo para confirmarte la cita 🫶" y pasá a Yanaina (entrega, con_frase_propia=true) con "Quiere venir a la tienda: <día con nombre y fecha> <hora>". Sin dar horarios.' };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !hora || fecha < hoyUY()) return fuera;
   const cfg = await leerConfig();
   const h = (Array.isArray(cfg.horariosRetiro) ? cfg.horariosRetiro : []).find((x: any) => x?.fecha === fecha && !x.cerrado);
