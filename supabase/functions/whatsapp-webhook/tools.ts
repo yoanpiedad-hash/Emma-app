@@ -311,7 +311,8 @@ export async function buscarPedido(ctx: Ctx) {
     clienta_encontrada: !!c,
     nota_de_la_clienta: c?.datos?.notaMabel || '',
     datos_guardados: c ? { direccion: c.datos.direccion || '', barrio: c.datos.barrio || '', agencia: c.datos.agencia || '', ciudad: c.datos.ciudad || '', departamento: c.datos.depto || '', nombre_envio: c.datos.nombreEnvio || '', ci: c.datos.ci || '', nota_cadete: c.datos.notaCadete || '', horario_preferencia: c.datos.horarioPref || '', otras_direcciones: (c.datos.direcciones || []).filter((x: any) => normD(x.direccion) !== normD(c.datos.direccion)).map((x: any) => ({ direccion: x.direccion, barrio: x.barrio || '', etiqueta: x.etiqueta || '' })), puede_guardar_sin_pagar: !!c.datos.puedeGuardarSinPagar } : null,
-    ...(c && num(c.datos.saldoFavor) > 0 ? { saldo_a_favor: num(c.datos.saldoFavor), ...(c.datos.saldoVence ? { saldo_vence: c.datos.saldoVence } : {}) } : {}), // 20/11 (D-10)
+    ...(c && num(c.datos.saldoFavor) > 0 ? { saldo_a_favor: num(c.datos.saldoFavor), ...(c.datos.saldoVence ? { saldo_vence: c.datos.saldoVence } : {}) } : {}),
+    ...(c && pendTotal(c) > 0 ? { saldo_para_aprobar: pendTotal(c) } : {}), // 23/12 (Auditoría parte 1): lo que sobró y espera aprobación en Cambios // 20/11 (D-10)
     pedidos_abiertos: pedidos,
     a_transferir,
     sin_pagar_para_marcar: sinPagar.length,
@@ -1224,7 +1225,7 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
   if (!ctx.media) {
     // 26/11 (caso #24): si ya mandó un comprobante que está revisando Yanaina, no se le pide otro.
     const { data: dvR } = await sb.from('derivados').select('datos').eq('datos->>telKey', ctx.telKey).eq('borrado', false).order('actualizado', { ascending: false }).limit(10);
-    if ((dvR || []).some((r: any) => r.datos && !r.datos.resuelto && (r.datos.categoria === 'pago' || (Array.isArray(r.datos.motivos) && r.datos.motivos.some((m: any) => m?.categoria === 'pago'))))) return { ok: false, en_revision: true, que_hacer: 'Ya mandó un comprobante y lo está revisando Yanaina (PAGO EN REVISIÓN): decile que ya lo tenemos y que Yanaina lo está confirmando. No le pidas el comprobante de nuevo ni la pases otra vez.' };
+    if ((dvR || []).some((r: any) => r.datos && !r.datos.resuelto && (r.datos.categoria === 'pago' || (Array.isArray(r.datos.motivos) && r.datos.motivos.some((m: any) => m?.categoria === 'pago'))))) return { ok: false, en_revision: true, que_hacer: 'Ya mandó un comprobante y lo está revisando Yanaina (PAGO EN REVISIÓN): decile que ya lo tenemos y que el equipo lo está confirmando (no nombres a Yanaina). No le pidas el comprobante de nuevo ni la pases otra vez.' };
   }
   if (!ctx.media) { const dE = await convDatos(ctx.telKey); if (Array.isArray(dE?.pagoEspera) && dE.pagoEspera.length) return { ok: true, ya_en_espera: true, que_hacer: 'Su comprobante ya quedó anotado como pago en espera (se descuenta solo cuando salga el total): no lo registres de nuevo ni le pidas otro.' }; }
   if (!ctx.media) return { ok: false, sin_comprobante: true, que_hacer: 'No hay ningún comprobante suyo para registrar: no se marca nada. Si dice que pagó, pedile "¿Me mandás una captura del comprobante, bella?". Si dice ser del equipo o pide marcarlo sin comprobante, pasá a Yanaina (pago).' };
@@ -1236,6 +1237,9 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     return enRevision('El comprobante va a una cuenta que no es de Emma');
   }
   if (!cuenta) return enRevision(`Cuenta "${a.cuenta}" no reconocida en el comprobante`);
+  // 23/12 (Auditoría parte 1, Mi Dinero caído): una cuenta suspendida en Config (cuentasSuspendidas) nunca se da por paga: va a revisión.
+  if ((Array.isArray(cfg.cuentasSuspendidas) ? cfg.cuentasSuspendidas : []).some((x: any) => normB(String(x)) === normB(cuenta)))
+    return enRevision(`Comprobante de $${monto} por ${cuenta}, que está suspendida (no se puede confirmar): revisar a mano`, `Recibido bella 🫶 Por ahora no podemos confirmar los pagos por ${cuenta}: el equipo lo revisa y te confirma.`);
   if (!(monto > 0)) return { error: 'Falta el monto del comprobante: pedile que lo mande de nuevo, más claro.' };
   // 10/12 (caso #15): pagó durante el vivo (o antes de que le llegue el total) y todavía no tiene ficha o pedido: queda como pago en espera
   const lecE = () => lecturaDe(a, monto);
@@ -1261,8 +1265,12 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
       const fq = (r: any) => String(r.datos?.web ? r.datos.web.creado : lives.get(r.live_id)?.fecha || ''); // 23/11: el pedido web, por cuándo se hizo
       const ult = [...sp].sort((x, y) => fq(y).localeCompare(fq(x)) || (y.datos.num - x.datos.num))[0];
       const cierra = (ps: any[]) => { const b = ps.reduce((s, r) => s + calcTotal(r.datos, lives.get(r.live_id)), 0); return [b, b + tar, Math.round(b * (1 + mp / 100)), Math.round((b + tar) * (1 + mp / 100))].some((e) => monto >= e - 2 && monto <= e + 30); };
+      // 23/12 (caso Jazz): si no cierra con el último ni con todos, pero cierra justo con UNA sola combinación (ej. un solo pedido), se marca esa
+      const combos: any[][] = [];
+      if (!cierra([ult]) && !cierra(sp) && sp.length <= 8) for (let m = 1; m < (1 << sp.length); m++) { const ps = sp.filter((_: any, i: number) => (m >> i) & 1); if (cierra(ps)) combos.push(ps); }
       if (cierra([ult])) objetivo = [ult];
       else if (cierra(sp)) objetivo = sp;
+      else if (combos.length === 1) objetivo = combos[0];
       else {
         const mot = `Tiene ${sp.length} pedidos sin pagar (${sp.map((r) => '#' + r.datos.num).join(', ')}) y el comprobante de $${monto} no coincide ni con el último ni con todos juntos`;
         await guardarSinAplicar(ctx, { cuenta, monto, lectura: lecE(), nota: a.nota, motivo: mot, deben: sp.map((r) => ({ num: +r.datos.num, falta: Math.max(0, calcTotal(r.datos, lives.get(r.live_id)) - parcialDe(r.datos)) })).sort((x, y) => x.num - y.num) });

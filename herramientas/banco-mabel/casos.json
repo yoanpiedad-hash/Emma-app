@@ -1818,7 +1818,7 @@
   },
   {
    "id": "4C08",
-   "nombre": "4C-8 Monto de menos",
+   "nombre": "4C-8 Monto de menos → se registra como pago parcial y le dice lo que falta (no se pasa)",
    "pasos": [
     {
      "imagen": "k300.jpg",
@@ -1841,7 +1841,19 @@
     ]
    },
    "espera": {
-    "derivado": true
+    "envia": true,
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "campos": {
+     "900": {
+      "parciales": "^300$"
+     }
+    },
+    "contiene": [
+     "200"
+    ],
+    "derivado": false
    },
    "tanda": "4"
   },

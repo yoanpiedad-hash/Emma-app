@@ -494,7 +494,7 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
         const { data: md } = await sb.from('mabel_mensajes').select('creado').eq('tel_key', telKey).eq('direccion', 'in').in('tipo', ['image', 'document']).gte('creado', new Date(Date.now() - 72 * 3600e3).toISOString()).order('creado', { ascending: false }).limit(1);
         if (md?.[0]?.creado) fecha = new Date(md[0].creado).toISOString();
       }
-      if (fecha) pagoRevTxt = 'PAGO EN REVISIÓN: mandó comprobante el ' + horaCortaUY(fecha) + detalle + ', lo está revisando Yanaina. Si pregunta por el pago, decile que ya lo tenemos y que Yanaina lo está confirmando. No le pidas el comprobante de nuevo.';
+      if (fecha) pagoRevTxt = 'PAGO EN REVISIÓN: mandó comprobante el ' + horaCortaUY(fecha) + detalle + ', lo está revisando el equipo. Si pregunta por el pago, decile que ya lo tenemos y que el equipo lo está confirmando (no nombres a Yanaina). No le pidas el comprobante de nuevo.';
     }
   }
   // 10/12 (retiros): pedido pago que pasó a Guardado porque no vino a retirar → si dice qué día pasa, vuelve a Retiro
