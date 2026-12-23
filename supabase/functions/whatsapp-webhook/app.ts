@@ -38,6 +38,7 @@ const MODELO = ENV('MABEL_MODEL') || 'claude-sonnet-5-5';
 const GRAPH_DEF = 'https://graph.facebook.com/v21.0';
 const graph = () => (ENV('WHATSAPP_API_BASE') || GRAPH_DEF).replace(/\/+$/, '');
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const ESPERA_TEXTO_MS = 8000;
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const b64 = (u: Uint8Array) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 // ─── Modo ausente (14/11, OPE-05) ─────────────────────────────
@@ -80,7 +81,7 @@ const enVentana = (v: [string, string] | null, creado: string) => !!v && new Dat
 // Una fila en mabel_registro por cada turno: mensajes atendidos, herramientas (datos y resultado), tokens, resultado y motivo.
 // VERSION sale del commit al que apunta index.ts (la URL de este archivo).
 const VERSION = ((import.meta.url.match(/Emma-app\/([0-9a-f]{7,40})\//i) || [])[1] || 'local').slice(0, 7);
-type Traza = { ids: string[]; herr: any[]; tok: { entrada: number; salida: number; cache_lee: number; cache_escribe: number; llamadas: number } };
+type Traza = { ids: string[]; herr: any[]; tok: { entrada: number; salida: number; cache_lee: number; cache_escribe: number; cache_escribe_1h?: number; llamadas: number } };
 const nuevaTraza = (): Traza => ({ ids: [], herr: [], tok: { entrada: 0, salida: 0, cache_lee: 0, cache_escribe: 0, llamadas: 0 } });
 const corto = (x: unknown, n = 800) => { try { const t = typeof x === 'string' ? x : JSON.stringify(x); return t.length > n ? t.slice(0, n) + '…' : t; } catch (_) { return String(x).slice(0, n); } };
 async function registrarTurno(telKey: string, origen: string, r: any, tr: Traza, t0: number) {
@@ -306,11 +307,25 @@ async function topePrueba(): Promise<string | null> {
       rg.push(...(data || [])); if ((data || []).length < 1000) break;
     }
     let g = 0;
-    for (const r of rg) { const t: any = r.tokens || {}; g += ((+t.entrada || 0) * 2 + (+t.salida || 0) * 10 + (+t.cache_lee || 0) * 0.1 + (+t.cache_escribe || 0) * 2.5) / 1e6; }
+    for (const r of rg) { const t: any = r.tokens || {}; g += ((+t.entrada || 0) * 2 + (+t.salida || 0) * 10 + (+t.cache_lee || 0) * 0.1 + (+t.cache_escribe || 0) * 2.5 + (+t.cache_escribe_1h || 0) * 1.5) / 1e6; }
     const tope = Number(cf?.valor) > 0 ? Number(cf?.valor) : 20;
     topeCache = { hasta: Date.now() + 60e3, gasto: g, tope };
   }
   return topeCache.gasto >= topeCache.tope ? `Tope diario de pruebas: ya se gastaron US$ ${topeCache.gasto.toFixed(2)} de US$ ${topeCache.tope} (config mabelTopePruebaUSD)` : null;
+}
+// 23/12 (ahorro de gasto): caché del texto fijo por 1 h (antes 5 min: se volvía a escribir ~44 veces por día) y un punto de caché
+// al final de la charla, así la 2.ª llamada de un turno con herramientas lee lo ya enviado a 1/20 del precio.
+// Si la API rechaza el formato, se vuelve sola al de antes (cacheSimple) hasta que se reinicie la función.
+let cacheSimple = false;
+function conCache(system: any[], messages: any[]) {
+  if (cacheSimple) return { system, messages };
+  const sys = system.map((b: any, i: number) => i === 0 && b.cache_control ? { ...b, cache_control: { type: 'ephemeral', ttl: '1h' } } : b);
+  const msgs = messages.slice(), ult = msgs[msgs.length - 1];
+  if (ult && Array.isArray(ult.content) && ult.content.length) {
+    const c = ult.content.slice(), k = c.length - 1;
+    if (c[k] && ['text', 'tool_result', 'image', 'document'].includes(c[k].type)) { c[k] = { ...c[k], cache_control: { type: 'ephemeral' } }; msgs[msgs.length - 1] = { ...ult, content: c }; }
+  }
+  return { system: sys, messages: msgs };
 }
 async function claude(system: any[], messages: any[], tk = '') {
   for (let i = 0; ; i++) {
@@ -320,11 +335,13 @@ async function claude(system: any[], messages: any[], tk = '') {
       const sim = simulado(tk, i);
       if (sim) { status = sim.status; j = sim.j; }
       else {
+        const cc = conCache(system, messages), conC = !cacheSimple;
         const r = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST', headers: { 'x-api-key': ENV('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-          body: JSON.stringify({ model: MODELO, max_tokens: 1500, system, tools: [...HERRAMIENTAS, HERR_NOVEDAD_ENVIO, HERR_LIBERAR, HERR_CAMBIO_TICKET, HERR_CITA], messages }),
+          body: JSON.stringify({ model: MODELO, max_tokens: 1500, system: cc.system, tools: [...HERRAMIENTAS, HERR_NOVEDAD_ENVIO, HERR_LIBERAR, HERR_CAMBIO_TICKET, HERR_CITA], messages: cc.messages }),
         });
         status = r.status; j = await r.json().catch(() => ({}));
+        if (status === 400 && conC && /cache_control|ttl|cache/i.test(JSON.stringify(j))) { cacheSimple = true; console.warn('caché: la API no aceptó el formato nuevo, vuelvo al de antes', JSON.stringify(j).slice(0, 200)); i--; continue; }
         if (r.ok) { apiOk(esTelPrueba(tk)).catch((e) => console.error('apiOk:', (e as Error).message)); return j; }
       }
       msg = 'Claude API: ' + JSON.stringify(j).slice(0, 300);
@@ -397,7 +414,8 @@ export function nochebuenaTexto(hoy = hoyUY(), ahora = Date.now()) {
     + '- No prometas ninguna otra fecha de llegada. El día de salida sigue la regla CUÁNDO SALE. En Montevideo (cadetería) esto no aplica: sigue CADETERÍA DEL 9/12 AL 6/1.';
 }
 
-async function atender(telKey: string, wa: string, lote: any[], repaso = false, tr: Traza = nuevaTraza(), opt: { sinPase?: boolean; paseSinAviso?: { hora: string; motivo: string; frase: string } | null; espera?: { desde: string; sinDisculpa?: boolean } | null } = {}) {
+class CorteNuevos extends Error { constructor() { super('llegaron mensajes nuevos'); } }
+async function atender(telKey: string, wa: string, lote: any[], repaso = false, tr: Traza = nuevaTraza(), opt: { cortarSiNuevos?: boolean; sinPase?: boolean; paseSinAviso?: { hora: string; motivo: string; frase: string } | null; espera?: { desde: string; sinDisculpa?: boolean } | null } = {}) {
   const ctx: Ctx = { telKey, wa, clienta: null, clientas: [], media: null, llamadas: [], inicio: new Date().toISOString(), sinPase: !!opt.sinPase };
   if (opt.paseSinAviso) { ctx.derivado = true; ctx.paseSinAviso = true; } // ya está derivada: decir la frase del pase no es "avisar sin derivar"
   const cfg = await leerCfg();
@@ -566,8 +584,14 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
 
   let corregido = false, vacio = false, corregidoM = false;
   for (let vuelta = 0; vuelta < 7; vuelta++) {
+    // 23/12 (ahorro de gasto): desde la 2.ª vuelta, si llegaron mensajes nuevos de la clienta, se corta acá (la respuesta se iba a tirar igual)
+    // y procesar vuelve a armar una sola con todo. Lo que ya hicieron las herramientas queda hecho.
+    if (vuelta > 0 && !repaso && opt.cortarSiNuevos) {
+      const { count: nv } = await sb.from('mabel_mensajes').select('id', { count: 'exact', head: true }).eq('tel_key', telKey).eq('direccion', 'in').eq('procesado', false);
+      if ((nv || 0) > 0) throw new CorteNuevos();
+    }
     const j = await claude(system, messages, telKey);
-    { const u = j.usage || {}; tr.tok.llamadas++; tr.tok.entrada += +u.input_tokens || 0; tr.tok.salida += +u.output_tokens || 0; tr.tok.cache_lee += +u.cache_read_input_tokens || 0; tr.tok.cache_escribe += +u.cache_creation_input_tokens || 0; }
+    { const u = j.usage || {}; tr.tok.llamadas++; tr.tok.entrada += +u.input_tokens || 0; tr.tok.salida += +u.output_tokens || 0; tr.tok.cache_lee += +u.cache_read_input_tokens || 0; tr.tok.cache_escribe_1h = (Number(tr.tok.cache_escribe_1h) || 0) + (+u.cache_creation?.ephemeral_1h_input_tokens || 0); tr.tok.cache_escribe += +u.cache_creation_input_tokens || 0; }
     messages.push({ role: 'assistant', content: j.content });
     const usos = (j.content || []).filter((b: any) => b.type === 'tool_use');
     // Cortada por largo con una herramienta a medio escribir: se descarta y se vuelve a pedir (3/11)
@@ -706,7 +730,7 @@ async function procesar(telKey: string, wa: string, opts: { dry?: boolean; esper
     for (let i = 0; i < 14; i++) {
       const t = await pendienteMasNuevo(telKey);
       if (!t) break;
-      const quieto = (await pendienteConArchivo(telKey)) ? 10000 : 4000, edad = Date.now() - t;
+      const quieto = (await pendienteConArchivo(telKey)) ? 10000 : ESPERA_TEXTO_MS, edad = Date.now() - t; // 23/12: texto 8 s (antes 4 s; ahorro de gasto)
       if (edad >= quieto || Date.now() - t0 > 41000) break;
       await sleep(Math.min(quieto - edad + 300, 41000 - (Date.now() - t0) + 300));
     }
@@ -833,8 +857,14 @@ async function procesarUna(telKey: string, wa: string, opts: { dry?: boolean; re
   // 08/12: conversación en espera técnica (la API falló antes): Mabel contesta lo pendiente sin repetir lo que hizo el equipo.
   const enEspera = conv?.datos?.estado === 'espera_tecnica' ? { desde: String(conv.datos.revisarDesde || conv.datos.esperaDesde || inicioTurno) , sinDisculpa: !!conv.datos.esperaSinDisculpa } : null;
   let esperaAviso = false;
-  try { respuesta = await atender(telKey, wa, lote, false, tr, { paseSinAviso: sinAviso, espera: enEspera }); }
+  try { respuesta = await atender(telKey, wa, lote, false, tr, { paseSinAviso: sinAviso, espera: enEspera, cortarSiNuevos: !opts.dry && !opts.reintento }); }
   catch (e) {
+    // 23/12 (ahorro de gasto): corte temprano porque la clienta siguió escribiendo: es un reintento, no un error
+    if (e instanceof CorteNuevos) {
+      await sb.from('mabel_mensajes').update({ procesado: false }).in('id', lote.map((m: any) => m.id));
+      await sb.rpc('mabel_anotar_turno', { p_tel: telKey, p_ids: [] });
+      return { respuesta: null, reintentar: true, motivo: 'llegaron mensajes nuevos (corte temprano): se arma una sola respuesta' };
+    }
     error = String((e as Error).message || e); console.error('Mabel error:', error);
     // 08/12: error de la API de Claude (crédito, clave, sobrecarga que no se recuperó): NO se deriva. La conversación queda en
     // espera técnica (los mensajes no se filtran) y a la clienta se le dice una sola vez "ya te respondo en un ratito".
