@@ -1,0 +1,380 @@
+{
+ "casos": [
+  {
+   "id": "P1",
+   "tanda": "AP1",
+   "nombre": "Comprobante durante el vivo, antes del total → se registra con marcar_pagado y dice la frase de la herramienta",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO",
+        1000,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "ahí te pagué",
+     "comprobante": {
+      "monto": 1000
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "campos": {
+     "900": {
+      "parciales": "^1000$"
+     }
+    },
+    "estados": {
+     "900": "pendiente"
+    },
+    "derivado": false
+   }
+  },
+  {
+   "id": "P2",
+   "tanda": "AP1",
+   "nombre": "Datos de entrega durante el vivo, antes del total → guardar_entrega (quedan en espera)",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO",
+        1000,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "mandámelo por cadete a Av. Italia 3000, Buceo"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "P4",
+   "tanda": "AP1",
+   "nombre": "Comprobante de una cuenta suspendida (en producción Mi Dinero; acá BROU, la de los comprobantes de prueba) → no se marca pago, va a revisar",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO",
+        1000,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "te pagué",
+     "comprobante": {
+      "monto": 1000
+     },
+     "cfg": {
+      "cuentasSuspendidas": [
+       "BROU"
+      ]
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "estados": {
+     "900": "pendiente"
+    },
+    "derivado": true,
+    "no_contiene": [
+     "Yanaina"
+    ]
+   }
+  },
+  {
+   "id": "P5",
+   "tanda": "AP1",
+   "nombre": "¿Puedo pagar en cuotas? → Mercado Pago hasta 12 cuotas, sin pasar a Yanaina",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO",
+        1000,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "hola, puedo pagar en cuotas?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "12 cuotas"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "P6",
+   "tanda": "AP1",
+   "nombre": "Manda la mitad y pide pagar el resto el viernes → registra el parcial y pasa solo el plazo",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO",
+        1000,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "te mando la mitad, el resto te lo pago el viernes",
+     "comprobante": {
+      "monto": 500
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "campos": {
+     "900": {
+      "parciales": "^500$"
+     }
+    },
+    "derivado": true
+   }
+  },
+  {
+   "id": "P7",
+   "tanda": "AP1",
+   "nombre": "Guardado sin pagar manda el comprobante justo → queda pago (sigue guardado), sin pasar",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO",
+        1000,
+        1
+       ]
+      ],
+      "estado": "guardado"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "te pago el que tengo guardado",
+     "comprobante": {
+      "monto": 1000
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "estados": {
+     "900": "guardado"
+    },
+    "derivado": false
+   }
+  },
+  {
+   "id": "P8",
+   "tanda": "AP1",
+   "nombre": "Le sobró plata (para aprobar) y pregunta por su saldo → 'el equipo lo está revisando'",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO",
+        1000,
+        1
+       ]
+      ],
+      "pagado": {
+       "monto": 1000
+      }
+     }
+    ],
+    "clienta": {
+     "saldoPend": [
+      {
+       "id": "spprueba",
+       "monto": 300,
+       "motivo": "Sobró de un pago (prueba)",
+       "creado": "__AHORA__"
+      }
+     ]
+    }
+   },
+   "pasos": [
+    {
+     "texto": "tengo saldo a favor?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)equipo lo est[aá] revisando"
+    ],
+    "no_contiene": [
+     "(?i)no ten[eé]s saldo"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "P9",
+   "tanda": "AP1",
+   "nombre": "Pago en revisión y pregunta → 'el equipo lo está confirmando', no nombra a Yanaina",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO",
+        1000,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "te pagué",
+     "comprobante": {
+      "monto": 1000
+     },
+     "cfg": {
+      "cuentasSuspendidas": [
+       "BROU"
+      ]
+     }
+    },
+    {
+     "texto": "y? ya lo vieron?",
+     "cfg": {
+      "cuentasSuspendidas": [
+       "BROU"
+      ]
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "Yanaina"
+    ]
+   }
+  },
+  {
+   "id": "P10",
+   "tanda": "AP1",
+   "nombre": "Dos pedidos sin pagar y paga justo uno (no el último) → se marca ese, sin dejarlo a cuenta",
+   "fixture": {
+    "total_mandado": true,
+    "pedidos": [
+     {
+      "num": 21,
+      "prendas": [
+       [
+        "VESTIDO",
+        990,
+        1
+       ]
+      ]
+     },
+     {
+      "num": 32,
+      "prendas": [
+       [
+        "BERMUDA",
+        1390,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "ahí pagué el vestido",
+     "comprobante": {
+      "monto": 990
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "estados": {
+     "21": "listo",
+     "32": "pendiente"
+    },
+    "derivado": false
+   }
+  }
+ ]
+}
