@@ -283,7 +283,7 @@
   {
    "id": "P9",
    "tanda": "AP1",
-   "nombre": "Pago en revisión y pregunta → 'el equipo lo está confirmando', no nombra a Yanaina",
+   "nombre": "Cuenta suspendida: va a revisión y le dice 'el equipo', no nombra a Yanaina (después del pase Mabel se calla, por eso un solo paso)",
    "fixture": {
     "total_mandado": true,
     "pedidos": [
@@ -301,18 +301,10 @@
    },
    "pasos": [
     {
-     "texto": "te pagué",
+     "texto": "te pagué, ya lo vieron?",
      "comprobante": {
       "monto": 1000
      },
-     "cfg": {
-      "cuentasSuspendidas": [
-       "BROU"
-      ]
-     }
-    },
-    {
-     "texto": "y? ya lo vieron?",
      "cfg": {
       "cuentasSuspendidas": [
        "BROU"
@@ -322,9 +314,13 @@
    ],
    "espera": {
     "envia": true,
+    "contiene": [
+     "equipo"
+    ],
     "no_contiene": [
      "Yanaina"
-    ]
+    ],
+    "derivado": true
    }
   },
   {
