@@ -12,7 +12,9 @@
 
   function pendientes() {
     const out = [];
-    for (const c of DB.clientes) for (const x of (c.cambiosPend || [])) if (x && EST[x.estado]) out.push({ c, x });
+    // 25/12 (Yoan): solo los que ya tienen el comprobante de envío de la clienta (en camino, o llegó después de eso).
+    // Los "esperando" y los de tienda siguen en la ficha (Mabel los usa para reconocer el comprobante), pero no se listan.
+    for (const c of DB.clientes) for (const x of (c.cambiosPend || [])) if (x && (x.estado === 'en_camino' || (x.estado === 'llego' && x.enCamino))) out.push({ c, x });
     return out.sort((a, b) => String(a.x.creado || '').localeCompare(String(b.x.creado || '')));
   }
   // 19/12 (Yoan): el saldo a favor se crea SOLO acá. Lo que sobra de un pago (Mabel o Pagos) queda en c.saldoPend hasta que el equipo lo aprueba.
@@ -64,7 +66,7 @@
           <button class="b sm pri" data-act="cbtConcretar" data-c="${c.id}" data-x="${x.id}">✅ Concretar</button>
           <button class="b sm" data-act="cbtDescartar" data-c="${c.id}" data-x="${x.id}" title="No se hace el cambio">✖</button>
         </div></div>`;
-    }).join('') : (htmlDm ? '' : '<div class="empty">No hay cambios pendientes 🎉</div>'));
+    }).join('') : (htmlDm ? '' : '<div class="empty">No hay cambios con comprobante de envío 🎉</div>'));
     const c = UI.cbt.cli && cliById(UI.cbt.cli);
     $('#cbt-saldo-cli').innerHTML = c ? `<div class="small mt">Clienta: <b>${esc(c.nombre)}</b> · saldo a favor actual ${fmt(+c.saldoFavor || 0)}</div>` : '';
     $('#cbt-saldo-form').hidden = !c;
