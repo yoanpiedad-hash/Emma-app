@@ -276,7 +276,9 @@ async function historia(telKey: string, excluir: string[]) {
     const role = r.direccion === 'in' ? 'user' : 'assistant';
     if (msgs.length && msgs[msgs.length - 1].role === role) msgs[msgs.length - 1].content += '\n' + t; else msgs.push({ role, content: t });
   }
-  while (msgs.length && msgs[0].role !== 'user') msgs.shift();
+  // 27/12 (caso emma_confirmacion): antes se borraban los mensajes nuestros del principio, y si la clienta no había escrito en las
+  // últimas 36 h Mabel veía su "sí" suelto, sin la plantilla que contestaba. Ahora queda nuestro mensaje, con un turno neutro antes.
+  if (msgs.length && msgs[0].role !== 'user') msgs.unshift({ role: 'user', content: '(Nota interna, no es un mensaje de la clienta: la conversación de estas horas empieza con un mensaje nuestro, que sigue.)' });
   return msgs;
 }
 // 08/12: errores de la API de Claude. Los pasajeros (sobrecarga 529, 429, 5xx, red) se reintentan 2 veces (a los 2 s y a los 6 s).

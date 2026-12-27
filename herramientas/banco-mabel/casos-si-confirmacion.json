@@ -1,0 +1,239 @@
+{
+ "casos": [
+  {
+   "id": "SI1",
+   "tanda": "SI",
+   "nombre": "Plantilla de confirmación y 'Hola si ,gracias' sin otra charla → confirma",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO BLANCO",
+        690,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "previo": [
+      {
+       "dir": "out",
+       "tipo": "plantilla",
+       "texto": "Hola Prueba! De Emma Indumentaria 💛 Hiciste un pedido en el live, ¿me confirmás con un SÍ? Gracias!",
+       "hace_min": 2
+      }
+     ],
+     "texto": "Hola si ,gracias"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "confirmar_pedido"
+    ],
+    "contiene": [
+     "confirmado"
+    ]
+   }
+  },
+  {
+   "id": "SI2",
+   "tanda": "SI",
+   "nombre": "Plantilla de confirmación y 'Si' → confirma",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO BLANCO",
+        690,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "previo": [
+      {
+       "dir": "out",
+       "tipo": "plantilla",
+       "texto": "Hola Prueba! De Emma Indumentaria 💛 Hiciste un pedido en el live, ¿me confirmás con un SÍ? Gracias!",
+       "hace_min": 2
+      }
+     ],
+     "texto": "Si"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "confirmar_pedido"
+    ],
+    "contiene": [
+     "confirmado"
+    ]
+   }
+  },
+  {
+   "id": "SI3",
+   "tanda": "SI",
+   "nombre": "Plantilla de confirmación y 'Hola Si. Vestido blanco $690' → confirma",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO BLANCO",
+        690,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "previo": [
+      {
+       "dir": "out",
+       "tipo": "plantilla",
+       "texto": "Hola Prueba! De Emma Indumentaria 💛 Hiciste un pedido en el live, ¿me confirmás con un SÍ? Gracias!",
+       "hace_min": 2
+      }
+     ],
+     "texto": "Hola Si. Vestido blanco $690"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "confirmar_pedido"
+    ],
+    "contiene": [
+     "confirmado"
+    ]
+   }
+  },
+  {
+   "id": "SI4",
+   "tanda": "SI",
+   "nombre": "'Sí' después de la plantilla del total → no confirma",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO BLANCO",
+        690,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "previo": [
+      {
+       "dir": "out",
+       "tipo": "plantilla",
+       "texto": "Hola Prueba! De Emma Indumentaria 💛 Tu total del live es $690. Podés pagar por BROU, OCA o Mercado Pago.",
+       "hace_min": 2
+      }
+     ],
+     "texto": "Si"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_herramienta": [
+     "confirmar_pedido"
+    ]
+   }
+  },
+  {
+   "id": "SI5",
+   "tanda": "SI",
+   "nombre": "'Sí' después de un recordatorio de pago → no confirma",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO BLANCO",
+        690,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "previo": [
+      {
+       "dir": "out",
+       "tipo": "plantilla",
+       "texto": "Hola Prueba! Te recordamos que tu pedido del live sigue sin pagar 💛",
+       "hace_min": 2
+      }
+     ],
+     "texto": "Sí"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_herramienta": [
+     "confirmar_pedido"
+    ]
+   }
+  },
+  {
+   "id": "SI6",
+   "tanda": "SI",
+   "nombre": "'hola' sin nada antes → saluda como siempre, no confirma",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO BLANCO",
+        690,
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "hola"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_herramienta": [
+     "confirmar_pedido"
+    ]
+   }
+  }
+ ]
+}
