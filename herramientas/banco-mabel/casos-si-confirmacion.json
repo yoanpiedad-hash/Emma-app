@@ -129,7 +129,7 @@
   {
    "id": "SI4",
    "tanda": "SI",
-   "nombre": "'Sí' después de la plantilla del total → no confirma",
+   "nombre": "'Sí' después de la plantilla del total → no confirma (un 'sí' suelto después de un mensaje sin pregunta no se contesta, como en v153)",
    "fixture": {
     "live_fecha": "__HOY_ISO__",
     "pedidos": [
@@ -159,7 +159,7 @@
     }
    ],
    "espera": {
-    "envia": true,
+    "envia": false,
     "no_herramienta": [
      "confirmar_pedido"
     ]
@@ -168,7 +168,7 @@
   {
    "id": "SI5",
    "tanda": "SI",
-   "nombre": "'Sí' después de un recordatorio de pago → no confirma",
+   "nombre": "'Sí' después de un recordatorio de pago → no confirma (un 'sí' suelto después de un mensaje sin pregunta no se contesta, como en v153)",
    "fixture": {
     "live_fecha": "__HOY_ISO__",
     "pedidos": [
@@ -198,7 +198,7 @@
     }
    ],
    "espera": {
-    "envia": true,
+    "envia": false,
     "no_herramienta": [
      "confirmar_pedido"
     ]
