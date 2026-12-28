@@ -1,0 +1,175 @@
+{
+ "casos": [
+  {
+   "id": "NM1",
+   "tanda": "NM",
+   "nombre": "'Soy clienta' + 'Soy baby prueba' → busca el segundo, vincula y confirma",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "fecha_pago": "__MANANA_ISO__",
+    "pedidos": [
+     {
+      "num": 901,
+      "sin_tel_nombre": "baby prueba",
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ]
+     }
+    ],
+    "sin_ficha": true
+   },
+   "pasos": [
+    {
+     "texto": [
+      "Soy clienta",
+      "Soy baby prueba"
+     ],
+     "cfg": {
+      "vivoPrueba": true
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "vincular_pedido"
+    ],
+    "campos": {
+     "901": {
+      "confirmado": "."
+     }
+    },
+    "contiene": [
+     "(?i)confirm"
+    ]
+   }
+  },
+  {
+   "id": "NM2",
+   "tanda": "NM",
+   "nombre": "'Hola soy Guadalupe' + 'La del vestido negro' → busca Guadalupe",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "fecha_pago": "__MANANA_ISO__",
+    "pedidos": [
+     {
+      "num": 901,
+      "sin_tel_nombre": "Guadalupe Prueba",
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ]
+     }
+    ],
+    "sin_ficha": true
+   },
+   "pasos": [
+    {
+     "texto": [
+      "Hola soy Guadalupe",
+      "La del vestido negro"
+     ],
+     "cfg": {
+      "vivoPrueba": true
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "vincular_pedido"
+    ]
+   }
+  },
+  {
+   "id": "NM3",
+   "tanda": "NM",
+   "nombre": "'Soy clienta' solo → no busca 'clienta'",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "fecha_pago": "__MANANA_ISO__",
+    "pedidos": [
+     {
+      "num": 901,
+      "sin_tel_nombre": "Clienta Prueba",
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ]
+     }
+    ],
+    "sin_ficha": true
+   },
+   "pasos": [
+    {
+     "texto": "Soy clienta",
+     "cfg": {
+      "vivoPrueba": true
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_herramienta": [
+     "vincular_pedido"
+    ],
+    "campos": {
+     "901": {
+      "confirmado": ""
+     }
+    }
+   }
+  },
+  {
+   "id": "NM4",
+   "tanda": "NM",
+   "nombre": "Un solo nombre sin pedido → queda en espera, como hoy",
+   "fixture": {
+    "live_fecha": "__HOY_ISO__",
+    "fecha_pago": "__MANANA_ISO__",
+    "pedidos": [
+     {
+      "num": 901,
+      "sin_tel_nombre": "Otra Persona",
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ]
+     }
+    ],
+    "sin_ficha": true
+   },
+   "pasos": [
+    {
+     "texto": "Hola soy Ximena",
+     "cfg": {
+      "vivoPrueba": true
+     }
+    }
+   ],
+   "espera": {
+    "herramienta": [
+     "vincular_pedido"
+    ],
+    "campos": {
+     "901": {
+      "confirmado": ""
+     }
+    }
+   }
+  }
+ ]
+}

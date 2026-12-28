@@ -440,7 +440,9 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
     try {
       const fv = liveActivo || await vivoReciente(ctx, cfg);
       const tiene = (estado?.pedidos_abiertos || []).some((p: any) => p.fecha_live === fv);
-      let nom = fv && !tiene ? ctx.textos.map(nombreCandidato).find(Boolean) : null;
+      // 27/12 (caso del vivo 27/12: "soy clienta" y después el usuario real): antes se tomaba solo el primer nombre del lote. Ahora se juntan todos.
+      const cands = fv && !tiene ? [...new Set(ctx.textos.map(nombreCandidato).filter(Boolean) as string[])] : [];
+      let nom: string | null = cands.length ? cands[cands.length - 1] : null;
       // 18/12 (tanda 2): el equipo le preguntó el usuario desde el celular ("¿tu usuario es govaa26?") y ella contesta que sí → se busca ese
       const norm = (x: string) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
       if (fv && !tiene && !nom && ctx.textos.some((x) => /^(s[i]+p?|si+ soy( yo)?|soy yo|esa soy( yo)?|ese|esa|es ese|correcto|exacto|eso|asi es)( bella| gracias| si+)?$/.test(norm(x)))) {
@@ -452,8 +454,24 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
       }
       if (nom) {
         const ts = String(lote[0]?.creado || new Date().toISOString());
-        const r: any = await vincularPedido(ctx, { nombre: nom, confirmar: true, ts });
-        tr.herr.push({ nombre: 'vincular_pedido', datos: { nombre: nom, antes_del_modelo: true }, resultado: corto(r) });
+        // 27/12: con varios nombres se prueban todos (del más nuevo al más viejo) sin dejar la búsqueda en espera; el primero que da algo queda.
+        // Si ninguno aparece, se deja en espera el último dicho con "soy / me llamo / mi usuario" (o el último nombre).
+        let r: any = null;
+        if (cands.length > 1) {
+          for (const n of cands.slice().reverse()) {
+            const rr: any = await vincularPedido(ctx, { nombre: n, confirmar: true, ts, reintento: true });
+            tr.herr.push({ nombre: 'vincular_pedido', datos: { nombre: n, antes_del_modelo: true, sin_espera: true }, resultado: corto(rr) });
+            if (rr?.ok || rr?.derivado || rr?.varios_genericos) { r = rr; nom = n; break; }
+          }
+          if (!r) {
+            const expl = ctx.textos.filter((x) => /(?:^|[\s,.!¡])(?:soy|me llamo|mi nombre es|mi usuari[oa]|mi user|estoy (?:x|por))\s/i.test(String(x || ''))).map(nombreCandidato).filter(Boolean) as string[];
+            nom = expl.length ? expl[expl.length - 1] : cands[cands.length - 1];
+          }
+        }
+        if (!r) {
+          r = await vincularPedido(ctx, { nombre: nom, confirmar: true, ts });
+          tr.herr.push({ nombre: 'vincular_pedido', datos: { nombre: nom, antes_del_modelo: true }, resultado: corto(r) });
+        }
         if (r?.ok) {
           estado = await buscarPedido(ctx);
           vincTxt = r.confirmado ? 'PEDIDO ENCONTRADO: se presentó como "' + nom + '" y el sistema ya le puso su número al pedido #' + r.pedido + ' y lo confirmó. Contestá corto: "¡Gracias por confirmar tu pedido bella! 🫶" (con la presentación si es tu primer mensaje de hoy). No digas que lo buscaste ni le pases el total; si además preguntó otra cosa, contestala. No llames vincular_pedido.'
