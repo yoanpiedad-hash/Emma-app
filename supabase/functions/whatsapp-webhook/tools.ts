@@ -634,7 +634,7 @@ export function pausaTexto(cfg: any) {
  *  el pago y el momento en que quedó cargada la cadetería (p.entregaDesde, lo guarda guardar_entrega). Si ya llegaron las 9 del día
  *  prometido y el pedido no salió (no está en Grisal), no se promete otro día: lo confirma el equipo. Los guardados no entran acá. */
 export function salidaDelPedido(p: any, tipo: string, agencia: string, cfg: any = {}) {
-  const base = [p?.pago?.fecha, tipo === 'cadeteria' ? p?.entregaDesde : null].filter(Boolean).map(String).sort().pop() || null;
+  const base = [p?.pago?.fecha, tipo === 'cadeteria' ? p?.entregaDesde : null, p?.salioDeGuardado?.ts].filter(Boolean).map(String).sort().pop() || null;
   const sp: any = salidaPrevista(tipo, agencia, base, cfg);
   if (tipo !== 'cadeteria' || !sp?.iso || p?.estado === 'guardado') return sp;
   const hoy = hoyUY(), hora = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
@@ -850,7 +850,7 @@ export const frasePase = (ctx?: { ausente?: boolean; vivo?: boolean } | null, ca
 // Frases de pase (la vieja sigue en el historial): para no repetirla y para sacarla cuando el pase va en silencio.
 export const RE_PASE = /(ya le aviso a yanaina|ya se lo paso a yanaina|lo tiene que responder alguien del equipo|ya se lo paso y te contestan|contame en un mensaje qu[eé] necesit[aá]s|le avisamos a yharol)/i;
 // 26/11 (caso #24): frases propias de un motivo que también cuentan como "ya se le avisó del pase".
-export const RE_AVISO_PROPIO = /(ya no la estamos usando|le paso tu comprobante a yanaina|te paso con yanaina|lo consulto con yanaina|yanaina te (confirma|escribe|contesta)|el equipo te confirma|se lo paso al equipo)/i;
+export const RE_AVISO_PROPIO = /(ya no la estamos usando|le paso tu comprobante a yanaina|te paso con yanaina|lo consulto con yanaina|yanaina te (confirma|escribe|contesta)|el equipo te confirma|se lo paso al equipo|lo reviso con el equipo)/i;
 // 26/11: ¿salió alguna frase de pase (o la frase propia del motivo) desde `desde`? Si no, el pase quedó sin aviso.
 export async function seAvisoDesde(telKey: string, desde: string, frase = '') {
   const { data } = await sb.from('mabel_mensajes').select('texto').eq('tel_key', telKey).eq('direccion', 'out').gte('creado', desde).limit(40);

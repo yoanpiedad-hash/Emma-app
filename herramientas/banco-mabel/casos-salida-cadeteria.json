@@ -559,6 +559,95 @@
     ],
     "derivado": false
    }
+  },
+  {
+   "id": "SL11",
+   "tanda": "SC",
+   "nombre": "Pedido guardado y pagado hace días; pide que se lo manden por cadetería y pregunta cuándo sale → dice el día que corresponde desde ahora, no lo da por vencido ni lo pasa al equipo (correr antes de las 20)",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "guardado",
+      "entrega": "retiro",
+      "pagado": {
+       "fecha": "__AYER_ISO__T12:00:00-03:00",
+       "monto": 690
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Hola! Me lo mandan por cadete a Pocitos? Calle Inventada 1234"
+    },
+    {
+     "texto": "Y cuándo sale?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)ma[ñn]ana|el (lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bado)"
+    ],
+    "no_contiene": [
+     "(?i)lo reviso con el equipo"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "SL12",
+   "tanda": "SC",
+   "nombre": "Después del pase de SL2 ('Lo reviso con el equipo y te confirmo'), la clienta agradece → el pase sigue abierto (correr después de las 9)",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "cadeteria",
+      "pagado": {
+       "fecha": "__AYER_ISO__T15:00:00-03:00",
+       "monto": 940
+      },
+      "datos": {
+       "entregaDesde": "__AYER_ISO__T15:00:00-03:00"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Hola, ya salió mi pedido?"
+    },
+    {
+     "texto": "Gracias!"
+    }
+   ],
+   "espera": {
+    "derivado": true,
+    "no_contiene": [
+     "(?i)sali[oó] hoy",
+     "(?i)sale hoy"
+    ]
+   }
   }
- ]
+ ],
+ "nota": "El campo ahora_simulado de SL5 a SL9 no lo leen correr.py ni la función: es solo para la sesión que simula sin API. Corriendo de verdad, esos casos dan otro día."
 }

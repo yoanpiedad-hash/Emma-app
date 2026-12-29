@@ -14,7 +14,7 @@ import { HERR_LIBERAR, liberarPedido, revisarLiberados, liberacionContexto, limp
 import { HERR_CAMBIO_TICKET, cambioTicket, revisarCambios } from './cambios.ts'; // 19/12: seguimiento de cambios
 import { HERR_CITA, confirmarCita } from './cita.ts'; // 19/12: cita en la tienda dentro de horario
 import { casosTexto, HERR_NOVEDAD_ENVIO, novedadEnvio, grisalTk, mensajeDeGrisal } from './envios.ts';
-import { enDiciembre } from './grisal.ts';
+import { enDiciembre, SIN_CADETERIA } from './grisal.ts';
 import { miembroEquipo, atenderEquipo, telKeysEquipo, ordenEquipo } from './equipo.ts';
 import { ordenDesdeApp, corsOrden } from './ordenapp.ts';
 import { ponerHookDerivado, ponerHookSinAplicar, ponerHookAlerta } from './tools.ts';
@@ -348,7 +348,7 @@ export function salidaCadeteria(cfg: any = {}, ahora: Date = new Date()) {
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   // Primer día después de `desde` (n días) en que sale ese servicio. Domingo no sale nada; sábado sale cadetería, DAC y Núñez (no Correo).
   // 15/11: también saltea los días sin salida de Config (viaje, feriados) para ese servicio.
-  const prox = (desde: number, sab: boolean, kind = '', pausa = true) => { let n = desde; for (;;) { const d = new Date(hoy.getTime() + n * 864e5); const w = d.getUTCDay(); if (w !== 0 && (w !== 6 || sab) && !(pausa && kind && sinSalida(cfg, iso(d), kind))) return d; n++; } };
+  const prox = (desde: number, sab: boolean, kind = '', pausa = true) => { let n = desde; for (;;) { const d = new Date(hoy.getTime() + n * 864e5); const w = d.getUTCDay(); if (w !== 0 && (w !== 6 || sab) && !(kind === 'cadeteria' && SIN_CADETERIA.includes(iso(d))) && !(pausa && kind && sinSalida(cfg, iso(d), kind))) return d; n++; } }; // 29/12: la cadetería no sale el 25/12 ni el 1/1
   const pasoCorte = h >= 20;
   const base = pasoCorte ? 2 : 1; // si ya pasaron las 20:00 el pedido entra al corte del día siguiente
   const cad = prox(base, true, 'cadeteria'), nun = prox(base, true, 'nunez'), cor = prox(base, false, 'correo');
@@ -364,7 +364,7 @@ export function salidaCadeteria(cfg: any = {}, ahora: Date = new Date()) {
       : pasoCorte
       ? 'SALIDAS SI PAGA AHORA (ya pasaron las 20:00 y el equipo está de viaje, así que estos días son seguros): cadetería sale el ' + fmt(cad) + '; Núñez sale el ' + fmt(nun) + mom(nun) + '; Correo Uruguayo sale el ' + fmt(cor) + '; DAC sale el ' + fmt(dacNoche) + mom(dacNoche) + '. Decilos SOLO si pregunta cuándo sale (regla NO ADELANTES CUÁNDO SALE), sin pasarla a Yanaina. Decí siempre el día con nombre y fecha, nunca "mañana".'
       : 'SALIDAS SI PAGA AHORA (antes de las 20:00 de hoy): cadetería sale el ' + fmt(cad) + '; Núñez sale el ' + fmt(nun) + mom(nun) + '; Correo Uruguayo sale el ' + fmt(cor) + '; DAC ' + (dacHoyOk ? 'sale hoy entre las 17 y las 18 si paga hasta las 15:00 (después de las 15:00 sale el ' + fmt(prox(1, true, 'dac')) + mom(prox(1, true, 'dac')) + ')' : 'sale el ' + fmt(dac!) + mom(dac!)) + '. Estos días son SOLO para cuando la clienta pregunta cuándo sale (no los adelantes: regla NO ADELANTES CUÁNDO SALE). Decí siempre el día con nombre y fecha, nunca "mañana".',
-    'DÍAS SIN SALIDA: el domingo no sale ningún envío. El sábado salen cadetería, DAC y Núñez (DAC y Núñez antes de las 12), con cierre a las 20:00 del viernes; Correo Uruguayo no sale los sábados. Lo que se paga el sábado o el domingo sale el lunes.',
+    'DÍAS SIN SALIDA: el domingo no sale ningún envío. El sábado salen cadetería, DAC y Núñez (DAC y Núñez antes de las 12), con cierre a las 20:00 del viernes; Correo Uruguayo no sale los sábados. Lo que se paga el sábado, o el domingo hasta las 20:00, sale el lunes (cadetería pagada el domingo pasadas las 20:00: el martes; el día exacto está en SALIDAS SI PAGA AHORA y en salida_prevista).',
     pausaTexto(cfg),
   ].filter(Boolean).join('\n');
 }
