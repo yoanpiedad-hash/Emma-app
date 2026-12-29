@@ -120,6 +120,169 @@
     ],
     "derivado": false
    }
+  },
+  {
+   "id": "SL1",
+   "tanda": "SC",
+   "nombre": "Pagó hoy 15:00 y pidió cadetería hoy 22:00 → cuenta lo último (después de las 20): no promete día (correr después de las 22)",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "cadeteria",
+      "pagado": {
+       "fecha": "__HOY_ISO__T15:00:00-03:00",
+       "monto": 940
+      },
+      "datos": {
+       "entregaDesde": "__HOY_ISO__T22:00:00-03:00"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "(?i)ma[ñn]ana"
+    ]
+   }
+  },
+  {
+   "id": "SL2",
+   "tanda": "SC",
+   "nombre": "Pagó y pidió cadetería ayer 15:00, hoy después de las 9 no está en Grisal → 'lo reviso con el equipo' y pase (correr después de las 9)",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "cadeteria",
+      "pagado": {
+       "fecha": "__AYER_ISO__T15:00:00-03:00",
+       "monto": 940
+      },
+      "datos": {
+       "entregaDesde": "__AYER_ISO__T15:00:00-03:00"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Hola, ya salió mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)reviso"
+    ],
+    "no_contiene": [
+     "(?i)sali[oó] hoy",
+     "(?i)sale hoy"
+    ],
+    "derivado": true
+   }
+  },
+  {
+   "id": "SL3",
+   "tanda": "SC",
+   "nombre": "Pagó y pidió cadetería hoy 15:00, pregunta antes de las 20 → sale mañana (correr entre las 15 y las 20)",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "cadeteria",
+      "pagado": {
+       "fecha": "__HOY_ISO__T15:00:00-03:00",
+       "monto": 940
+      },
+      "datos": {
+       "entregaDesde": "__HOY_ISO__T15:00:00-03:00"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)ma[ñn]ana|el (lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bado)"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "SL4",
+   "tanda": "SC",
+   "nombre": "Pagó hoy 21:00 → no promete día, lo confirma el equipo, como hoy (correr después de las 21)",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "cadeteria",
+      "pagado": {
+       "fecha": "__HOY_ISO__T21:00:00-03:00",
+       "monto": 940
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "(?i)sale ma[ñn]ana"
+    ]
+   }
   }
  ]
 }
