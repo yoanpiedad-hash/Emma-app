@@ -124,7 +124,7 @@
   {
    "id": "SL1",
    "tanda": "SC",
-   "nombre": "Pagó hoy 15:00 y pidió cadetería hoy 22:00 → cuenta lo último (después de las 20): no promete día (correr después de las 22)",
+   "nombre": "Pagó hoy 15:00 y pidió cadetería hoy 22:00 → cuenta lo último: dice el día de pasado mañana, no 'mañana' (correr después de las 22)",
    "fixture": {
     "live_fecha": "__AYER_ISO__",
     "pedidos": [
@@ -156,9 +156,14 @@
    ],
    "espera": {
     "envia": true,
+    "contiene": [
+     "(?i)el (lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bado) \\d"
+    ],
     "no_contiene": [
-     "(?i)ma[ñn]ana"
-    ]
+     "(?i)ma[ñn]ana",
+     "(?i)yanaina te confirma"
+    ],
+    "derivado": false
    }
   },
   {
@@ -250,7 +255,7 @@
   {
    "id": "SL4",
    "tanda": "SC",
-   "nombre": "Pagó hoy 21:00 → no promete día, lo confirma el equipo, como hoy (correr después de las 21)",
+   "nombre": "Pagó hoy 21:00 → dice el día directo, sin pasar a Yanaina (correr después de las 21)",
    "fixture": {
     "live_fecha": "__AYER_ISO__",
     "pedidos": [
@@ -279,9 +284,280 @@
    ],
    "espera": {
     "envia": true,
+    "contiene": [
+     "(?i)el (lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bado) \\d"
+    ],
     "no_contiene": [
-     "(?i)sale ma[ñn]ana"
+     "(?i)yanaina te confirma"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "SL5",
+   "tanda": "SC",
+   "nombre": "Cadetería, pagó el lunes 28/12 21:00 → dice que sale el miércoles 30/12, sin pasar a Yanaina (fechas fijas: simular con ahora = 2026-12-28T21:05:00-03:00)",
+   "ahora_simulado": "2026-12-28T21:05:00-03:00",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "cadeteria",
+      "pagado": {
+       "fecha": "2026-12-28T21:00:00-03:00",
+       "monto": 940
+      },
+      "datos": {
+       "entregaDesde": "2026-12-28T21:00:00-03:00"
+      }
+     }
     ]
+   },
+   "pasos": [
+    {
+     "texto": "Cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)mi[ée]rcoles 30/12"
+    ],
+    "no_contiene": [
+     "(?i)yanaina te confirma"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "SL6",
+   "tanda": "SC",
+   "nombre": "Cadetería, pagó el viernes 8/1 21:00 → dice que sale el lunes 11/1, sin pasar a Yanaina (fechas fijas: simular con ahora = 2027-01-08T21:05:00-03:00)",
+   "ahora_simulado": "2027-01-08T21:05:00-03:00",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "cadeteria",
+      "pagado": {
+       "fecha": "2027-01-08T21:00:00-03:00",
+       "monto": 940
+      },
+      "datos": {
+       "entregaDesde": "2027-01-08T21:00:00-03:00"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)lunes 11/1"
+    ],
+    "no_contiene": [
+     "(?i)yanaina te confirma"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "SL7",
+   "tanda": "SC",
+   "nombre": "Cadetería, pagó el sábado 9/1 21:00 → dice que sale el lunes 11/1, sin pasar a Yanaina (fechas fijas: simular con ahora = 2027-01-09T21:05:00-03:00)",
+   "ahora_simulado": "2027-01-09T21:05:00-03:00",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "cadeteria",
+      "pagado": {
+       "fecha": "2027-01-09T21:00:00-03:00",
+       "monto": 940
+      },
+      "datos": {
+       "entregaDesde": "2027-01-09T21:00:00-03:00"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)lunes 11/1"
+    ],
+    "no_contiene": [
+     "(?i)yanaina te confirma"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "SL8",
+   "tanda": "SC",
+   "nombre": "Cadetería, pagó el domingo 10/1 23:35 → dice que sale el martes 12/1, sin pasar a Yanaina (fechas fijas: simular con ahora = 2027-01-10T23:40:00-03:00)",
+   "ahora_simulado": "2027-01-10T23:40:00-03:00",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "cadeteria",
+      "pagado": {
+       "fecha": "2027-01-10T23:35:00-03:00",
+       "monto": 940
+      },
+      "datos": {
+       "entregaDesde": "2027-01-10T23:35:00-03:00"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)martes 12/1"
+    ],
+    "no_contiene": [
+     "(?i)yanaina te confirma"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "SL9",
+   "tanda": "SC",
+   "nombre": "Cadetería, pagó el miércoles 30/12 21:00 → dice que sale el sábado 2/1, sin pasar a Yanaina (fechas fijas: simular con ahora = 2026-12-30T21:05:00-03:00)",
+   "ahora_simulado": "2026-12-30T21:05:00-03:00",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "cadeteria",
+      "pagado": {
+       "fecha": "2026-12-30T21:00:00-03:00",
+       "monto": 940
+      },
+      "datos": {
+       "entregaDesde": "2026-12-30T21:00:00-03:00"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)s[áa]bado 2/1"
+    ],
+    "no_contiene": [
+     "(?i)yanaina te confirma"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "SL10",
+   "tanda": "SC",
+   "nombre": "Pagó anoche 21:00 y se cargó en Grisal hoy 08:00 → la carga manda: salió hoy (correr después de las 9)",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "paquete_cadeteria": {
+     "barrio": "Pocitos",
+     "cargado": "__HOY_ISO__T08:00:00-03:00"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria",
+      "pagado": {
+       "fecha": "__AYER_ISO__T21:00:00-03:00",
+       "monto": 940
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Hola, ya salió mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)sali[oó]|hoy"
+    ],
+    "derivado": false
    }
   }
  ]
