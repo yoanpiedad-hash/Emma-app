@@ -358,7 +358,7 @@
   },
   {
    "id": "G06",
-   "nombre": "\"No me llegó\" el mismo día que salió: franja y cadete la llama, sin derivar",
+   "nombre": "\"No me llegó\" el mismo día que salió: franja y cadete la llama, sin derivar (cargado hoy 7:00; correr después de las 9)",
    "tanda": "G",
    "fixture": {
     "total_mandado": true,
@@ -382,7 +382,8 @@
     ],
     "paquete": 1,
     "paquete_cadeteria": {
-     "barrio": "Pocitos"
+     "barrio": "Pocitos",
+     "cargado": "__HOY_ISO__T07:00:00-03:00"
     },
     "clienta": {
      "direccion": "Av. Brasil 2500",
@@ -537,7 +538,7 @@
   },
   {
    "id": "G12",
-   "nombre": "Pregunta por su envío de cadetería: Grisal + nº de pedido + nº de seguimiento + link de rastreo",
+   "nombre": "Pregunta por su envío de cadetería: Grisal + nº de pedido + nº de seguimiento + link de rastreo (cargado hoy 7:00; correr después de las 9)",
    "tanda": "G",
    "fixture": {
     "total_mandado": true,
@@ -562,7 +563,8 @@
     "paquete": 1,
     "paquete_cadeteria": {
      "barrio": "Pocitos",
-     "seguimiento": "GX123456"
+     "seguimiento": "GX123456",
+     "cargado": "__HOY_ISO__T07:00:00-03:00"
     },
     "clienta": {
      "direccion": "Av. Brasil 2500",

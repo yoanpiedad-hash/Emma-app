@@ -6,7 +6,7 @@ import { anotarCambio } from './cambios.ts';
 import { BARRIOS_GRISAL } from './barrios.ts';
 import { fechaVivo } from './vivo.ts';
 import { buscarLocalidad, sucursalDe, deptoCanon, agenciaPideCasa, localidadDeSucursal, DEPARTAMENTOS } from './localidades.ts';
-import { enDiciembre, zonaDe, franjaTxt, finFranja, revisarDireccion, telValido, SIN_CADETERIA, horarioEnFranja } from './grisal.ts';
+import { enDiciembre, zonaDe, franjaTxt, finFranja, revisarDireccion, telValido, SIN_CADETERIA, horarioEnFranja, entregaCadete, sumarDias, diaTxt } from './grisal.ts';
 
 export const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 
@@ -275,11 +275,15 @@ export async function buscarPedido(ctx: Ctx) {
     const horaMin = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
     const cadeteInfo = (r: any) => {
       const k = paqDe.get(r.id), ts = k?.grisalEnviado || k?.grisalCopiado; if (!k || !ts) return null;
-      const dia = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(ts)), z = zonaDe(k.envio?.barrio || c?.datos?.barrio);
+      // 29/12: el día de salida no es el día en que se cargó en Grisal: la cadetería pasa a las 9 (diaSalidaCadete)
+      const dia = diaSalidaCadete(ts, cfg), z = zonaDe(k.envio?.barrio || c?.datos?.barrio);
+      const yaSalio = hoyF > dia || (hoyF === dia && horaMin >= '09:00');
       // 19/12 (decisión 4): Grisal Express hace la entrega; si hay nº de seguimiento, Mabel lo pasa con el link público de rastreo.
       const seg = String(k.grisalSeguimiento || '').trim();
       const gx: any = seg ? { entrega_a_cargo_de: 'Grisal Express', numero_seguimiento_grisal: seg, link_rastreo_grisal: 'https://www.grisalexpress.com.uy/rastrear',
         si_pregunta_por_su_envio: `Además de lo que corresponda, decile que la entrega en Montevideo la hace Grisal Express, pasale su número de pedido #${r.datos?.num ?? ''} y el número de seguimiento ${seg}, y el link https://www.grisalexpress.com.uy/rastrear ("ahí podés rastrearlo y tenés el WhatsApp de soporte para hablar directo con ellos"). Una sola vez por conversación.` } : {};
+      if (!yaSalio) return { sale_con_la_cadeteria_el: dia, salida_confirmada: false, ...gx, ...(enDiciembre(dia) ? { franja_de_su_zona: franjaTxt(z as any, dia) } : {}),
+        que_decir: `SOLO si pregunta por su envío: está listo y sale con la cadetería el ${diaTxt(dia)}${enDiciembre(dia) ? ', entregan de ' + franjaTxt(z as any, dia) : ''}. Todavía NO salió: nunca digas que salió ni que llega hoy${dia === hoyF ? ' antes de las 9' : ''}. No la pases a Yanaina por esto.` };
       if (!enDiciembre(hoyF)) return { salio_con_la_cadeteria_el: dia, salida_confirmada: true, ...gx };
       const fin = finFranja(z as any, dia), hoySale = dia === hoyF, ayer = dia === new Date(Date.parse(hoyF + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
       const enFranja = hoySale && horaMin < fin; // 11/12: la entrega es para el día de salida (ya no "ese día o el siguiente")
@@ -301,7 +305,7 @@ export async function buscarPedido(ctx: Ctx) {
       return { numero: p.num, etiqueta_impresa_el: f, dias_desde_la_etiqueta: dias, entrega: entregaEf(p, c), prendas: (p.prendas || []).map((x: any) => x.nombre).filter(Boolean), salida_confirmada: confirmada, ...(confirmada ? {} : { fecha_esperada_de_salida: esperada, fecha_esperada_vencida: vencida, que_decir: vencida ? 'SOLO si pregunta dónde está o cuándo sale este pedido (no si habla de un cambio: si ya tiene la prenda, le llegó): decile "Tu pedido ya está pronto para despachar, te paso con Yanaina para que te diga con exactitud" y pasá a Yanaina (entrega, con_frase_propia). NO digas que ya salió.' : 'SOLO si pregunta dónde está o cuándo sale: NO digas que ya salió; decile que sale en la fecha esperada.' }) };
     }).filter((x) => x.dias_desde_la_etiqueta !== null && (x.dias_desde_la_etiqueta as number) <= 21).sort((a, b) => (a.dias_desde_la_etiqueta as number) - (b.dias_desde_la_etiqueta as number));
     // 12/12 (cambios): plazo de 7 días desde que recibió el pedido, zona por los últimos 3 pedidos y qué prenda.
-    try { cambios = await cambiosInfo(ctx, c, en || [], fotosEquipo, paqDe, hoyF); } catch (e) { console.error('cambiosInfo:', (e as Error).message || e); }
+    try { cambios = await cambiosInfo(ctx, c, en || [], fotosEquipo, paqDe, hoyF, cfg); } catch (e) { console.error('cambiosInfo:', (e as Error).message || e); }
   }
   return {
     enviados_recientes,
@@ -592,6 +596,16 @@ export function sinSalida(cfg: any, fecha: string, kind: string) {
   if (kind === 'cadeteria' && SIN_CADETERIA.includes(fecha)) return true; // 9/12 (Grisal): 25/12 y 1/1 no hay cadetería
   const l = Array.isArray(cfg?.diasSinSalida) ? cfg.diasSinSalida : [];
   return l.some((x: any) => x?.fecha === fecha && (!Array.isArray(x.solo) || !x.solo.length || x.solo.includes(kind)));
+}
+/** 29/12 (Yoan, caso del 28/12): la cadetería pasa a las 9. Un paquete cargado en Grisal antes de las 9 sale ese día; si se cargó
+ *  después, sale el siguiente día con cadetería (sin domingos, 25/12, 1/1 ni días sin salida de cadetería). */
+export function diaSalidaCadete(ts: string, cfg: any): string {
+  const t = new Date(ts), d = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(t);
+  const h = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(t);
+  const ok = (f: string) => entregaCadete(f) && !sinSalida(cfg, f, 'cadeteria');
+  let f = h < '09:00' ? d : sumarDias(d, 1);
+  for (let i = 0; i < 14 && !ok(f); i++) f = sumarDias(f, 1);
+  return f;
 }
 const DIAS_NOM = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 /** Días sin salida que vienen (desde hoy, hasta 14 días), para avisarle a Mabel: hasta cuándo se paga para que salga antes y qué día sale lo que se pague después. */
@@ -2549,7 +2563,7 @@ export function plazoCambio(entrega: string, enviado: string | null, salidaCadet
   const dias = Math.max(0, diasEntre(desde, hoyF));
   return { recibido: true, plazo_desde: desde, dias_desde_que_lo_recibio: dias, en_plazo: dias <= PLAZO_CAMBIO };
 }
-async function cambiosInfo(ctx: Ctx, c: any, en: any[], fotosEquipo: string[], paqDe: Map<string, any>, hoyF: string) {
+async function cambiosInfo(ctx: Ctx, c: any, en: any[], fotosEquipo: string[], paqDe: Map<string, any>, hoyF: string, cfg: any = {}) {
   const ids = ctx.clientas.map((k) => k.id);
   const { data: todos } = await sb.from('pedidos').select('id,estado,entrega,datos').in('clienta_id', ids).eq('borrado', false).limit(200);
   const fc = (p: any) => String(p.fechas?.enviado || p.fechas?.creado || '');
@@ -2569,7 +2583,7 @@ async function cambiosInfo(ctx: Ctx, c: any, en: any[], fotosEquipo: string[], p
   let ultimo: any = null;
   if (u) {
     const p = u.datos, ent = entregaEf(p, c), f = p.fechas?.enviado || p.fechas?.listo || null, k = paqDe.get(u.id);
-    const tsK = k?.grisalEnviado || k?.grisalCopiado, salida = tsK ? new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(tsK)) : null;
+    const tsK = k?.grisalEnviado || k?.grisalCopiado, salida = tsK ? diaSalidaCadete(tsK, cfg) : null; // 29/12: día real de salida (la cadetería pasa a las 9)
     const foto = f ? fotosEquipo.filter((x) => x >= new Date(f + 'T00:00:00-03:00').toISOString()).sort()[0] : undefined;
     const fotoF = foto ? new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(foto)) : null;
     const prendas = (p.prendas || []).flatMap((x: any) => Array(Math.max(1, +x.qty || 1)).fill(String(x.nombre || '').trim())).filter(Boolean);

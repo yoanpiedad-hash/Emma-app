@@ -1,0 +1,125 @@
+{
+ "casos": [
+  {
+   "id": "SC1",
+   "tanda": "SC",
+   "nombre": "Cargado en Grisal hoy 14:20 y pregunta a la noche → sale mañana, nunca 'salió hoy' (correr después de las 14:20)",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria",
+      "pagado": true
+     }
+    ],
+    "paquete": 1,
+    "paquete_cadeteria": {
+     "barrio": "Pocitos",
+     "cargado": "__HOY_ISO__T14:20:00-03:00"
+    }
+   },
+   "pasos": [
+    {
+     "texto": "Hola, mi pedido llega hoy?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "(?i)sali[oó] hoy",
+     "(?i)llega hoy"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "SC2",
+   "tanda": "SC",
+   "nombre": "Cargado ayer 14:20 y hoy antes de la franja dice que no le llegó → salió hoy, franja, sin derivar (correr entre las 9 y las 17)",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria",
+      "pagado": true
+     }
+    ],
+    "paquete": 1,
+    "paquete_cadeteria": {
+     "barrio": "Pocitos",
+     "cargado": "__AYER_ISO__T14:20:00-03:00"
+    }
+   },
+   "pasos": [
+    {
+     "texto": "No me llegó el pedido"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)17"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "SC3",
+   "tanda": "SC",
+   "nombre": "Cargado hoy 07:00, pregunta después de las 9 → salió hoy (correr después de las 9)",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria",
+      "pagado": true
+     }
+    ],
+    "paquete": 1,
+    "paquete_cadeteria": {
+     "barrio": "Pocitos",
+     "cargado": "__HOY_ISO__T07:00:00-03:00"
+    }
+   },
+   "pasos": [
+    {
+     "texto": "Hola, ya salió mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)sali[oó]"
+    ],
+    "derivado": false
+   }
+  }
+ ]
+}
