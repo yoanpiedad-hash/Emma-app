@@ -11,7 +11,7 @@ import { sb, cargarClienta, hoyUY, ahoraTxtUY, uid, telKeyDe, leerConfig, conCfg
 import { SYSTEM_BASE } from './prompt.ts';
 import { proximosVivosTexto, respuestaStockTexto } from './vivo.ts';
 import { HERR_LIBERAR, liberarPedido, revisarLiberados, liberacionContexto, limpiarRegPrueba } from './liberar.ts';
-import { HERR_CAMBIO_TICKET, cambioTicket, revisarCambios } from './cambios.ts'; // 19/12: seguimiento de cambios
+import { HERR_CAMBIO_TICKET, cambioTicket, revisarCambios, HERR_CAMBIO_RETIRO, cambioRetiroCadete, RE_DIA_CADETE, respuestaDiaCambio } from './cambios.ts'; // 19/12: seguimiento de cambios · 30/12: retiro por cadete
 import { HERR_CITA, confirmarCita } from './cita.ts'; // 19/12: cita en la tienda dentro de horario
 import { casosTexto, HERR_NOVEDAD_ENVIO, novedadEnvio, grisalTk, mensajeDeGrisal } from './envios.ts';
 import { enDiciembre, SIN_CADETERIA, FERIADOS_ENVIO } from './grisal.ts';
@@ -326,7 +326,7 @@ async function claude(system: any[], messages: any[], tk = '') {
       else {
         const r = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST', headers: { 'x-api-key': ENV('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-          body: JSON.stringify({ model: MODELO, max_tokens: 1500, system, tools: [...HERRAMIENTAS, HERR_NOVEDAD_ENVIO, HERR_LIBERAR, HERR_CAMBIO_TICKET, HERR_CITA], messages }),
+          body: JSON.stringify({ model: MODELO, max_tokens: 1500, system, tools: [...HERRAMIENTAS, HERR_NOVEDAD_ENVIO, HERR_LIBERAR, HERR_CAMBIO_TICKET, HERR_CAMBIO_RETIRO, HERR_CITA], messages }),
         });
         status = r.status; j = await r.json().catch(() => ({}));
         if (r.ok) { apiOk(esTelPrueba(tk)).catch((e) => console.error('apiOk:', (e as Error).message)); return j; }
@@ -633,7 +633,7 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
     }
     const res: any[] = [];
     for (const u of usos) {
-      let out: any; try { out = u.name === 'novedad_envio' ? (ctx.llamadas.push(u.name), await novedadEnvio(telKey, ctx.clienta, u.input || {})) : u.name === 'liberar_pedido' ? (ctx.llamadas.push(u.name), await liberarPedido(ctx, u.input || {})) : u.name === 'confirmar_cita_tienda' ? (ctx.llamadas.push(u.name), await confirmarCita(ctx, u.input || {})) : u.name === 'cambio_ticket_envio' ? (ctx.llamadas.push(u.name), await cambioTicket(ctx, u.input || {})) : await ejecutar(u.name, u.input, ctx); } catch (e) { out = { error: String((e as Error).message || e) }; }
+      let out: any; try { out = u.name === 'novedad_envio' ? (ctx.llamadas.push(u.name), await novedadEnvio(telKey, ctx.clienta, u.input || {})) : u.name === 'liberar_pedido' ? (ctx.llamadas.push(u.name), await liberarPedido(ctx, u.input || {})) : u.name === 'confirmar_cita_tienda' ? (ctx.llamadas.push(u.name), await confirmarCita(ctx, u.input || {})) : u.name === 'cambio_ticket_envio' ? (ctx.llamadas.push(u.name), await cambioTicket(ctx, u.input || {})) : u.name === 'cambio_retiro_cadete' ? (ctx.llamadas.push(u.name), await cambioRetiroCadete(ctx, u.input || {})) : await ejecutar(u.name, u.input, ctx); } catch (e) { out = { error: String((e as Error).message || e) }; }
       tr.herr.push({ nombre: u.name, datos: u.input, resultado: corto(out) });
       res.push({ type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(out) });
     }
@@ -803,6 +803,22 @@ async function procesarUna(telKey: string, wa: string, opts: { dry?: boolean; re
   const { data: conv } = await sb.from('conversaciones').select('datos').eq('id', telKey).maybeSingle();
   // 26/11 (caso #24): salvo que el pase lo haya hecho Mabel y a la clienta nunca le salió nada (el turno que derivó se descartó).
   const sinAviso = conv?.datos?.estado === 'yanaina' ? await paseSinAviso(telKey, conv.datos) : null;
+  // 30/12 (Yoan, decisión 1): con el pase de un cambio por cadete abierto, si pregunta qué día pasa la cadetería, Mabel contesta solo eso
+  // (el día que cargó el equipo, o "el equipo te confirma el día"). El pase sigue abierto y la pregunta queda anotada para el equipo.
+  if (conv?.datos?.estado === 'yanaina' && conv.datos.hasta > new Date().toISOString() && !sinAviso && !lote.some((m: any) => m.media)) {
+    const txtD = lote.map((m: any) => String(m.texto || '')).join(' ');
+    if (RE_DIA_CADETE.test(txtD)) {
+      const { data: cD } = await sb.from('clientas').select('id,datos').eq('tel_key', telKey).eq('borrado', false).order('actualizado', { ascending: false }).limit(1);
+      const resp = respuestaDiaCambio(cD?.[0]);
+      if (resp) {
+        await sb.from('mabel_mensajes').update({ procesado: true }).eq('tel_key', telKey).eq('direccion', 'in').eq('procesado', false);
+        const idD = opts.dry ? uid('dryout') : await enviar(wa, resp);
+        await sb.from('mabel_mensajes').insert({ id: idD, tel_key: telKey, wa_id: wa, direccion: 'out', tipo: 'text', texto: resp, procesado: true });
+        await registrarDerivado(telKey, cD?.[0] || null, 'Preguntó qué día pasa la cadetería por el cambio (Mabel le contestó: ' + resp + ')', 'cambio', true, 'respuesta', new Date().toISOString());
+        return { respuesta: resp, motivo: 'pase de cambio abierto: solo el día de la cadetería', ...(opts.dry ? { prueba: true } : {}) };
+      }
+    }
+  }
   if (conv?.datos?.estado === 'yanaina' && conv.datos.hasta > new Date().toISOString() && !sinAviso) return { respuesta: null, motivo: 'conversación para Yanaina' };
   const esperaVigente = (d: any) => !!d?.espera && d.espera > new Date(Date.now() - 12 * 3600e3).toISOString() && !(d.devuelta && d.devuelta > d.espera);
   const { count } = await sb.from('mabel_mensajes').select('id', { count: 'exact', head: true }).eq('tel_key', telKey).eq('direccion', 'in').gte('creado', new Date(Date.now() - 3600e3).toISOString());

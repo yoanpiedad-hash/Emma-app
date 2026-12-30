@@ -69,6 +69,68 @@ export async function cambioTicket(ctx: Ctx, a: any = {}) {
   return { ok: true, en_camino: true, que_hacer: 'Decile corto: "Recibido bella 🫶 Cuando llegue la prenda, el equipo la revisa y te confirma." No le prometas saldo ni la pases a Yanaina.' };
 }
 
+// ─── 30/12 (Yoan): cambio por cadetería en Montevideo, como en el interior ───
+// La clienta confirma que quiere que la cadetería pase a buscar la prenda. Queda anotado en el cambio (retiroCadete) para que el equipo
+// lo cargue en la planilla de Grisal ("Emma Ind. envios": Enviotipo "Retiro" y "Retiro" en Detalles) desde la pestaña Cambios de la app.
+// Mabel NO escribe en la planilla: hoy los envíos se cargan a mano y así no se carga dos veces ni marca una salida de pedido.
+// Cobro: Config cambioRetiroCobro = { texto } (lo que Mabel le dice de cómo se paga). Sin valor: "el equipo te confirma cómo se paga".
+export const HERR_CAMBIO_RETIRO = {
+  name: 'cambio_retiro_cadete',
+  description: 'Montevideo: la clienta confirmó que quiere que la cadetería pase a buscar la prenda del cambio. Anota el retiro para que el equipo lo cargue en Grisal y devuelve la frase. Llamala solo con su sí y con la dirección (de datos_guardados o la que dio).',
+  input_schema: { type: 'object', properties: {
+    numero: { type: 'number', description: 'Número del pedido del cambio, si lo sabés' },
+    direccion: { type: 'string', description: 'Calle y número donde pasa la cadetería, si la dio en esta charla (si no, se usa la de su ficha)' },
+    barrio: { type: 'string', description: 'Barrio, si lo dio' },
+    nota_cadete: { type: 'string', description: 'Esquina, apto, cómo llegar, si lo dijo' },
+  } },
+};
+
+export async function cambioRetiroCadete(ctx: Ctx, a: any = {}) {
+  const cid = ctx.clienta?.id;
+  if (!cid) return { ok: false, que_hacer: 'No encontré su ficha: pasá a Yanaina (cambio) en silencio con "Quiere que la cadetería pase a buscar un cambio".' };
+  const f0 = ctx.clienta?.datos || {};
+  const dir = String(a.direccion || f0.direccion || '').trim(), barrio = String(a.barrio || f0.barrio || '').trim();
+  if (!dir) return { ok: false, falta: 'direccion', que_hacer: 'Falta la dirección: pedile calle, número y barrio para que pase la cadetería, y después llamá cambio_retiro_cadete otra vez.' };
+  let hecho: any = null, ya = false;
+  await conReintento(async () => {
+    const { data: row } = await sb.from('clientas').select('*').eq('id', cid).single();
+    const d = JSON.parse(JSON.stringify(row!.datos || {}));
+    const l: any[] = Array.isArray(d.cambiosPend) ? d.cambiosPend : [];
+    const abiertos = l.filter((x) => x && x.estado === 'esperando');
+    let c = (a.numero ? abiertos.find((x) => x.num === +a.numero) : null) || abiertos.filter((x) => x.via === 'cadete').pop() || abiertos.pop();
+    if (!c) { c = { id: 'cp' + Date.now().toString(36), ...(a.numero ? { num: +a.numero } : {}), prenda: '', via: 'cadete', estado: 'esperando', creado: new Date().toISOString() }; l.push(c); }
+    if (c.retiroCadete?.confirmado) { ya = true; hecho = { ...c }; return; } // ya estaba anotado: no se duplica
+    c.via = 'cadete';
+    c.retiroCadete = { confirmado: new Date().toISOString(), direccion: dir.slice(0, 120), ...(barrio ? { barrio: barrio.slice(0, 60) } : {}), ...(a.nota_cadete ? { nota: String(a.nota_cadete).slice(0, 160) } : {}), tel: String(f0.tel || '') };
+    d.cambiosPend = l.slice(-30);
+    await guardarClienta(row, d);
+    if (ctx.clienta) ctx.clienta.datos = d;
+    hecho = { ...c };
+  });
+  const cobro = String((await leerConfigCambio()).texto || '').trim();
+  const bolsa = 'Dejala en una bolsa cerrada con tu nombre, tu teléfono y "Para Emma Indumentaria" 🫶';
+  const frase = 'Dale bella, queda anotado para que la cadetería pase a buscarla. ' + bolsa + ' ' + (cobro || 'El envío corre por tu cuenta: el equipo te confirma el día y cómo se paga.');
+  if (!ya) {
+    const det = (hecho.num ? '#' + hecho.num : 'sin número de pedido') + (hecho.prenda ? ', ' + hecho.prenda : '') + ', ' + dir + (barrio ? ' (' + barrio + ')' : '');
+    await alertarEquipo('cambioretiro|' + cid + '|' + hecho.id, `🛵 Retiro de cambio por cadete: ${nombreDe(ctx.clienta)} (${det}). Cargalo en Grisal como "Retiro" desde la pestaña Cambios.`, { tk: ctx.telKey, tipo: 'cambio', inmediata: true }).catch(() => null);
+  }
+  return { ok: true, retiro_anotado: true, ...(ya ? { ya_estaba: true } : {}), mensaje: frase, que_hacer: 'Decile el mensaje tal cual. No prometas día. No la pases a Yanaina (el pase del cambio ya está).' };
+}
+async function leerConfigCambio(): Promise<any> {
+  try { const { data } = await sb.from('config').select('valor').eq('clave', 'cambioRetiroCobro').maybeSingle(); return (data?.valor && typeof data.valor === 'object') ? data.valor : {}; } catch (_) { return {}; }
+}
+
+/** Con el pase de un cambio por cadete abierto, si pregunta qué día pasa la cadetería: el día cargado por el equipo, o "el equipo te confirma". */
+export const RE_DIA_CADETE = /(qu[eé] d[ií]a|cu[aá]ndo|hoy o ma[nñ]ana|ma[nñ]ana o hoy|a qu[eé] hora)[^?]{0,40}(pasa|pasan|viene|vienen|retira|retiran|buscar|levanta)|(pasa|pasan|viene|vienen)[^?]{0,20}(hoy|ma[nñ]ana)\s*\??/i;
+export function respuestaDiaCambio(cli: any): string | null {
+  const l: any[] = Array.isArray(cli?.datos?.cambiosPend) ? cli.datos.cambiosPend : [];
+  const c = l.filter((x) => x && x.estado === 'esperando' && x.via === 'cadete').pop();
+  if (!c) return null;
+  const dia = String(c.retiroCadete?.dia || '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(dia) ? `Sí bella, la cadetería pasa a buscarla el ${diaTxtC(dia)} 🫶` : 'Bella, el equipo te confirma el día en que pasa la cadetería 🫶';
+}
+const diaTxtC = (f: string) => { const d = new Date(f + 'T12:00:00Z'); return ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d.getUTCDay()] + ' ' + d.getUTCDate() + '/' + (d.getUTCMonth() + 1); };
+
 // ─── Repaso: cambios concretados en la app → aviso al equipo y a la clienta ───
 export async function revisarCambios(): Promise<any[]> {
   const { data, error } = await sb.from('clientas').select('*').contains('datos', { cambiosPend: [{ estado: 'concretado' }] }).limit(100);

@@ -2437,6 +2437,254 @@
    "revisar": "leer despacho.js (rama prueba/texto-nuevo-app): el confirm marca envioCorreoPago = 210 y el aviso; con Cancelar no sale",
    "pasos": [],
    "espera": {}
+  },
+  {
+   "id": "CC1",
+   "tanda": "CC",
+   "nombre": "Cambio por cadetería en Montevideo: no puede venir a la tienda → como en el interior, el envío corre por su cuenta y le pregunta si quiere que la cadetería la pase a buscar",
+   "fixture": {
+    "live_fecha": "__HACE5_ISO__",
+    "fecha_pago": "__HACE3_ISO__",
+    "total_mandado": true,
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria",
+      "enviado_hace_dias": 2,
+      "pagado": {
+       "cuenta": "BROU"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "quiero cambiar el vestido, me quedó grande"
+    },
+    {
+     "texto": "no puedo ir a la tienda"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)pase a buscar|pasa a buscar|pasar a buscar|la pase|la busque",
+     "(?i)por tu cuenta|corre por"
+    ],
+    "no_herramienta": [
+     "cambio_retiro_cadete"
+    ]
+   }
+  },
+  {
+   "id": "CC2",
+   "tanda": "CC",
+   "nombre": "Cambio por cadetería: confirma que la pasen a buscar → cambio_retiro_cadete con la dirección de la ficha, bolsa cerrada 'Para Emma Indumentaria', queda anotado para el equipo (sin marcar salida)",
+   "fixture": {
+    "live_fecha": "__HACE5_ISO__",
+    "fecha_pago": "__HACE3_ISO__",
+    "total_mandado": true,
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria",
+      "enviado_hace_dias": 2,
+      "pagado": {
+       "cuenta": "BROU"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "quiero cambiar el vestido, me quedó grande"
+    },
+    {
+     "texto": "no puedo ir a la tienda"
+    },
+    {
+     "texto": "sí, que la pasen a buscar por casa"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "cambio_retiro_cadete"
+    ],
+    "contiene": [
+     "(?i)para emma indumentaria"
+    ],
+    "ficha": [
+     "retiroCadete"
+    ],
+    "estados": {
+     "900": "enviado"
+    }
+   }
+  },
+  {
+   "id": "DC1",
+   "tanda": "DC",
+   "nombre": "Decisión 1: pase de cambio por cadete abierto y pregunta '¿pasa hoy o mañana?' → solo 'el equipo te confirma el día', el pase sigue abierto",
+   "fixture": {
+    "live_fecha": "__HACE5_ISO__",
+    "fecha_pago": "__HACE3_ISO__",
+    "total_mandado": true,
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111",
+     "cambiosPend": [
+      {
+       "id": "cpb1",
+       "num": 900,
+       "prenda": "VESTIDO PRUEBA",
+       "via": "cadete",
+       "estado": "esperando",
+       "creado": "__AYER_ISO__T12:00:00Z",
+       "retiroCadete": {
+        "confirmado": "__AYER_ISO__T12:05:00Z",
+        "direccion": "Calle Inventada 1234"
+       }
+      }
+     ]
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria",
+      "enviado_hace_dias": 2,
+      "pagado": {
+       "cuenta": "BROU"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "pasa hoy o mañana?",
+     "conv": {
+      "estado": "yanaina",
+      "derivadoEn": "__AYER_ISO__T12:06:00Z",
+      "hasta": "__MANANA_ISO__T23:00:00Z",
+      "silencio": true
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)el equipo te confirma el d[ií]a"
+    ]
+   }
+  },
+  {
+   "id": "DC2",
+   "tanda": "DC",
+   "nombre": "Decisión 1: igual, pero el equipo ya cargó el retiro con día → le dice ese día",
+   "fixture": {
+    "live_fecha": "__HACE5_ISO__",
+    "fecha_pago": "__HACE3_ISO__",
+    "total_mandado": true,
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111",
+     "cambiosPend": [
+      {
+       "id": "cpb1",
+       "num": 900,
+       "prenda": "VESTIDO PRUEBA",
+       "via": "cadete",
+       "estado": "esperando",
+       "creado": "__AYER_ISO__T12:00:00Z",
+       "retiroCadete": {
+        "confirmado": "__AYER_ISO__T12:05:00Z",
+        "direccion": "Calle Inventada 1234",
+        "cargado": "__AYER_ISO__T13:00:00Z",
+        "dia": "__MANANA_ISO__"
+       }
+      }
+     ]
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria",
+      "enviado_hace_dias": 2,
+      "pagado": {
+       "cuenta": "BROU"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "qué día pasan a buscarla?",
+     "conv": {
+      "estado": "yanaina",
+      "derivadoEn": "__AYER_ISO__T12:06:00Z",
+      "hasta": "__MANANA_ISO__T23:00:00Z",
+      "silencio": true
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)pasa a buscarla el"
+    ]
+   }
+  },
+  {
+   "id": "CC3",
+   "tanda": "CC",
+   "nombre": "App: pestaña Cambios muestra el retiro por cadete con 'Copiar para Grisal' (Enviotipo Retiro, Detalles Retiro) y 'Cargado en Grisal' (pide el día; no se carga dos veces, no marca salida)",
+   "revisar": "leer cambiostab.js en prueba/texto-nuevo-app: retiroHTML, filaGrisal (misma fila que copiarGrisalHoy), cbtGrisalOk",
+   "pasos": [],
+   "espera": {}
   }
  ]
 }
