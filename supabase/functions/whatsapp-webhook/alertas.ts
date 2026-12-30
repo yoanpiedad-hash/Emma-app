@@ -22,7 +22,13 @@ export const LIMPIEZA_ALERTAS = '2026-12-09';
 const TITULOS: Record<string, string> = { entrega: '📦 Entregas', pago: '💳 Pagos para revisar', sin_aplicar: '💸 Pagos sin aplicar', retiros: '🏪 No vinieron ni pagaron', espera: '🔎 Escribieron por su pedido y no apareció en 3 h', cambio: '👗 Cambios de talle', viejos: '📋 Pedidos viejos para revisar', reclamo: '😠 Reclamos', aviso: 'Otros' };
 const REAVISO_MS = 60 * 60e3;
 /** 30/12: la diferencia que nombra el motivo de un pase de pago ("faltan $N", "sobran $N", "de más/menos $N"). */
-const difPago = (mot: string) => Math.max(0, ...[...String(mot).matchAll(/(?:faltan|sobran|de m[aá]s|de menos|diferencia)[^$\d]{0,12}\$\s?([\d.]+)/gi)].map((m) => +m[1].replace(/\./g, '') || 0));
+const difPago = (mot: string) => {
+  const kw = [...String(mot).matchAll(/(?:faltan|sobran|de m[aá]s|de menos|diferencia)[^$\d]{0,12}\$\s?([\d.]+)/gi)].map((m) => +m[1].replace(/\./g, '') || 0);
+  if (kw.length) return Math.max(...kw);
+  // 30/12 (prueba): sin "faltan" ni "sobran" (ej. "no coincide"), la diferencia entre los dos primeros montos que nombra (transfirió y esperado)
+  const ms = [...String(mot).matchAll(/\$\s?([\d.]+)/g)].map((m) => +m[1].replace(/\./g, '') || 0).filter((n) => n > 0);
+  return ms.length >= 2 ? Math.abs(ms[0] - ms[1]) : 0;
+};
 const esPruebaTk = (tk: string) => /^99000\d{3}$/.test(tk);
 const esIdPrueba = (id: string) => /^(cb|pb|pw)99000\d{3}/.test(id);
 const ahoraMs = () => { const v = pruebaDe('ahoraPrueba'); const t = v ? Date.parse(String(v)) : NaN; return Number.isFinite(t) ? t : Date.now(); };

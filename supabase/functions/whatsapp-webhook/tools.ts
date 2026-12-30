@@ -1193,18 +1193,23 @@ async function registrarParcial(ctx: Ctx, objetivo: any[], o: { cuenta: string; 
   if (o.aCuenta) g.aCuenta = true; // 10/12 (MAI-05): antes del total
   if (o.nota) g.nota = String(o.nota).slice(0, 200);
   if (ctx.media) { g.comprobante = ctx.media.path; g.sha256 = ctx.media.sha256; }
-  const num0 = await conReintento(async () => {
+  // 30/12 (prueba de la reescritura): primero la fila de pagos y después el pedido; si el pedido no se guarda, la fila se borra.
+  // Así nunca queda un parcial sin su fila (que al reenviar el comprobante dejaba el pedido pago con la mitad).
+  if (pagado(r0.datos || {})) throw new Error('El pedido #' + r0.datos?.num + ' ya figura pagado');
+  g.pedidoId = r0.id; g.clienteId = r0.datos?.clienteId; g.antes = r0.datos?.estado || r0.estado;
+  { const { error } = await sb.from('pagos').insert([{ id: g.id, pedido_id: g.pedidoId, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g, borrado: false }]);
+    if (error) throw new Error('No se pudo guardar el pago parcial: ' + error.message); }
+  let num0: any;
+  try { num0 = await conReintento(async () => {
     const { data: r } = await sb.from('pedidos').select('*').eq('id', r0.id).single();
     const p = JSON.parse(JSON.stringify(r.datos));
     if (pagado(p)) throw new Error('El pedido #' + p.num + ' ya figura pagado');
-    g.pedidoId = p.id; g.clienteId = p.clienteId; g.antes = p.estado;
+    g.antes = p.estado;
     p.pagosParciales = [...(Array.isArray(p.pagosParciales) ? p.pagosParciales : []), { id: g.id, monto: o.monto, cuenta: o.cuenta, fecha: ahora, ...(o.aCuenta ? { aCuenta: true } : {}) }];
     delete p.parcialDerivado;
     await guardarPedido(r, p);
     return { num: p.num, ct: !!p.cadeteCobraTodo, cid: r.clienta_id };
-  });
-  const { error } = await sb.from('pagos').insert([{ id: g.id, pedido_id: g.pedidoId, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g, borrado: false }]);
-  if (error) throw new Error('No se pudo guardar el pago parcial: ' + error.message);
+  }); } catch (e) { await sb.from('pagos').update({ borrado: true }).eq('id', g.id); throw e; }
   if (ctx.media) (ctx.usados = ctx.usados || []).push(ctx.media.path);
   const ctNuevo = num0.ct ? (await recalcCobraTodo(num0.cid))?.monto ?? null : null; // 30/12
   const pagadoYa = o.ya + o.monto, faltan = Math.max(0, o.esperado - pagadoYa);
@@ -1411,6 +1416,15 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
   // 09/12 (Parte B, decisión del 12/11, caso #17): el pedido ya está pago y manda aparte el envío de cadetería ($250, o $375 con cambio).
   let envioAparte: { filas: any[]; deuda: number; salio: boolean } | null = null;
   if (!objetivo.length) {
+    // 30/12 (prueba de la reescritura): reenvió el comprobante de un pedido que ya está pago. Si es el MISMO comprobante (mismo archivo,
+    // o mismo n° de operación, monto y cuenta), se le dice que ya lo tenemos, sin pase ni "mandó $X aparte".
+    { const lec0: any = (ctx.medias || []).find((x: any) => x.path === ctx.media?.path)?.lectura || {};
+      const op0 = String(a.numero_operacion || lec0.operacion || '').replace(/\D/g, '');
+      const pids = filas.map((r) => r.id);
+      const { data: gp } = pids.length ? await sb.from('pagos').select('id,monto,cuenta,datos').in('pedido_id', pids).eq('borrado', false).limit(50) : { data: [] as any[] };
+      const mismo = (gp || []).find((g: any) => (ctx.media?.sha256 && g.datos?.sha256 === ctx.media.sha256)
+        || (op0.length >= 4 && String(g.datos?.lectura?.operacion || '') === op0 && Math.abs(num(g.monto) - monto) <= 2 && normB(g.cuenta || g.datos?.cuenta) === normB(cuenta)));
+      if (mismo) { if (ctx.media) (ctx.usados = ctx.usados || []).push(ctx.media.path); return { ok: false, ya_registrado: true, que_hacer: 'Es el mismo comprobante de un pago que ya está registrado: decile "Sí bella, ese ya lo tengo, está todo pago 🫶". No lo registres de nuevo ni la pases a Yanaina.' }; } }
     const pagos = filas.filter((r) => pagado(r.datos) && !(r.datos.entrega === 'cadeteria' && r.datos.cobroEnvio === 'pago'));
     let cand = pagos.filter((r) => r.datos.entrega !== 'agencia'), salio = false;
     if (!pagos.length) {
@@ -1639,16 +1653,22 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
 async function registrarEnvioAparte(ctx: Ctx, ea: { filas: any[]; deuda: number; salio: boolean }, o: { cuenta: string; monto: number; mp: number; nota?: string; lectura: any }) {
   const ahora = new Date().toISOString(), rec = Math.abs(o.monto - ea.deuda) <= 2 ? 0 : esperadoDe(0, ea.deuda, o.cuenta, o.mp).rec; // pagó la tarifa justa (sin recargo): no hay recargo
   let sinEntrega = false, eraRetiro = false;
-  const nums = await conReintento(async () => {
-    const orden = [...ea.filas].sort(porCreado), g: any = { id: uid('g'), cuenta: o.cuenta, medio: medioDe(o.cuenta), monto: o.monto, fecha: ahora, origen: 'mabel', soloEnvio: true, envio: ea.deuda, recargo: rec, esperado: ea.deuda + rec, ajuste: o.monto - ea.deuda - rec, lectura: o.lectura };
-    if (o.nota) g.nota = String(o.nota).slice(0, 200);
-    if (ctx.media) { g.comprobante = ctx.media.path; g.sha256 = ctx.media.sha256; }
+  // 30/12 (prueba de la reescritura): primero la fila de pagos y después los pedidos; si un pedido no se guarda, se vuelven atrás
+  // los que ya se guardaron y la fila se borra. Antes quedaba "envío pago" sin fila y al reenviar decía "ya registrado".
+  const orden = [...ea.filas].sort(porCreado), g: any = { id: uid('g'), cuenta: o.cuenta, medio: medioDe(o.cuenta), monto: o.monto, fecha: ahora, origen: 'mabel', soloEnvio: true, envio: ea.deuda, recargo: rec, esperado: ea.deuda + rec, ajuste: o.monto - ea.deuda - rec, lectura: o.lectura };
+  if (o.nota) g.nota = String(o.nota).slice(0, 200);
+  if (ctx.media) { g.comprobante = ctx.media.path; g.sha256 = ctx.media.sha256; }
+  g.pedidoId = orden[0]?.id; g.clienteId = orden[0]?.datos?.clienteId; g.antes = orden[0]?.datos?.estado || orden[0]?.estado;
+  { const { error } = await sb.from('pagos').insert([{ id: g.id, pedido_id: g.pedidoId, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g, borrado: false }]);
+    if (error) throw new Error('No se pudo guardar el pago: ' + error.message); }
+  const origen = new Map<string, any>();
+  let nums: number[];
+  try { nums = await conReintento(async () => {
     const out: number[] = [];
     for (const r0 of orden) {
       const { data: r } = await sb.from('pedidos').select('*').eq('id', r0.id).single();
-      const p = JSON.parse(JSON.stringify(r.datos));
+      const p = JSON.parse(JSON.stringify(r.datos)); if (!origen.has(r.id)) origen.set(r.id, r.datos);
       if (!pagado(p)) throw new Error('El pedido #' + p.num + ' ya no figura pago');
-      if (!out.length) { g.pedidoId = p.id; g.clienteId = p.clienteId; g.antes = p.estado; }
       if (!p.entrega || p.entrega === 'sin_definir') sinEntrega = true;
       if (p.entrega === 'retiro') eraRetiro = true;
       p.entrega = 'cadeteria'; p.cobroEnvio = 'pago'; p.cobroMonto = 0; p.tipoEnvio = p.tipoEnvio || 'comun';
@@ -1658,10 +1678,11 @@ async function registrarEnvioAparte(ctx: Ctx, ea: { filas: any[]; deuda: number;
       if (av) p.avisoDespacho = av; else delete p.avisoDespacho;
       await guardarPedido(r, p); out.push(p.num);
     }
-    const { error } = await sb.from('pagos').insert([{ id: g.id, pedido_id: g.pedidoId, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g, borrado: false }]);
-    if (error) throw new Error('No se pudo guardar el pago: ' + error.message);
     return out;
-  });
+  }); } catch (e) {
+    for (const [id, datos] of origen) { try { const { data: f2 } = await sb.from('pedidos').select('*').eq('id', id).single(); if (f2 && String(f2.datos?.pagoEnvio?.id || '') === g.id) await guardarPedido(f2, datos); } catch (_) { /* queda para el equipo */ } }
+    await sb.from('pagos').update({ borrado: true }).eq('id', g.id); throw e;
+  }
   const lista = nums.map((n: number) => '#' + n).join(', ');
   if (ea.salio) {
     await registrarDerivado(ctx.telKey, ctx.clienta, `Pagó aparte el envío de ${lista} ($${o.monto} por ${o.cuenta}) y el paquete ya salió con COBRAR ENVÍO: avisarle al cadete que no cobre`, 'entrega', true, 'mabel', ctx.inicio);

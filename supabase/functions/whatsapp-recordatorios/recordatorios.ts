@@ -91,6 +91,8 @@ export async function colaRecordatorio(t: number, A: Record<string, string>, hoy
     if (ep === 'guardado_sin_pagar' && (!p.guardadoSinPagar?.hasta || p.guardadoSinPagar.hasta >= hoy)) { afuera.guardados++; continue; }
     if (p.plazoLibre || c?.datos?.plazoLibre) { afuera.plazoLibre++; continue; }
     if (p.cadeteCobraTodo) { afuera.plazoLibre++; continue; } // 30/12: le paga todo al cadete al recibir
+    // 30/12 (prueba de la reescritura, PZ4): avisó que retira dentro del plazo (hasta el día siguiente a la fecha de pago): no se le recuerda
+    if (p.retiroCuando?.fecha && String(p.retiroCuando.fecha) <= new Date(Date.parse(fecha + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10)) { afuera.retira = (afuera.retira || 0) + 1; continue; }
     if (p[campo]) { afuera.yaMandado++; continue; }
     const tel = String(c?.datos?.tel || ''), tk = telKeyDe(tel);
     if (tk.length !== 8) { afuera.sinTel++; continue; }

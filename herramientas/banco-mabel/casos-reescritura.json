@@ -826,11 +826,16 @@
   {
    "id": "AV1",
    "tanda": "AV",
-   "nombre": "Pase de pago con 'faltan $800': aviso al equipo en el momento",
+   "nombre": "Pedido ya pago, manda $900 aparte y el envío es $250 (no cierra, diferencia $650): aviso al equipo en el momento",
    "fixture": {
     "total_mandado": true,
     "live_fecha": "__AYER_ISO__",
     "fecha_pago": "__HOY_ISO__",
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111"
+    },
     "pedidos": [
      {
       "num": 900,
@@ -841,16 +846,24 @@
         1
        ]
       ],
-      "estado": "pendiente",
-      "entrega": "sin_definir"
+      "estado": "listo",
+      "entrega": "cadeteria",
+      "datos": {
+       "pago": {
+        "id": "gb1",
+        "cuenta": "BROU",
+        "fecha": "__AYER_ISO__T12:00:00Z"
+       },
+       "cobroEnvio": "cobrar"
+      }
      }
     ]
    },
    "pasos": [
     {
-     "texto": "te pagué",
+     "texto": "te mandé esto",
      "comprobante": {
-      "monto": 700
+      "monto": 900
      }
     }
    ],
@@ -864,11 +877,16 @@
   {
    "id": "AV2",
    "tanda": "AV",
-   "nombre": "Pase de pago con 'faltan $200': va solo al resumen de las 19",
+   "nombre": "Pedido ya pago, manda $400 aparte y el envío es $250 (diferencia $150): va solo al resumen de las 19",
    "fixture": {
     "total_mandado": true,
     "live_fecha": "__AYER_ISO__",
     "fecha_pago": "__HOY_ISO__",
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111"
+    },
     "pedidos": [
      {
       "num": 900,
@@ -879,16 +897,24 @@
         1
        ]
       ],
-      "estado": "pendiente",
-      "entrega": "sin_definir"
+      "estado": "listo",
+      "entrega": "cadeteria",
+      "datos": {
+       "pago": {
+        "id": "gb1",
+        "cuenta": "BROU",
+        "fecha": "__AYER_ISO__T12:00:00Z"
+       },
+       "cobroEnvio": "cobrar"
+      }
      }
     ]
    },
    "pasos": [
     {
-     "texto": "te pagué",
+     "texto": "te mandé esto",
      "comprobante": {
-      "monto": 1300
+      "monto": 400
      }
     },
     {
@@ -1601,6 +1627,227 @@
     "app_cobra_todo": 870
    },
    "revisar": "App (despacho.js despCobraTodo → armarCobraTodo con los tildados), rama prueba/texto-nuevo-app."
+  },
+  {
+   "id": "RF1",
+   "tanda": "RF",
+   "nombre": "Pago en partes ($500 de $1.000) y falla guardar el pedido: la fila de pagos se borra, el pedido queda como estaba; al reenviar el comprobante se registra bien una sola vez",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1000,
+        1
+       ]
+      ],
+      "estado": "pendiente"
+     }
+    ],
+    "falla": "guardarPedido una vez"
+   },
+   "pasos": [
+    {
+     "texto": "te pago la mitad",
+     "comprobante": {
+      "monto": 500
+     }
+    },
+    {
+     "texto": "te lo reenvío",
+     "comprobante": {
+      "monto": 500
+     }
+    }
+   ],
+   "espera": {
+    "pagos_registrados": 1,
+    "pedido_pagado": false,
+    "parcial": 500
+   },
+   "revisar": "tools.ts registrarParcial: fila primero, borrado si falla el pedido."
+  },
+  {
+   "id": "RF2",
+   "tanda": "RF",
+   "nombre": "Envío aparte y falla guardar el pedido: la fila se borra y el pedido vuelve atrás; al reenviar se registra (no dice 'ya registrado')",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "cadeteria",
+      "datos": {
+       "pago": {
+        "id": "gb1",
+        "cuenta": "BROU",
+        "fecha": "__AYER_ISO__T12:00:00Z"
+       },
+       "cobroEnvio": "cobrar"
+      }
+     }
+    ],
+    "falla": "guardarPedido una vez"
+   },
+   "pasos": [
+    {
+     "texto": "te pago el envío",
+     "comprobante": {
+      "monto": 250
+     }
+    },
+    {
+     "texto": "te lo reenvío",
+     "comprobante": {
+      "monto": 250
+     }
+    }
+   ],
+   "espera": {
+    "pagos_registrados": 1,
+    "envio_pago": true,
+    "no_contiene": [
+     "(?i)ya (quedó )?registrad"
+    ]
+   },
+   "revisar": "tools.ts registrarEnvioAparte: fila primero, vuelta atrás si falla."
+  },
+  {
+   "id": "RF3",
+   "tanda": "RF",
+   "nombre": "Recordatorio automático R1 (whatsapp-recordatorios): avisó que retira el día siguiente a la fecha de pago → no se le manda",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "retiro",
+      "datos": {
+       "retiroCuando": {
+        "fecha": "__MANANA_ISO__"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "recordatorio_automatico": 1,
+     "ahora": "__HOY_ISO__T12:00:00-03:00"
+    }
+   ],
+   "espera": {
+    "envia": false,
+    "afuera": "retira"
+   }
+  },
+  {
+   "id": "RF4",
+   "tanda": "RF",
+   "nombre": "Pedido ya pago, reenvía el MISMO comprobante (mismo n° de operación, monto y cuenta): 'ese ya lo tengo', sin pase ni 'mandó aparte'",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "retiro",
+      "datos": {
+       "pago": {
+        "id": "gb1",
+        "cuenta": "BROU",
+        "fecha": "__AYER_ISO__T12:00:00Z"
+       }
+      }
+     }
+    ],
+    "pagos": [
+     {
+      "id": "gb1",
+      "pedido": 900,
+      "monto": 1500,
+      "cuenta": "BROU",
+      "lectura": {
+       "operacion": "12345678",
+       "monto": 1500
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "te lo mando de nuevo",
+     "comprobante": {
+      "monto": 1500,
+      "cuenta": "BROU",
+      "operacion": "12345678"
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)ya lo tengo"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "RF5",
+   "tanda": "RF",
+   "nombre": "Pase de pago con motivo 'no coincide' y diferencia de más de $500 (transfirió $700, esperado $1.500): aviso en el momento",
+   "fixture": {},
+   "pasos": [
+    {
+     "derivado": {
+      "categoria": "pago",
+      "motivo": "Pagó $700 y no coincide con el pedido de $1.500"
+     }
+    }
+   ],
+   "espera": {
+    "alerta_inmediata": true
+   },
+   "revisar": "alertas.ts difPago: sin faltan/sobran toma la diferencia entre los dos primeros montos."
   }
  ]
 }
