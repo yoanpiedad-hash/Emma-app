@@ -546,7 +546,8 @@ export async function cerrarSolos(telKeys: string[] | null, opt: { dry?: boolean
       // 18/12 (tanda 1): solo el "." final del equipo cierra el pase (lo cierra al llegar el eco). Una respuesta del equipo sin punto deja el pase
       // abierto aunque la clienta agradezca; el saludo de Mabel o su "ya se lo paso" no cuentan como respuesta.
       const respMabel = resp.filter((m: any) => m.t > ultimo && m.direccion === 'out' && !esSoloSaludoOPase(String(m.texto || '')));
-      if (!regla && respMabel.length && !esPago) regla = 'Mabel contestó y la clienta solo agradeció';
+      // 30/12 (Auditoría, arreglo de pagos 1): que Mabel conteste ya no cierra el pase; queda abierto hasta que el equipo conteste o lo cierre
+      void respMabel;
       if (!regla) {
         const nums = [...txtMot.matchAll(/#(\d{1,5})/g)].map((x) => +x[1]);
         const citados = nums.length ? (ped || []).filter((r: any) => nums.includes(+r.num)) : [];
