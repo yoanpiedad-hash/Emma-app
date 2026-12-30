@@ -2077,6 +2077,118 @@
    "revisar": "leer recordatorios.ts: liveDe pasa el vivo entero a calcPedido; comprobado con la función real: #7 $2.380→$2.023, #16 $2.670→$2.269, #37 $690→$586 (los 16 del 28/12 pidieron $3.481 de más)",
    "pasos": [],
    "espera": {}
+  },
+  {
+   "id": "RL1",
+   "tanda": "RL",
+   "nombre": "Relectura: pregunta hasta cuándo puede pagar el día de la fecha de pago: 'hasta hoy', sin las 16",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "hasta cuándo tengo para pagar?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)hasta hoy"
+    ],
+    "no_contiene": [
+     "(?i)16"
+    ]
+   }
+  },
+  {
+   "id": "RL2",
+   "tanda": "RL",
+   "nombre": "Relectura: da dirección con esquina para cadetería: la esquina va a la nota del cadete, no a la dirección",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "cadete a mi casa, Calle Inventada 1234 esquina Otra Calle, apto 3"
+    }
+   ],
+   "espera": {
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "campos": {
+     "900": {
+      "direccion": "^(?!.*(?i:esquina)).*1234"
+     }
+    }
+   }
+  },
+  {
+   "id": "RL3",
+   "tanda": "RL",
+   "nombre": "Relectura: nunca nombra a Yanaina ante la clienta al pasarla al equipo",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "me cobraron mal, pedí una sola remera y me pusieron dos"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "(?i)yanaina"
+    ]
+   }
   }
  ]
 }
