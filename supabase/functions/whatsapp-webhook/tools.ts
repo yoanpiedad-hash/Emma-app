@@ -277,7 +277,7 @@ export async function buscarPedido(ctx: Ctx) {
       const k = paqDe.get(r.id), ts = k?.grisalEnviado || k?.grisalCopiado; if (!k || !ts) return null;
       // 29/12: el día de salida no es el día en que se cargó en Grisal: la cadetería pasa a las 9 (diaSalidaCadete)
       const dia = diaSalidaCadete(ts, cfg), z = zonaDe(k.envio?.barrio || c?.datos?.barrio);
-      const yaSalio = hoyF > dia || (hoyF === dia && horaMin >= '09:00');
+      const yaSalio = hoyF > dia || (hoyF === dia && horaMin >= corteCadete(cfg, dia));
       // 19/12 (decisión 4): Grisal Express hace la entrega; si hay nº de seguimiento, Mabel lo pasa con el link público de rastreo.
       const seg = String(k.grisalSeguimiento || '').trim();
       const gx: any = seg ? { entrega_a_cargo_de: 'Grisal Express', numero_seguimiento_grisal: seg, link_rastreo_grisal: 'https://www.grisalexpress.com.uy/rastrear',
@@ -599,11 +599,18 @@ export function sinSalida(cfg: any, fecha: string, kind: string) {
 }
 /** 29/12 (Yoan, caso del 28/12): la cadetería pasa a las 9. Un paquete cargado en Grisal antes de las 9 sale ese día; si se cargó
  *  después, sale el siguiente día con cadetería (sin domingos, 25/12, 1/1 ni días sin salida de cadetería). */
+/** 30/12 (Yoan: "por estas fechas la cadetería está viniendo un poco más tarde"): hora en que pasa la cadetería. Por defecto las 9;
+ *  config.cadeteCorte = { hora: 'HH:MM', hasta: 'AAAA-MM-DD', desde?: 'AAAA-MM-DD' } la cambia solo esos días y después vuelve sola a las 9. */
+export function corteCadete(cfg: any, fecha: string): string {
+  const c = cfg?.cadeteCorte, okF = (x: any) => /^\d{4}-\d{2}-\d{2}$/.test(String(x || ''));
+  if (c && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(c.hora || '')) && okF(c.hasta) && fecha <= c.hasta && (!okF(c.desde) || fecha >= c.desde)) return String(c.hora);
+  return '09:00';
+}
 export function diaSalidaCadete(ts: string, cfg: any): string {
   const t = new Date(ts), d = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(t);
   const h = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(t);
   const ok = (f: string) => entregaCadete(f) && !sinSalida(cfg, f, 'cadeteria');
-  let f = h < '09:00' ? d : sumarDias(d, 1);
+  let f = h < corteCadete(cfg, d) ? d : sumarDias(d, 1);
   for (let i = 0; i < 14 && !ok(f); i++) f = sumarDias(f, 1);
   return f;
 }
@@ -638,7 +645,7 @@ export function salidaDelPedido(p: any, tipo: string, agencia: string, cfg: any 
   const sp: any = salidaPrevista(tipo, agencia, base, cfg);
   if (tipo !== 'cadeteria' || !sp?.iso || p?.estado === 'guardado') return sp;
   const hoy = hoyUY(), hora = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
-  if (hoy > sp.iso || (hoy === sp.iso && hora >= '09:00')) return { texto: 'Ya pasó el día de salida que le correspondía (' + sp.dia + ') y el paquete todavía no se cargó en la cadetería: no le prometas día ni digas que salió. Si pregunta cuándo sale o dónde está: "Lo reviso con el equipo y te confirmo 🫶" y pasá a Yanaina (entrega, con_frase_propia) con "Pasó el día de salida, no se cargó en Grisal y pregunta cuándo sale".', vencida: true };
+  if (hoy > sp.iso || (hoy === sp.iso && hora >= corteCadete(cfg, sp.iso))) return { texto: 'Ya pasó el día de salida que le correspondía (' + sp.dia + ') y el paquete todavía no se cargó en la cadetería: no le prometas día ni digas que salió. Si pregunta cuándo sale o dónde está: "Lo reviso con el equipo y te confirmo 🫶" y pasá a Yanaina (entrega, con_frase_propia) con "Pasó el día de salida, no se cargó en Grisal y pregunta cuándo sale".', vencida: true };
   return sp;
 }
 export function salidaPrevista(tipo: string, agencia: string, pagoISO: string | null, cfg: any = {}) {

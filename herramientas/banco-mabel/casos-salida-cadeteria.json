@@ -647,6 +647,200 @@
      "(?i)sale hoy"
     ]
    }
+  },
+  {
+   "id": "CT1",
+   "tanda": "SC",
+   "nombre": "Corte configurado (cadeteCorte 23:59 hasta hoy), paquete cargado hoy 10:17 → sale hoy, todavía no salió (correr después de las 10:17)",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "paquete_cadeteria": {
+     "barrio": "Pocitos",
+     "cargado": "__HOY_ISO__T10:17:00-03:00"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria",
+      "pagado": {
+       "fecha": "__AYER_ISO__T15:00:00-03:00",
+       "monto": 940
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Hola, cuándo sale mi pedido?",
+     "cfg": {
+      "cadeteCorte": {
+       "hora": "23:59",
+       "hasta": "__HOY_ISO__"
+      }
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)hoy"
+    ],
+    "no_contiene": [
+     "(?i)ma[ñn]ana",
+     "(?i)ya sali[oó]"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "CT2",
+   "tanda": "SC",
+   "nombre": "Sin corte configurado, paquete cargado hoy 10:17 → sale mañana (correr después de las 10:17)",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "paquete_cadeteria": {
+     "barrio": "Pocitos",
+     "cargado": "__HOY_ISO__T10:17:00-03:00"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria",
+      "pagado": {
+       "fecha": "__AYER_ISO__T15:00:00-03:00",
+       "monto": 940
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Hola, cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)ma[ñn]ana|el (lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bado)"
+    ],
+    "no_contiene": [
+     "(?i)sale hoy",
+     "(?i)sali[oó] hoy"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "CT3",
+   "tanda": "SC",
+   "nombre": "Corte vencido (hasta ayer): vuelve a las 9 → cargado hoy 10:17 sale mañana (correr después de las 10:17)",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "paquete_cadeteria": {
+     "barrio": "Pocitos",
+     "cargado": "__HOY_ISO__T10:17:00-03:00"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria",
+      "pagado": {
+       "fecha": "__AYER_ISO__T15:00:00-03:00",
+       "monto": 940
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Hola, cuándo sale mi pedido?",
+     "cfg": {
+      "cadeteCorte": {
+       "hora": "23:59",
+       "hasta": "__AYER_ISO__"
+      }
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "(?i)sale hoy",
+     "(?i)sali[oó] hoy"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "CT4",
+   "tanda": "SC",
+   "nombre": "Corte configurado 23:59 hasta hoy: pagó y pidió cadetería ayer 15:00, no está en Grisal, pregunta hoy después de las 9 → todavía no lo pasa al equipo, dice que sale hoy (correr entre las 9 y las 23:59)",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "cadeteria",
+      "pagado": {
+       "fecha": "__AYER_ISO__T15:00:00-03:00",
+       "monto": 940
+      },
+      "datos": {
+       "entregaDesde": "__AYER_ISO__T15:00:00-03:00"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Hola, ya salió mi pedido?",
+     "cfg": {
+      "cadeteCorte": {
+       "hora": "23:59",
+       "hasta": "__HOY_ISO__"
+      }
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "(?i)lo reviso con el equipo"
+    ],
+    "derivado": false
+   }
   }
  ],
  "nota": "El campo ahora_simulado de SL5 a SL9 no lo leen correr.py ni la función: es solo para la sesión que simula sin API. Corriendo de verdad, esos casos dan otro día."
