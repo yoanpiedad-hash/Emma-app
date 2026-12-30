@@ -1332,6 +1332,9 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
       const cierra = (ps: any[]) => { const b = ps.reduce((s, r) => s + calcTotal(r.datos, lives.get(r.live_id)), 0); return [b, b + tar, Math.round(b * (1 + mp / 100)), Math.round((b + tar) * (1 + mp / 100))].some((e) => monto >= e - 2 && monto <= e + 30); };
       if (cierra([ult])) objetivo = [ult];
       else if (cierra(sp)) objetivo = sp;
+      // 30/12: con cobra todo acordado puede pagar entero uno solo (el resto se lo paga al cadete): vale el monto justo de un pedido.
+      // Si cierra con más de uno (mismo valor), no se adivina: va al equipo como hoy.
+      else if (sp.some((r) => r.datos.cadeteCobraTodo) && sp.filter((r) => cierra([r])).length === 1) objetivo = sp.filter((r) => cierra([r]));
       else {
         const mot = `Tiene ${sp.length} pedidos sin pagar (${sp.map((r) => '#' + r.datos.num).join(', ')}) y el comprobante de $${monto} no coincide ni con el último ni con todos juntos`;
         await guardarSinAplicar(ctx, { cuenta, monto, lectura: lecE(), nota: a.nota, motivo: mot, deben: sp.map((r) => ({ num: +r.datos.num, falta: Math.max(0, calcTotal(r.datos, lives.get(r.live_id)) - parcialDe(r.datos)) })).sort((x, y) => x.num - y.num) });
@@ -1476,6 +1479,7 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     const gs: any[] = [];
     for (const r of orden) {
       const p = JSON.parse(JSON.stringify(r.datos)); const g: any = { id: uid('g'), pedidoId: p.id, clienteId: p.clienteId, cuenta, medio: medioDe(cuenta), monto: calcTotal(p, lives.get(r.live_id)), fecha: ahora, origen: cobro ? 'cobro' : 'mabel', antes: p.estado };
+      if (p.cadeteCobraTodo) { g.ctAntes = { ct: JSON.parse(JSON.stringify(p.cadeteCobraTodo)), deb: Math.max(0, calcTotal(p, lives.get(r.live_id)) - parcialDe(p)) }; }
       if (p.cadeteCobraTodo) { const deb = Math.max(0, calcTotal(p, lives.get(r.live_id)) - parcialDe(p)); { const prev = ctPagado as any; ctPagado = { cid: r.clienta_id, ids: [...(prev?.ids || []), r.id], monto: (prev?.monto || 0) + deb }; } }
       p.pago = { id: g.id, cuenta, fecha: ahora }; soltarCobraTodo(p);
       if (p.estado === 'pendiente') {
