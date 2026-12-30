@@ -866,7 +866,7 @@ export async function pasarAYanaina(ctx: Ctx, motivo: string, silencio = false, 
   // 25/11: en el repaso de una conversación que el equipo ya contestó (y la clienta no volvió a escribir) no se deriva nada.
   if (ctx.sinPase) return { ok: true, derivado: false, no_hace_falta: true, instruccion: 'El equipo ya le contestó a la clienta y ella no volvió a escribir: no hace falta pasarlo. Terminá la nota del repaso.' };
   // 4/11: cuando deriva Mabel, la conversación vuelve sola a Mabel en 1 hora (si Yanaina contesta desde el celu, el eco la deja más tiempo)
-  const ahora = new Date(), hasta = new Date(ahora.getTime() + 1 * 3600e3);
+  const ahora = new Date(), hasta = new Date(ahora.getTime() + 7 * 24 * 3600e3); // 30/12 (Auditoría, 27/12): con un pase abierto Mabel queda callada hasta el "." o los botones (tope de seguridad: 7 días)
   const c = ctx.clienta;
   // 14/11 (MAC-07): primero el pendiente de la bandeja. Si no se pudo guardar, no se cambia la conversación ni se promete nada.
   // 14/11 (MAR-01): en_silencio solo vale si alguien del equipo le escribió en la última hora. Excepciones: el repaso (no le
@@ -1790,11 +1790,15 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
     faltaNombre = !s(a.nombre_retira) && (!s(ctx.clienta?.datos?.nombreEnvio) || esUsuarioTk(ctx.clienta?.datos?.nombreEnvio));
   }
   // 20/11 (Tanda D, D-13): retiro sin pagar, como máximo hasta la fecha de pago del vivo (salvo clientas con la marca de confianza).
-  let retiroLejos = '';
+  let retiroLejos = '', retiroDiaSig = '';
   if (tipo === 'retiro' && /^\d{4}-\d{2}-\d{2}$/.test(s(a.retiro_fecha)) && !ctx.clienta?.datos?.puedeGuardarSinPagar) {
     const sinPago = objetivo.filter((r) => !pagado(r.datos));
     const tope = sinPago.map((r) => String(lives.get(r.live_id)?.datos?.fechaPagoISO || '')).filter(Boolean).sort().pop() || '';
-    if (sinPago.length && tope && s(a.retiro_fecha) > tope) retiroLejos = tope;
+    // 30/12 (Auditoría, caso agustina.o 29/12): el día siguiente a la fecha de pago, antes de las 17, puede retirar y pagar sin pase.
+    const diaSig = tope ? new Date(Date.parse(tope + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10) : '';
+    const horaR = s(a.retiro_hora);
+    if (sinPago.length && tope && s(a.retiro_fecha) === diaSig && !(/^\d{1,2}:\d{2}$/.test(horaR) && horaR.padStart(5, '0') > '17:00')) retiroDiaSig = diaSig;
+    else if (sinPago.length && tope && s(a.retiro_fecha) > tope) retiroLejos = tope;
   }
   // 20/11 (Tanda D, pregunta 9): pasa de cadetería con el envío transferido a otra entrega: el envío queda como saldo a favor.
   let envioASaldo = 0;
@@ -1957,6 +1961,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
     ...(sobraChico ? { sobra_del_pago: sobraChico, que_hacer_sobra: `De su pago le sobraron $${sobraChico}. Ofrecele usarlos para la cadetería y pagar solo $${tarE - sobraChico} del envío. Si dice que sí, volvé a guardar la entrega igual pero con envio_transferido=${sobraChico}. Si no, le quedan a favor.` } : {}),
     ...(envioNoFigura && !cobraTodo ? { envio_no_figura_en_el_pago: true, que_hacer_envio: vaATransferir && sinPagarObj.length ? `Va a transferir el envío junto con el pedido: queda pendiente de transferencia. NO le digas que el cadete cobra. Decile que transfiera $${totalSinPagar + (cadete || 0)} en total (pedido + envío) y que mande el comprobante.` : !vaATransferir ? `En lo que ya pagó hay solo $${Math.max(x, xa)} para el envío: el cadete cobra $${cadete}. Decile cuánto le cobra el cadete, sin discutir.` : `Dijo que el envío lo transfiere y todavía no llegó ese comprobante: queda pendiente de transferencia. NO le digas que el cadete cobra. Decile "Dale bella, cuando transfieras los $${cadete} mandame el comprobante" (si dice que ya lo transfirió, pedile la captura). Cuando llegue el comprobante, registralo con marcar_pagado: queda pago el envío. No la pases a Yanaina.` } : {}),
     ...(tipo === 'retiro' ? { paga_al_retirar: objetivo.some((r) => !pagado(r.datos)) } : {}),
+    ...(retiroDiaSig ? { retiro_dia_siguiente_al_plazo: true, que_hacer_retiro: 'Retira y paga el día siguiente a la fecha de pago: está bien, sin pase. Decile "Dale bella, tenés tiempo hasta las 17 para pasar" y contestale lo que haya preguntado (en el local hay POS: efectivo, débito o crédito). Si después dice que va más tarde de las 17, pasá al equipo.' } : {}),
     ...(telMal ? { telefono_dudoso: true, que_hacer_telefono: 'El teléfono de la ficha no parece un celular válido y la cadetería lo necesita: preguntale a qué celular la llama el cadete y pasá a Yanaina (entrega) con el número.' } : {}),
     ...(dic && tipo === 'cadeteria' ? { franja_de_la_zona: franjaTxt(zonaC as any) } : {}),
     ...(tipo === 'cadeteria' && faltaBarrio && !pedirBarrio ? { falta_barrio: true, barrio_ya_preguntado: true, que_hacer: 'La cadetería YA quedó cargada y sale igual sin barrio (el equipo lo completa). ' + (desconocido || objetivo.some((r) => r.datos.barrioDesconocido) ? 'Dijo que no sabe el barrio' : 'Ya se le preguntó el barrio') + ': NO lo vuelvas a pedir ni lo menciones. Usá el mensaje_de_cierre tal cual.' } : {}),

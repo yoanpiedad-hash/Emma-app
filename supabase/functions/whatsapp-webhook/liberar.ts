@@ -28,6 +28,7 @@ const hhmm = (ms = Date.now()) => new Intl.DateTimeFormat('en-GB', { timeZone: T
 const fechaMs = (ms: number) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(ms));
 const restarDias = (f: string, n: number) => new Date(Date.parse(f + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
 const sumarMeses = (f: string, n: number) => { const d = new Date(f + 'T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
+const DIAS_SEM = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const ddmm = (f: string) => { const d = new Date(String(f).slice(0, 10) + 'T12:00:00Z'); return d.getUTCDate() + '/' + (d.getUTCMonth() + 1); };
 const pesos = (n: number) => '$' + Math.round(n).toLocaleString('es-UY').replace(/,/g, '.');
 const ahoraMs = () => { const v = pruebaDe('ahoraPrueba'); const t = v ? Date.parse(String(v)) : NaN; return Number.isFinite(t) ? t : Date.now(); };
@@ -113,7 +114,7 @@ export const HERR_LIBERAR = {
 };
 const RE_SI = /^\s*(s[ií]+|dale|confirmo|ok(ey|a)?|okk*|de una|claro|s[ií],? (dale|confirmo|por favor|liberalo|libéralo|gracias)|confirmado|bueno|perfecto|liberalo|libéralo)(?![\p{L}\d])/iu; // sin \b: con tilde ("sí") \b no corta
 // 10/12: "voy a buscar", "paso mañana", "llevo efectivo", "te transfiero"…: ya dice que viene, retira o paga
-const RE_VIENE = /(?<![\p{L}\d])(voy|vengo|paso|pasar[eé]|ir[eé]|retiro|retirar[eé]?|lo busco|la busco|a buscar|buscarlo|buscarla|llevo|pago|pagar[eé]|abono|abonar[eé]|transfiero|transferir[eé]|te transfiero|efectivo|ya pagu[eé]|ya transfer[ií])(?![\p{L}\d])/iu;
+const RE_VIENE = /(?<![\p{L}\d])(voy|vengo|paso|pasar[eé]|ir[eé]|retiro|retirar[eé]?|lo busco|la busco|a buscar|buscarlo|buscarla|llevo|pago|pagar[eé]|abono|abonar[eé]|transfiero|transferir[eé]|te transfiero|efectivo|ya pagu[eé]|ya transfer[ií]|estoy afuera|estoy en la puerta|ya llegu[eé]|estoy llegando)(?![\p{L}\d])/iu; // 30/12: "estoy afuera" también es que viene
 const RE_NO = /(?<![\p{L}\d])(no|nop|espera|esperá|mejor no|todav[ií]a no|pens[aá]ndolo|ma[nñ]ana te)(?![\p{L}\d])/iu;
 
 export async function liberarPedido(ctx: Ctx, a: any = {}) {
@@ -292,7 +293,13 @@ export async function liberacionContexto(ctx: Ctx, cfg: Record<string, any>, liv
       if (await antesDelTotal(ctx, [r], lives)) continue;
       let vencido = false, hasta = '';
       if (p.web?.pagarHasta) { const t = Date.parse(p.web.pagarHasta); if (!Number.isFinite(t)) continue; if (fechaMs(t) > hoy) continue; vencido = t <= ahora; hasta = horaPlazoTxt(p.web.pagarHasta).replace(/^el \S+ \d+\/\d+/, 'hoy'); }
-      else { const fp = String(l?.datos?.fechaPagoISO || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(fp) || fp > hoy) continue; vencido = fp < hoy || h >= '16:00'; hasta = 'hoy a las 16'; if (fp < hoy) { const ay = new Date(Date.parse(hoy + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10); hasta = fp === ay ? 'ayer a las 16' : 'el ' + fp.slice(8, 10) + '/' + fp.slice(5, 7) + ' a las 16'; } }
+      else { const fp = String(l?.datos?.fechaPagoISO || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(fp) || fp > hoy) continue;
+        // 30/12 (Auditoría, caso agustina.o 29/12): el plazo real es el día siguiente a la fecha de pago a las 16 (como retiros.ts plazoVencido y cierre.js).
+        const lim = new Date(Date.parse(fp + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
+        vencido = lim < hoy || (lim === hoy && h >= '16:00');
+        hasta = 'el ' + DIAS_SEM[new Date(lim + 'T12:00:00Z').getUTCDay()] + ' ' + lim.slice(8, 10) + '/' + lim.slice(5, 7) + ' a las 16';
+        // si ya avisó que retira ese día (o antes del límite), no se le recuerda el pago
+        if (!vencido && p.retiroCuando?.fecha && p.retiroCuando.fecha <= lim) continue; }
       const falta = Math.max(0, calcTotal(p, l) - parcialDe(p));
       if (falta > 0) deben.push({ num: +p.num, falta, vencido, hasta });
     }

@@ -209,7 +209,9 @@ async function ingestarEco(e: any) {
   const { data: ex } = await sb.from('conversaciones').select('datos').eq('id', telKey).maybeSingle();
   const vigente = ex?.datos?.estado === 'yanaina' && ex.datos.hasta > ahora.toISOString();
   if (ex?.datos?.espera) delete ex.datos.espera; // 14/11: Yanaina ya le escribió: la próxima respuesta de la clienta la puede atender Mabel
-  const datos = vigente ? { ...ex!.datos, hasta } : { id: telKey, tel: cl?.[0]?.datos?.tel || '0' + telKey, clienteId: cl?.[0]?.id || null, estado: 'yanaina', motivo: 'Contestó una persona del equipo desde el celular', desde: ahora.toISOString(), hasta };
+  // 30/12 (Auditoría, 27/12): con un pase abierto (derivadoEn) el mensaje del equipo sin punto no lo acorta: sigue callada hasta el "." o los botones.
+  const hastaPase = vigente && ex!.datos.derivadoEn && String(ex!.datos.hasta) > hasta ? String(ex!.datos.hasta) : hasta;
+  const datos = vigente ? { ...ex!.datos, hasta: hastaPase } : { id: telKey, tel: cl?.[0]?.datos?.tel || '0' + telKey, clienteId: cl?.[0]?.id || null, estado: 'yanaina', motivo: 'Contestó una persona del equipo desde el celular', desde: ahora.toISOString(), hasta };
   // 18/12 (tanda 1, decisión de Yoan 17/12): SOLO el mensaje del equipo que termina en "." (también ".." o "...", con o sin espacio o emoji
   // después) cierra el pase y devuelve la conversación a Mabel, igual que el botón "Devolver a Mabel". Sin punto el pase queda abierto.
   if (/\.[\s\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]*$/u.test(texto)) {
