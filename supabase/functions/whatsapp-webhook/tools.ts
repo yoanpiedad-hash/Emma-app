@@ -1507,7 +1507,11 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
   // 15/12 (Yoan, caso del pedido #37): si lo que sobra es la cadetería (tarifa o envío y medio) más un redondeo de hasta $30, es el envío, no saldo a favor.
   // Antes se comparaba exacto (ajuste === tar): $260 = 250 + 10 de redondeo quedaba todo como saldo a favor y el envío además figuraba pago.
   const tar15 = Math.round(tar * 1.5);
-  const envioSobra = envCobro || cobro ? 0 : (ajuste >= tar - 2 && ajuste - tar <= 30 ? tar : ajuste >= tar15 - 2 && ajuste - tar15 <= 30 ? tar15 : 0);
+  // 30/12 (Auditoría, Yoan 16/12): Correo Uruguayo a domicilio sale con el envío pago desde acá ($210); si lo que sobra es eso, es el envío
+  const fichaE = ctx.clienta?.datos || {};
+  const correoDom = /correo/i.test(String(fichaE.agencia || '')) && fichaE.agenciaModo === 'domicilio' && objetivo.every((r) => String(r.entrega || r.datos?.entrega || '') === 'agencia');
+  const envioCorreo = !envCobro && !cobro && correoDom && ajuste >= CORREO_DOM - 2 && ajuste - CORREO_DOM <= 30 ? CORREO_DOM : 0;
+  const envioSobra = envioCorreo || (envCobro || cobro ? 0 : (ajuste >= tar - 2 && ajuste - tar <= 30 ? tar : ajuste >= tar15 - 2 && ajuste - tar15 <= 30 ? tar15 : 0));
   const cadePend = objetivo.some((r) => !['retiro', 'agencia'].includes(String(r.entrega || r.datos?.entrega || '')) && String(r.datos?.cobroEnvio || '') !== 'pago');
   const aFavor = !envioSobra && ajuste > 30 ? ajuste : 0;
   let pagoAFavor = '';
@@ -1545,6 +1549,7 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     if (ctx.media) { g0.comprobante = ctx.media.path; g0.sha256 = ctx.media.sha256; (ctx.usados = ctx.usados || []).push(ctx.media.path); }
     if (cobro) gs.forEach(({ g }) => { g.cobroId = cobro.id; });
     if (cobro && envCobro > 0) gs.forEach(({ p }) => { p.pago.conEnvio = true; p.entrega = 'cadeteria'; p.cobroEnvio = 'pago'; p.cobroMonto = 0; });
+    if (envioCorreo) gs.forEach(({ p }) => { p.envioCorreoPago = envioCorreo; const n = '📮 Correo a domicilio: envío pago ($' + envioCorreo + ')'; p.avisoDespacho = String(p.avisoDespacho || '').includes('Correo a domicilio') ? p.avisoDespacho : (p.avisoDespacho ? n + ' · ' + p.avisoDespacho : n).slice(0, 200); });
     // 30/12: primero las filas de pagos y después los pedidos; si un pedido falla a mitad (conflicto), se deshace lo ya guardado y se
     // borran esas filas, así nunca queda un pedido marcado pago sin su fila (ni una fila sin pedido) y el reintento arranca limpio.
     const { error } = await sb.from('pagos').insert(gs.map(({ g }) => ({ id: g.id, pedido_id: g.pedidoId, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g, borrado: false })));
@@ -1607,7 +1612,7 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
         : cadePend && ajuste < tar ? `Quedó pagado y sobran $${ajuste}, menos que la cadetería ($${tar}). Si ya eligió cadetería o la pide, ofrecele usar lo que sobró para el envío: "Recibido ✅ Te sobraron $${ajuste}. Si querés, los usamos para la cadetería y pagás solo $${tar - ajuste} del envío. Si no, el equipo lo revisa y te confirma 🫶" Si dice que sí, guardá la entrega con tipo cadetería y envio_transferido=${ajuste} (se descuenta solo del saldo y el cadete cobra $${tar - ajuste}). Si todavía no eligió cómo recibe, decile "Recibido ✅ Te sobraron $${ajuste}: si elegís cadetería los usamos para el envío y pagás solo $${tar - ajuste}; si no, el equipo lo revisa y te confirma". Si elige retiro o agencia, o no quiere usarlos, le quedan a favor. No la pases a Yanaina.`
         : `Quedó pagado y le sobraron $${ajuste}: decile "Recibido ✅ Te sobraron $${ajuste}, el equipo lo revisa y te confirma 🫶". No digas que quedó a favor (eso lo aprueba el equipo), no le preguntes por la diferencia ni la pases a Yanaina.`) + (webJunto?.entrega_cargada ? '' : ' Seguí con cómo recibe el pedido.') };
   }
-  return {
+  const fin: any = {
     ok: true, pedidos_marcados: res, cuenta, esperado: esp.total - ya, transferido: monto, diferencia: ajuste,
     ...(ya ? { completo_pagos_en_partes: true, pagado_antes: ya } : {}),
     ...(webJunto ? { sale_junto: webJunto } : {}),
@@ -1615,6 +1620,8 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
       : objetivo.some((r) => String(r.datos.avisoDespacho || '').includes(AVISO_TRANSFIERE)) ? `Sobran $${ajuste} (el envío de $${envioSobra}${ajuste !== envioSobra ? ' más redondeo' : ''}) y ya había dicho que transfería el envío: guardá la entrega con tipo cadetería y envio_transferido=${envioSobra} sin preguntar, y confirmale que el envío quedó pago.`
       : `Sobran $${ajuste} (el envío de $${envioSobra}${ajuste !== envioSobra ? ' más redondeo' : ''}). Si ya dijo que incluía el envío, guardá la entrega con tipo cadetería y envio_transferido=${envioSobra} sin preguntar y confirmale que el envío quedó pago. Si no, preguntale "¿los $${ajuste} de más son para la cadetería?". Si dice que sí, guardá la entrega con tipo cadetería y envio_transferido=${envioSobra}. Si dice que no, pasalo a Yanaina con la diferencia.`),
   };
+  if (envioCorreo) fin.que_hacer = juntosTxt + `Quedó pago el pedido y el envío por Correo a domicilio ($${envioCorreo}): decile "Recibido ✅ Quedó pago el pedido y el envío por Correo 🫶". No preguntes por la cadetería.`;
+  return fin;
 }
 // 09/12 (Parte B): registra el envío de cadetería que pagó aparte (pedido ya pago). Queda como otro pago del pedido (envio = lo del envío)
 // y el envío pasa a transferido en todos los pedidos que salen juntos (el cadete cobra el mayor de ellos). Retiro → pasa a cadetería.
@@ -2031,6 +2038,7 @@ function parecido(a: string, b: string) {
 }
 // Si no aparece y hoy hay vivo, puede que el pedido todavía no esté cargado: queda en espera y el repaso (cada 5 min) lo vuelve a buscar.
 // 20/11 (D-7): una sola secuencia para el pedido que no aparece.
+export const CORREO_DOM = 210; // 16/12 (Yoan): Correo Uruguayo a domicilio, el envío sale pago desde acá
 const NO_ENC = 'No aparece. Si todavía no le preguntaste el usuario de TikTok o el número de pedido, preguntáselo una vez con esta frase: "Si es para confirmar tu pedido, dejame tu usuario de TikTok así lo encuentro 🫶". Si ya lo dijo, pasá a Yanaina (pedido) con lo que dijo.';
 // 11/12 (vivo del 10/12): la hora en que se cargó un pedido sale de su id (p + Date.now() en base 36, como uid de la app).
 // En el banco, datos.creadoTs manda.
