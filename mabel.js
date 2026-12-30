@@ -184,10 +184,10 @@ renderClientes = function () { _renderClientes2(); }; // 11/11: "Para Yanaina" p
 const _itemClienta2 = itemClienta;
 itemClienta = function (c, h) {
   let html = _itemClienta2(c, h);
-  const extra = (c.puedeGuardarSinPagar ? '<span class="chip gu">💤 guarda sin pagar</span> ' : '') + (c.notaMabel ? `<div class="mb-nota">🤖 ${esc(c.notaMabel)}</div>` : '');
+  const extra = (c.puedeGuardarSinPagar ? '<span class="chip gu">💤 guarda sin pagar</span> ' : '') + (c.pagaTodoCadete ? '<span class="chip gu">🛵 paga todo al cadete</span> ' : '') + (c.notaMabel ? `<div class="mb-nota">🤖 ${esc(c.notaMabel)}</div>` : '');
   if (extra) html = html.replace('<div class="row mt">', `<div class="mt">${extra}</div><div class="row mt">`);
   const nSin = sinPagarDe(c.id).length;
-  html = html.replace('<button class="b sm" data-act="clEdit"', `<button class="b sm" data-act="mbNota" data-cid="${c.id}" title="Nota para Mabel">🤖 Nota</button><button class="b sm${c.puedeGuardarSinPagar ? ' seg on' : ''}" data-act="mbGsp" data-cid="${c.id}" title="Puede guardar pedidos sin pagar">💤 ${c.puedeGuardarSinPagar ? 'Guarda sin pagar ✓' : 'Guardar sin pagar'}</button>${nSin >= 1 ? `<button class="b sm" data-act="cobroArmar" data-cid="${c.id}">🧾 Cobro (${nSin})</button>` : ''}<button class="b sm" data-act="clEdit"`);
+  html = html.replace('<button class="b sm" data-act="clEdit"', `<button class="b sm" data-act="mbNota" data-cid="${c.id}" title="Nota para Mabel">🤖 Nota</button><button class="b sm${c.puedeGuardarSinPagar ? ' seg on' : ''}" data-act="mbGsp" data-cid="${c.id}" title="Puede guardar pedidos sin pagar">💤 ${c.puedeGuardarSinPagar ? 'Guarda sin pagar ✓' : 'Guardar sin pagar'}</button><button class="b sm${c.pagaTodoCadete ? ' seg on' : ''}" data-act="mbPtc" data-cid="${c.id}" title="Puede pagarle todo al cadete al recibir (pedido + envío + extra de cobro). Mabel lo acepta sola.">🛵 ${c.pagaTodoCadete ? 'Paga al cadete ✓' : 'Paga al cadete'}</button>${nSin >= 1 ? `<button class="b sm" data-act="cobroArmar" data-cid="${c.id}">🧾 Cobro (${nSin})</button>` : ''}<button class="b sm" data-act="clEdit"`);
   return html;
 };
 // Config: Mabel
@@ -290,6 +290,8 @@ Object.assign(ACT, {
     else todosPedidos().filter(p => p.clienteId === c.id && p.guardadoSinPagar).forEach(p => { delete p.guardadoSinPagar; });
     saveClientes(); saveLives(); toast(c.puedeGuardarSinPagar ? `💤 ${c.nombre} puede guardar sin pagar` : `${c.nombre} ya no guarda sin pagar`); render();
   },
+  // 30/12 (Yoan): clientas elegidas por el equipo que le pagan todo al cadete. Con la marca, Mabel lo acepta sin pasarlo.
+  mbPtc: d => { const c = cliById(d.cid); if (!c) return; c.pagaTodoCadete = !c.pagaTodoCadete; if (!c.pagaTodoCadete) delete c.pagaTodoCadete; saveClientes(); toast(c.pagaTodoCadete ? `🛵 ${c.nombre} puede pagarle todo al cadete` : `${c.nombre} ya no le paga todo al cadete`); render(); },
   gspMas: d => { extenderGsp(d.cid, +d.d || 7); toast('✓ Plazo extendido'); render(); },
   gspFecha: d => { const v = prompt('¿Hasta qué fecha? (dd/mm/aaaa)'); if (!v) return; const f = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : (() => { const m = v.match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/); if (!m) return ''; const y = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : new Date().getFullYear(); return y + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[1]).padStart(2, '0'); })(); if (!f) return toast('Fecha no válida'); extenderGsp(d.cid, 0, f); toast('✓ Hasta el ' + fechaUY(f)); render(); },
   cobroArmar: d => modalCobro(d.cid),

@@ -475,6 +475,7 @@ function colaRecordatorio(t) {
     if (estadoPago(p) === 'guardado_sin_pagar' && (!p.guardadoSinPagar.hasta || p.guardadoSinPagar.hasta >= hoy)) return;
     const c = cliById(p.clienteId) || {};
     if (p.plazoLibre || c.plazoLibre) return;
+    if (p.cadeteCobraTodo) return; // 30/12: le paga todo al cadete al recibir
     if (p[r.campo]) return;
     const k = c.tel ? telKey(c.tel) : ''; if (!k) return;
     pendientes++; porTel.set(k, true);

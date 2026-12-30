@@ -142,10 +142,20 @@ function esperadoDos(base, env, c1, c2, x) {
   const rec1 = mp1 ? Math.round(part1 * r) : 0, rec2 = mp2 ? Math.max(0, x - part2) : 0;
   return { T, part1, part2, rec1, rec2, tot1: part1 + rec1, tot2: part2 + rec2, rec: rec1 + rec2, total: T + rec1 + rec2, ok: part1 > 0 && part2 > 0 && !!c2 && c2 !== c1 };
 }
+/** 30/12: Mabel acordó que le paga todo al cadete (p.cadeteCobraTodo). Si después paga por transferencia, el cadete cobra solo el envío. */
+function soltarCobraTodo(p) {
+  if (!p || !p.cadeteCobraTodo) return;
+  delete p.cadeteCobraTodo;
+  if (p.cobroEnvio === 'monto') { p.cobroEnvio = 'cobrar'; p.cobroMonto = 0; }
+  const av = String(p.avisoDespacho || '').split(' · ').map(t => t.trim()).filter(t => t && !t.startsWith('🛵 Cadetería cobra todo')).join(' · ');
+  if (av) p.avisoDespacho = av; else delete p.avisoDespacho;
+}
+const cobraTodoCad = p => !!(p && p.cadeteCobraTodo && !pagado(p));
 function marcarPago(p, cuenta, origen) {
   const g = { id: uid('g'), pedidoId: p.id, clienteId: p.clienteId, cuenta, medio: medioDe(cuenta), monto: p.cambio ? (p.cambio.cobrar || 0) : calc(p).total, fecha: ahoraISO(), origen: origen || 'despacho', antes: p.estado };
   DB.pagos.push(g);
   p.pago = { id: g.id, cuenta, fecha: g.fecha };
+  soltarCobraTodo(p);
   delete p.salioSinCobrar; // 10/12 (PLA-04)
   if (p.estado === 'pendiente') setEstado(p, 'listo');
   return g;
@@ -387,7 +397,7 @@ function salidaHTML(c, ps) {
       <div class="mt">${campoD('notaCadete', 'Nota fija para el cadete (queda en la ficha)', 'Timbre, portón, apto')}</div>
       <div class="mt">${campoD('notaGrisal', 'Nota que va a Grisal (solo este envío)', 'Nota fija · horario confirmado')}${horarioEnvioDe(ps) ? `<div class="small muted">🕒 Horario confirmado para este envío: ${esc(horarioEnvioDe(ps))}</div>` : c.horarioPref ? `<div class="small muted">🕒 En la ficha dice "${esc(c.horarioPref)}", pero no está confirmado para este envío: no va.</div>` : ''}</div>
       <label class="lb mt">Tipo de envío</label><div class="row">${b('tipo', 'comun', '📦 Común')}${b('tipo', 'cambio', '🔄 Cambio')}</div>
-      <label class="lb mt">Cobro del envío *</label><div class="row">${b('cobro', 'cobrar', 'Cobrar ' + fmt(cfg('tarifaEnvio')))}${b('cobro', 'pago', '✓ Envío pago')}${b('cobro', 'monto', '✏️ Otro monto')}<button class="b sm" data-act="despCobraTodo" title="La clienta le paga todo al cadete (pedido + envío + extra de cobro). Lo autoriza Yanaina.">💵 Cobra todo (+${fmt(extraCobroCadete())})</button>${f.cobro === 'monto' ? `<input id="dsf-monto" type="number" inputmode="numeric" data-inp="despF" data-f="monto" value="${esc(f.monto || '')}" placeholder="$ total" style="width:110px">` : ''}</div>`;
+      <label class="lb mt">Cobro del envío *</label><div class="row">${b('cobro', 'cobrar', 'Cobrar ' + fmt(cfg('tarifaEnvio')))}${b('cobro', 'pago', '✓ Envío pago')}${b('cobro', 'monto', '✏️ Otro monto')}<button class="b sm" data-act="despCobraTodo" title="La clienta le paga todo al cadete (pedido + envío + extra de cobro). Con la marca 🛵 en la ficha, Mabel lo acepta sola.">💵 Cobra todo (+${fmt(extraCobroCadete())})</button>${f.cobro === 'monto' ? `<input id="dsf-monto" type="number" inputmode="numeric" data-inp="despF" data-f="monto" value="${esc(f.monto || '')}" placeholder="$ total" style="width:110px">` : ''}</div>`;
   }
   if (t === 'guardado') form = '<div class="small muted mt">Si no elegís nada abajo, quedan guardados con el plazo normal de 30 días (pestaña Guardados). Si ya pagó, marcá el pago; si todavía no, elegí "Sin pagar · con plazo".</div>';
   if (t === 'liberado') form = '<div class="alert li">La ropa vuelve al stock y el pedido cuenta como ❌ (queda como deuda en la ficha).</div>';
@@ -428,7 +438,8 @@ function abrirClientaDesp(cid, ids, tipo) {
   if (ids && ab.length > D.sel.size) { const otros = ab.filter(p => !D.sel.has(p.id)); D.aviso = `🔗 Tiene ${otros.length > 1 ? otros.length + ' pedidos más abiertos' : 'otro pedido abierto'}: ${numsTxt(otros)}. Tildalos si van juntos.`; }
   if (!tipo && D.sel.size) { const ts = new Set([...D.sel].map(id => entregaEf(pedById(id)))); if (ts.size === 1) tipo = [...ts][0]; }
   elegirSalida(ENVIOS.has(tipo) ? tipo : null);
-  if (esTactil() && D.sel.size && [...D.sel].map(pedById).some(p => p && porCobrar(p))) D.salida = 'pago';
+  if (esTactil() && D.sel.size && [...D.sel].map(pedById).some(p => p && porCobrar(p) && !cobraTodoCad(p))) D.salida = 'pago';
+  if (D.salida === 'cadeteria' && [...D.sel].map(pedById).some(cobraTodoCad)) ACT.despCobraTodo(); // 30/12: lo acordó Mabel
   D.q = ''; const q = $('#dsp-q'); if (q) q.value = '';
   cerrarSug();
   render();
@@ -845,6 +856,7 @@ Object.assign(ACT, {
     setTimeout(() => { const el = d.k === 'agencia' ? $('#dsf-agencia') : d.k === 'cadeteria' ? $('#dsf-direccion') : $('#dsp-go'); if (el) { el.focus(); if (el.scrollIntoView) el.scrollIntoView({ block: 'center' }); } }, 30);
   },
   // 9/11: la cadetería cobra todo (pedido + envío + extra de cobro, hoy $70) a clientas de confianza que Yanaina autoriza. Sale sin pago marcado y la planilla de Grisal lleva el monto en "Cobrar".
+  // 9/11 → 30/12: también lo arma solo cuando Mabel ya lo acordó con una clienta habilitada (p.cadeteCobraTodo).
   despCobraTodo: () => {
     const f = UI.desp.f, ps = [...UI.desp.sel].map(pedById).filter(p => p && porCobrar(p));
     if (!ps.length) return toast('Estos pedidos ya tienen el pago marcado');
@@ -1075,6 +1087,7 @@ function completarACuenta(p) {
   gs.forEach(g => { g.parcial = false; });
   const u = gs[gs.length - 1];
   p.pago = { id: u.id, cuenta: [...new Set(gs.map(g => g.cuenta))].join(' + '), fecha: u.fecha };
+  soltarCobraTodo(p);
   delete p.pagosParciales;
   if (p.estado === 'pendiente') setEstado(p, 'listo');
   return true;

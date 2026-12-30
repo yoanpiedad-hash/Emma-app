@@ -67,7 +67,7 @@ function cierreCat(p) {
   if (p.estado === 'guardado') return pg || !p.guardadoSinPagar ? 'guardado' : 'plazo';
   if (esPlazoLibre(p)) return 'plazo';
   if (pg) return 'pago';
-  if (pagoAlRetirar(p)) return 'retiro';
+  if (pagoAlRetirar(p) || (p.cadeteCobraTodo && !pg)) return 'retiro'; // 30/12: o le paga todo al cadete
   return 'sinpagar';
 }
 /** El último live (no ventas) cuya fecha de pago ya venció (16:00 del día siguiente). Queda por compatibilidad. */
@@ -136,7 +136,7 @@ function cierreSonido(ok) {
 }
 
 // ─── Pantalla ─────────────────────────────────────────────────
-const catTxt = { sinpagar: '<span class="chip pe">⏳ Sin pagar</span>', pago: '<span class="chip ok">✓ Pago sin salida</span>', retiro: '<span class="chip pe">💵 Paga al retirar</span>', guardado: '<span class="chip ok">⏸️ Guardado pago</span>', plazo: '<span class="chip li">📅 Con plazo</span>' };
+const catTxt = { sinpagar: '<span class="chip pe">⏳ Sin pagar</span>', pago: '<span class="chip ok">✓ Pago sin salida</span>', retiro: '<span class="chip pe">💵 Paga al retirar o al cadete</span>', guardado: '<span class="chip ok">⏸️ Guardado pago</span>', plazo: '<span class="chip li">📅 Con plazo</span>' };
 function filaCierre(x) {
   const p = x.p, c = cliById(p.clienteId) || { nombre: '?' }, l = liveById(p.liveId) || { nombre: '?' }, t = calc(p);
   const ent = entregaEf(p), av = String(p.avisoDespacho || '').trim(), comp = !pagado(p) && comprobanteDe(p);
@@ -158,7 +158,7 @@ function cierreVivosHTML() {
   else h += `<div class="card">${vs.map(v => {
     const n = k => v.items.filter(x => x.cat === k).length, esc_ = v.items.filter(x => escaneado(x.p)).length;
     const l = v.l, cerr = l && l.cierre && l.cierre.cerrado, abierto = l && l.cierre && l.cierre.abierto;
-    const det = [n('sinpagar') && `⏳ ${n('sinpagar')} sin pagar`, n('plazo') && `📅 ${n('plazo')} con plazo`, n('retiro') && `💵 ${n('retiro')} pagan al retirar`, n('pago') && `✓ ${n('pago')} pagos sin salida`, n('guardado') && `⏸️ ${n('guardado')} guardados`].filter(Boolean).join(' · ');
+    const det = [n('sinpagar') && `⏳ ${n('sinpagar')} sin pagar`, n('plazo') && `📅 ${n('plazo')} con plazo`, n('retiro') && `💵 ${n('retiro')} pagan al retirar o al cadete`, n('pago') && `✓ ${n('pago')} pagos sin salida`, n('guardado') && `⏸️ ${n('guardado')} guardados`].filter(Boolean).join(' · ');
     const est = cerr ? 'volvió a tener pendientes' : abierto ? 'cierre empezado' : 'sin empezar';
     return `<div class="ci-row" data-act="ciVivo" data-v="${esc(v.id)}">
       <div style="flex:1;min-width:0"><div class="nm">${l ? 'Vivo del ' + fechaUY(l.fecha, 1) : esc(nomVivo(v.id))}${l && l.nombre ? ' <span class="small muted">· ' + esc(l.nombre) + '</span>' : ''}</div>
@@ -177,7 +177,7 @@ function cierreHTML() {
   const id = C.vivo, l = liveById(id), todos = cierreDelVivo(), lista = cierreLista();
   const esc_ = lista.filter(x => escaneado(x.p)), sin = lista.filter(x => !escaneado(x.p));
   const n = k => todos.filter(x => k === 'todos' || x.cat === k).length;
-  const fil = [['sinpagar', 'Sin pagar'], ['plazo', 'Con plazo'], ['retiro', 'Pagan al retirar'], ['pago', 'Pagos sin salida'], ['guardado', 'Guardados'], ['todos', 'Todos']]
+  const fil = [['sinpagar', 'Sin pagar'], ['plazo', 'Con plazo'], ['retiro', 'Pagan al recibir'], ['pago', 'Pagos sin salida'], ['guardado', 'Guardados'], ['todos', 'Todos']]
     .map(([k, t]) => `<button class="b${C.filtro === k ? ' on' : ''}" data-act="ciFiltro" data-f="${k}"><b>${n(k)}</b><br>${t}</button>`).join('');
   const res = todosPedidos().filter(p => p.liveId === id && p.cierreRes && p.cierreRes.id === id);
   const cerrado = l && l.cierre && l.cierre.cerrado;
