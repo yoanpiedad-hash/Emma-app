@@ -60,8 +60,7 @@
         <div class="row" style="flex-wrap:wrap;gap:6px;align-items:center">
           <div style="flex:1;min-width:180px"><b>${esc(c.nombre)}</b> <span class="small muted">${x.num ? '#' + x.num : ''} ${esc(x.prenda || '')}</span>
             <div class="small muted">${EST[x.estado]} · devuelve por ${esc(x.via || '?')}${x.agencia ? ' (' + esc(x.agencia) + ')' : ''} · desde ${fechaC(x.creado)}${pre ? ' · prenda ' + fmt(pre) : ''}</div></div>
-          ${x.estado !== 'llego' ? `<button class="b sm" data-act="cbtLlego" data-c="${c.id}" data-x="${x.id}">📥 Llegó</button>` : ''}
-          <button class="b sm pri" data-act="cbtConcretar" data-c="${c.id}" data-x="${x.id}">✅ Concretar</button>
+          <button class="b sm pri" data-act="cbtConcretar" data-c="${c.id}" data-x="${x.id}" title="Pide el monto y carga el saldo a favor; Mabel le avisa a la clienta">${x.estado === 'llego' ? '✅ Cargar saldo' : '📥 Llegó'}</button>
           <button class="b sm" data-act="cbtDescartar" data-c="${c.id}" data-x="${x.id}" title="No se hace el cambio">✖</button>
         </div></div>`;
     }).join('') : (htmlDm ? '' : '<div class="empty">No hay cambios pendientes 🎉</div>'));
@@ -94,7 +93,8 @@
       cerrarSp(c, y, 'descartado', 0); saveClientes(); render();
     },
     cbtFiltro: d => { UI.cbt.f = d.f; render(); },
-    cbtLlego: d => { const { c, x } = buscar(d.c, d.x); if (!x) return; x.estado = 'llego'; x.llego = ahoraISO(); saveClientes(); render(); },
+    // 30/12 (Yoan): "Llegó" ya pide el monto y carga el saldo (antes había que tocar también Concretar). Si se cancela, no se marca nada.
+    cbtLlego: d => ACT.cbtConcretar(d),
     cbtDescartar: d => {
       const { c, x } = buscar(d.c, d.x); if (!x) return;
       if (!confirm('¿Descartar este cambio? No suma saldo a favor.')) return;
@@ -103,11 +103,12 @@
     cbtConcretar: d => {
       const { c, x } = buscar(d.c, d.x); if (!x) return;
       const def = precioPrenda(c, x);
-      const r = prompt(`Saldo a favor para ${c.nombre} por el cambio${x.num ? ' del #' + x.num : ''} (${x.prenda || 'prenda'}):`, def ? String(def) : '');
+      const r = prompt(`Llegó la prenda${x.num ? ' del #' + x.num : ''} (${x.prenda || 'prenda'}). Saldo a favor para ${c.nombre}:`, def ? String(def) : '');
       if (r === null) return;
       const monto = Math.round(+String(r).replace(/[^\d]/g, '') || 0);
       if (!monto) { alert('Poné un monto mayor a 0.'); return; }
       anotarSaldo(c, monto, 'Cambio' + (x.num ? ' #' + x.num : '') + (x.prenda ? ' ' + x.prenda : ''));
+      if (!x.llego) x.llego = ahoraISO();
       x.estado = 'concretado'; x.concretado = ahoraISO(); x.monto = monto;
       saveClientes(); render();
       toast && toast(`✅ ${fmt(monto)} de saldo a favor para ${c.nombre}. Mabel le avisa a la clienta y al equipo.`);
