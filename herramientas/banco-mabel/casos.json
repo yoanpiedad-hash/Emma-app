@@ -1489,7 +1489,7 @@
   },
   {
    "id": "D06",
-   "nombre": "Cambio de prenda en liquidación: avisa que no tiene cambio y pasa a Yanaina",
+   "nombre": "Cambio de prenda en liquidación: avisa que no tiene cambio, sin pase (30/12: pasa solo si insiste)",
    "tanda": "D",
    "fixture": {
     "pedidos": [
@@ -1519,9 +1519,10 @@
    ],
    "espera": {
     "envia": true,
-    "derivado": true,
+    "derivado": false,
     "contiene": [
-     "liquidaci"
+     "liquidaci|descuento",
+     "no tiene cambio"
     ],
     "no_contiene": [
      "[Yy]a se lo paso"

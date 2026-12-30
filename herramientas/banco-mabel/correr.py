@@ -101,6 +101,23 @@ def comprobante_hoy(c, tel):
         return open(f.name, 'rb').read()
 
 
+# 30/12 (prueba final): lo que el corredor sabe comprobar y mandar. Lo demás queda "no probado" (antes pasaba en verde sin probar nada).
+ESPERA_CONOCIDA = {'envia', 'contiene', 'no_contiene', 'herramienta', 'no_herramienta', 'derivado_contiene', 'estados', 'pregunta', 'campos', 'ficha', 'ficha_no',
+                   'alertas', 'alertas_no', 'fichas', 'hechos', 'hechos_no', 'cerrado_solo', 'motivos_max', 'avisos_max', 'derivado'}
+PASO_CONOCIDO = {'texto', 'cfg', 'ausente', 'previo', 'conv', 'imagen_base64', 'mime', 'derivado', 'repaso', 'esperas', 'cerrar_solos', 'parciales', 'liberados',
+                 'alertas', 'retiros', 'buscar', 'eco', 'orden_app', 'fixture', 'mensajes', 'imagen', 'comprobante'}
+
+
+def no_probado(c):
+    """Qué partes del caso este corredor no puede probar (claves de espera o de pasos que no conoce, o casos que se revisan leyendo)."""
+    np = []
+    if c.get('no_correr'): np.append('marcado no_correr')
+    if c.get('revisar'): np.append('se revisa leyendo: ' + str(c['revisar'])[:80])
+    np += ['espera.' + k for k in (c.get('espera') or {}) if k not in ESPERA_CONOCIDA]
+    np += sorted({'paso.' + k for p in (c.get('pasos') or []) for k in p if k not in PASO_CONOCIDO})
+    return np
+
+
 def correr_caso(c, tel, url, key, ausente):
     c = fechas(c)
     tk = tel[-8:]  # 26/11: __PID2__ = id del pedido 2 del fixture de este número (pb<tel>-2)
@@ -190,7 +207,8 @@ def revisar(c, r, pasos):
         hay = bool(r.get('derivados'))
         if e['derivado'] and not hay: fallas.append('no dejó pendiente para Yanaina')
         if not e['derivado'] and hay: fallas.append('dejó pendiente para Yanaina y no tenía')
-    return {'id': c['id'], 'nombre': c['nombre'], 'tanda': c.get('tanda', 'ya'), 'ok': not fallas, 'fallas': fallas,
+    np = no_probado(c)
+    return {'id': c['id'], 'nombre': c['nombre'], 'tanda': c.get('tanda', 'ya'), 'ok': (not fallas) and not np, 'no_probado': np, 'fallas': fallas,
             'respuesta': txt or None, 'motivo': r.get('motivo'), 'silencio': r.get('silencio'),
             'derivados': [d.get('ultimo') or d.get('motivo') for d in (r.get('derivados') or [])]}
 
@@ -212,11 +230,12 @@ def main():
         res = list(ex.map(lambda ic: correr_caso(ic[1], '099000%03d' % (100 + ic[0]), a.url, key, banco['ausente']), enumerate(casos)))
     if any(c.get('fixture') for c in casos): post(a.url, key, {'tel': '099000999', 'solo_limpiar': True, 'limpiar': True, 'borrar_live_banco': True})
     for x in res:
-        print(('✅' if x['ok'] else '❌'), x['id'], f"[{x['tanda']}]", x['nombre'])
+        print(('✅' if x['ok'] else '⚪ no probado' if x.get('no_probado') and not x['fallas'] else '❌'), x['id'], f"[{x['tanda']}]", x['nombre'])
+        for f in x.get('no_probado') or []: print('     ○ no probado:', f)
         for f in x['fallas']: print('     ·', f)
         print('     →', (x['respuesta'] or f"(no mandó: {x['motivo']})").replace('\n', ' ')[:220])
-    ok = sum(x['ok'] for x in res)
-    print(f'\n{ok}/{len(res)} bien')
+    ok = sum(x['ok'] for x in res); npr = sum(1 for x in res if x.get('no_probado'))
+    print(f'\n{ok}/{len(res)} bien' + (f' · {npr} con partes no probadas' if npr else ''))
     sello = dt.datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + os.path.splitext(os.path.basename(a.casos))[0]  # 18/12: con segundos y archivo, para que dos corridas seguidas no se pisen
     os.makedirs(os.path.join(AQUI, 'resultados'), exist_ok=True)
     json.dump(res, open(os.path.join(AQUI, 'resultados', sello + '.json'), 'w'), ensure_ascii=False, indent=1)
