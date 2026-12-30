@@ -66,7 +66,7 @@ export async function cambioTicket(ctx: Ctx, a: any = {}) {
   const det = (hecho.num ? '#' + hecho.num : 'sin número de pedido') + (hecho.prenda ? ', ' + hecho.prenda : '') + (hecho.agencia ? ', por ' + hecho.agencia : '');
   await alertarEquipo('cambioenvio|' + cid + '|' + hecho.id, `📦 Cambio en camino: ${nombreDe(ctx.clienta)} mandó el ticket del envío (${det}). Cuando llegue, marcalo en la pestaña Cambios.`,
     { tk: ctx.telKey, tipo: 'cambio', inmediata: true }).catch(() => null);
-  return { ok: true, en_camino: true, que_hacer: 'Decile corto: "Recibido bella 🫶 Cuando llegue la prenda te queda el saldo a favor y te avisamos." No la pases a Yanaina.' };
+  return { ok: true, en_camino: true, que_hacer: 'Decile corto: "Recibido bella 🫶 Cuando llegue la prenda, el equipo la revisa y te confirma." No le prometas saldo ni la pases a Yanaina.' };
 }
 
 // ─── Repaso: cambios concretados en la app → aviso al equipo y a la clienta ───
