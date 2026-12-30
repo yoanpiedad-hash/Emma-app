@@ -150,6 +150,21 @@ function soltarCobraTodo(p) {
   const av = String(p.avisoDespacho || '').split(' · ').map(t => t.trim()).filter(t => t && !t.startsWith('🛵 Cadetería cobra todo')).join(' · ');
   if (av) p.avisoDespacho = av; else delete p.avisoDespacho;
 }
+// 30/12: pago parcial con cobra todo acordado: el cadete cobra lo que falta + envío + cobro, en todos los pedidos del viaje de la clienta
+function bajarCobraTodo(p, monto) {
+  if (!p || !p.cadeteCobraTodo || !(monto > 0)) return;
+  const cid = p.clienteId;
+  const ps = [p, ...todosPedidos().filter(q => q !== p && q.clienteId === cid && q.cadeteCobraTodo && !pagado(q))];
+  for (const q of ps) {
+    const c = q.cadeteCobraTodo; c.pedido = Math.max(0, (+c.pedido || 0) - monto);
+    if (c.pedido <= 0) { soltarCobraTodo(q); continue; }
+    c.monto = c.pedido + (+c.envio || 0) + (+c.extra || 0); c.aCuenta = (+c.aCuenta || 0) + monto;
+    if (q.cobroEnvio === 'monto') q.cobroMonto = c.monto;
+    const partes = String(q.avisoDespacho || '').split(' · ').map(t => t.trim()).filter(t => t && !t.startsWith('🛵 Cadetería cobra todo'));
+    partes.unshift('🛵 Cadetería cobra todo $' + c.monto + ' (falta del pedido $' + c.pedido + ' + envío $' + c.envio + ' + cobro $' + c.extra + ')');
+    q.avisoDespacho = partes.join(' · ').slice(0, 200);
+  }
+}
 const cobraTodoCad = p => !!(p && p.cadeteCobraTodo && !pagado(p));
 function marcarPago(p, cuenta, origen) {
   const g = { id: uid('g'), pedidoId: p.id, clienteId: p.clienteId, cuenta, medio: medioDe(cuenta), monto: p.cambio ? (p.cambio.cobrar || 0) : calc(p).total, fecha: ahoraISO(), origen: origen || 'despacho', antes: p.estado };
@@ -1073,6 +1088,7 @@ function registrarACuenta(ps, f) {
     if (f.comprobante) g.comprobante = f.comprobante;
     DB.pagos.push(g);
     (p.pagosParciales = p.pagosParciales || []).push({ id: g.id, monto: m, cuenta: f.cuenta, fecha, aCuenta: true });
+    bajarCobraTodo(p, m);
     return g;
   });
   savePagos(); guardar();
