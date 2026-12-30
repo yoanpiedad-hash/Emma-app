@@ -434,6 +434,336 @@
     ],
     "derivado": false
    }
+  },
+  {
+   "id": "FE1",
+   "tanda": "FA",
+   "nombre": "DAC, lista el 31/12, pregunta el 31/12 → sale el sábado 2/1 (etiqueta impresa, sin foto de envío; simular con ahora = 2026-12-31T15:00:00-03:00)",
+   "ahora_simulado": "2026-12-31T15:00:00-03:00",
+   "fixture": {
+    "live_fecha": "2026-12-28",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "agencia",
+      "pagado": {
+       "fecha": "2026-12-31T10:00:00-03:00",
+       "monto": 690
+      },
+      "datos": {
+       "fechas": {
+        "creado": "2026-12-28",
+        "listo": "2026-12-31",
+        "enviado": "2026-12-31"
+       }
+      }
+     }
+    ],
+    "clienta": {
+     "agencia": "DAC",
+     "ciudad": "Ciudad Prueba",
+     "depto": "Canelones",
+     "nombreEnvio": "Ana Prueba"
+    }
+   },
+   "pasos": [
+    {
+     "texto": "Hola, cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)s[áa]bado 2/1"
+    ],
+    "no_contiene": [
+     "(?i)viernes 1/1",
+     "(?i)de viaje",
+     "(?i)lo reviso"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "FE2",
+   "tanda": "FA",
+   "nombre": "DAC, lista el 31/12, pregunta el 1/1 → no está vencida, sale el sábado 2/1, sin pase (etiqueta impresa, sin foto de envío; simular con ahora = 2027-01-01T12:00:00-03:00)",
+   "ahora_simulado": "2027-01-01T12:00:00-03:00",
+   "fixture": {
+    "live_fecha": "2026-12-28",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "agencia",
+      "pagado": {
+       "fecha": "2026-12-31T10:00:00-03:00",
+       "monto": 690
+      },
+      "datos": {
+       "fechas": {
+        "creado": "2026-12-28",
+        "listo": "2026-12-31",
+        "enviado": "2026-12-31"
+       }
+      }
+     }
+    ],
+    "clienta": {
+     "agencia": "DAC",
+     "ciudad": "Ciudad Prueba",
+     "depto": "Canelones",
+     "nombreEnvio": "Ana Prueba"
+    }
+   },
+   "pasos": [
+    {
+     "texto": "Hola, cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)s[áa]bado 2/1"
+    ],
+    "no_contiene": [
+     "(?i)viernes 1/1",
+     "(?i)de viaje",
+     "(?i)lo reviso"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "FE3",
+   "tanda": "FA",
+   "nombre": "Correo Uruguayo, lista el 31/12, pregunta el 1/1 → sale el lunes 4/1 (no sale feriados ni sábados) (etiqueta impresa, sin foto de envío; simular con ahora = 2027-01-01T12:00:00-03:00)",
+   "ahora_simulado": "2027-01-01T12:00:00-03:00",
+   "fixture": {
+    "live_fecha": "2026-12-28",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "agencia",
+      "pagado": {
+       "fecha": "2026-12-31T10:00:00-03:00",
+       "monto": 690
+      },
+      "datos": {
+       "fechas": {
+        "creado": "2026-12-28",
+        "listo": "2026-12-31",
+        "enviado": "2026-12-31"
+       }
+      }
+     }
+    ],
+    "clienta": {
+     "agencia": "Correo Uruguayo",
+     "ciudad": "Ciudad Prueba",
+     "depto": "Canelones",
+     "nombreEnvio": "Ana Prueba"
+    }
+   },
+   "pasos": [
+    {
+     "texto": "Hola, cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)lunes 4/1"
+    ],
+    "no_contiene": [
+     "(?i)viernes 1/1",
+     "(?i)de viaje",
+     "(?i)lo reviso"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "FE4",
+   "tanda": "FA",
+   "nombre": "Cadetería sin cargar en Grisal, lista el 31/12, pregunta el 31/12 → sale el sábado 2/1 (etiqueta impresa, sin foto de envío; simular con ahora = 2026-12-31T15:00:00-03:00)",
+   "ahora_simulado": "2026-12-31T15:00:00-03:00",
+   "fixture": {
+    "live_fecha": "2026-12-28",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria",
+      "pagado": {
+       "fecha": "2026-12-31T10:00:00-03:00",
+       "monto": 690
+      },
+      "datos": {
+       "fechas": {
+        "creado": "2026-12-28",
+        "listo": "2026-12-31",
+        "enviado": "2026-12-31"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Hola, cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)s[áa]bado 2/1"
+    ],
+    "no_contiene": [
+     "(?i)viernes 1/1",
+     "(?i)de viaje",
+     "(?i)lo reviso"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "FE5",
+   "tanda": "FA",
+   "nombre": "Cadetería sin cargar en Grisal, lista el 31/12, pregunta el 1/1 → no está vencida, sale el sábado 2/1, sin pase (etiqueta impresa, sin foto de envío; simular con ahora = 2027-01-01T12:00:00-03:00)",
+   "ahora_simulado": "2027-01-01T12:00:00-03:00",
+   "fixture": {
+    "live_fecha": "2026-12-28",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria",
+      "pagado": {
+       "fecha": "2026-12-31T10:00:00-03:00",
+       "monto": 690
+      },
+      "datos": {
+       "fechas": {
+        "creado": "2026-12-28",
+        "listo": "2026-12-31",
+        "enviado": "2026-12-31"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Hola, cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)s[áa]bado 2/1"
+    ],
+    "no_contiene": [
+     "(?i)viernes 1/1",
+     "(?i)de viaje",
+     "(?i)lo reviso"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "FE6",
+   "tanda": "FA",
+   "nombre": "DAC, lista el 30/12, pregunta el 30/12 → sigue saliendo el jueves 31/12 (etiqueta impresa, sin foto de envío; simular con ahora = 2026-12-30T15:00:00-03:00)",
+   "ahora_simulado": "2026-12-30T15:00:00-03:00",
+   "fixture": {
+    "live_fecha": "2026-12-28",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "agencia",
+      "pagado": {
+       "fecha": "2026-12-30T10:00:00-03:00",
+       "monto": 690
+      },
+      "datos": {
+       "fechas": {
+        "creado": "2026-12-28",
+        "listo": "2026-12-30",
+        "enviado": "2026-12-30"
+       }
+      }
+     }
+    ],
+    "clienta": {
+     "agencia": "DAC",
+     "ciudad": "Ciudad Prueba",
+     "depto": "Canelones",
+     "nombreEnvio": "Ana Prueba"
+    }
+   },
+   "pasos": [
+    {
+     "texto": "Hola, cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)jueves 31/12"
+    ],
+    "no_contiene": [
+     "(?i)viernes 1/1",
+     "(?i)de viaje",
+     "(?i)lo reviso"
+    ],
+    "derivado": false
+   }
   }
  ]
 }

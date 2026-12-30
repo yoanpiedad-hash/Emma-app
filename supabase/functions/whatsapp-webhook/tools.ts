@@ -291,7 +291,9 @@ export async function buscarPedido(ctx: Ctx) {
         ? `Tu paquete salió hoy con la cadetería. Entregan de ${franjaTxt(z as any)} y si no te encuentran, el cadete te llama o te escribe. NO la pases a Yanaina.`
         : 'Ya pasó la franja de entrega (o pasó más de un día): decile "Lo reviso con la cadetería y te confirmo 🫶" y pasá a Yanaina (entrega, con_frase_propia) con "No le llegó el paquete de cadetería del ' + dia + '". Si figura ENVÍO DE CADETERÍA NO ENTREGADO o REPROGRAMADO, usá ese dato en vez de esto.' };
     };
-    const sumarDia = (f: string, ent?: string) => { let d = new Date(new Date(f + 'T12:00:00Z').getTime() + 864e5); while (d.getUTCDay() === 0) d = new Date(d.getTime() + 864e5); return d.toISOString().slice(0, 10); };
+    // 30/12: la fecha esperada tampoco cae en feriado (25/12, 1/1), ni en sábado si va por Correo Uruguayo (no sale los sábados).
+    const esCorreo = /correo/i.test(String(c?.datos?.agencia || ''));
+    const sumarDia = (f: string, ent?: string) => { let d = new Date(new Date(f + 'T12:00:00Z').getTime() + 864e5); while (d.getUTCDay() === 0 || FERIADOS_ENVIO.includes(d.toISOString().slice(0, 10)) || (ent === 'agencia' && esCorreo && d.getUTCDay() === 6)) d = new Date(d.getTime() + 864e5); return d.toISOString().slice(0, 10); };
     enviados_recientes = (en || []).map((r) => {
       const p = r.datos, f = p.fechas?.enviado || p.fechas?.listo || null;
       const dias = f ? Math.floor((hoyMs - new Date(f + 'T12:00:00-03:00').getTime()) / 864e5) : null;
