@@ -165,11 +165,34 @@ function bajarCobraTodo(p, monto, soloOtros) {
     q.avisoDespacho = partes.join(' · ').slice(0, 200);
   }
 }
+// 30/12: arma el formulario de Despacho con el cobro completo (pedido sin lo pagado a cuenta + envío + extra). Lo usan el botón y elegirSalida.
+function armarCobraTodo(f, ps) {
+  const ct = ps.map(p => p.cadeteCobraTodo).find(Boolean);
+  const base = baseCobro(ps), tar = ct && +ct.envio > 0 ? +ct.envio : +cfg('tarifaEnvio') || 0, ex = ct && ct.extra != null ? +ct.extra || 0 : extraCobroCadete();
+  f.cobro = 'monto'; f.monto = String(base + tar + ex); f.conEnvio = false; f.cuenta = 'sin'; f.transfEdit = false; f.ct = true;
+  return { total: base + tar + ex, base, tar, ex };
+}
+// 30/12: "Deshacer pago" de un pedido que tenía cobra todo: vuelve el acuerdo y los otros pedidos del viaje suben lo que habían bajado
+function devolverCobraTodo(p, g) {
+  const a = g && g.ctAntes; if (!p || !a || !a.ct || pagado(p) || p.estado === 'enviado') return;
+  const deb = +a.deb || 0, otros = todosPedidos().filter(q => q !== p && q.clienteId === p.clienteId && q.cadeteCobraTodo && !pagado(q));
+  for (const q of otros) { q.cadeteCobraTodo.pedido = (+q.cadeteCobraTodo.pedido || 0) + deb; }
+  const ref = otros[0] && otros[0].cadeteCobraTodo;
+  p.cadeteCobraTodo = Object.assign({}, a.ct, ref ? { pedido: ref.pedido } : {});
+  for (const q of [p, ...otros]) {
+    const c = q.cadeteCobraTodo; c.monto = c.pedido + (+c.envio || 0) + (+c.extra || 0);
+    q.cobroEnvio = 'monto'; q.cobroMonto = c.monto;
+    const partes = String(q.avisoDespacho || '').split(' · ').map(t => t.trim()).filter(t => t && !t.startsWith('🛵 Cadetería cobra todo'));
+    partes.unshift('🛵 Cadetería cobra todo $' + c.monto + ' (pedido $' + c.pedido + ' + envío $' + c.envio + ' + cobro $' + c.extra + ')');
+    q.avisoDespacho = partes.join(' · ').slice(0, 200);
+  }
+}
 const cobraTodoCad = p => !!(p && p.cadeteCobraTodo && !pagado(p));
 function marcarPago(p, cuenta, origen) {
   const g = { id: uid('g'), pedidoId: p.id, clienteId: p.clienteId, cuenta, medio: medioDe(cuenta), monto: p.cambio ? (p.cambio.cobrar || 0) : calc(p).total, fecha: ahoraISO(), origen: origen || 'despacho', antes: p.estado };
   DB.pagos.push(g);
   p.pago = { id: g.id, cuenta, fecha: g.fecha };
+  if (p.cadeteCobraTodo && !p.cambio) g.ctAntes = { ct: JSON.parse(JSON.stringify(p.cadeteCobraTodo)), deb: Math.max(0, calc(p).total - parcialP(p)) };
   if (p.cadeteCobraTodo && !p.cambio) bajarCobraTodo(p, Math.max(0, calc(p).total - parcialP(p)), true); // 30/12: los otros pedidos del viaje bajan lo que pagó
   soltarCobraTodo(p);
   delete p.salioSinCobrar; // 10/12 (PLA-04)
@@ -187,6 +210,7 @@ function anularPago(id) {
   if (p && p.pago && ids.includes(p.pago.id)) {
     delete p.pago;
     if (g.antes === 'pendiente' && p.estado === 'listo') setEstado(p, 'pendiente');
+    devolverCobraTodo(p, g); // 30/12
   }
 }
 
@@ -469,6 +493,16 @@ function elegirSalida(t) {
     tipo: ps.some(p => tipoEnvioDe(p) === 'cambio') ? 'cambio' : 'comun',
     cobro: m && m.cobroEnvio && m.entrega === 'cadeteria' ? m.cobroEnvio : null, monto: m && m.cobroMonto ? String(m.cobroMonto) : '',
     cuenta: (D.f && D.f.cuenta) || null, plazo: '', dos: !!(D.f && D.f.dos), cuenta2: (D.f && D.f.cuenta2) || null, monto2: (D.f && D.f.monto2) || '', conEnvio: false, transf: '', transfEdit: false };
+  ajustarCobraTodoForm();
+}
+/** 30/12: en cadetería con un pedido de cobra todo, el formulario siempre queda coherente: sin cuenta marcada arma el cobro completo;
+ *  con una cuenta marcada (pagó), el cadete cobra solo el envío. Se llama cada vez que cambian la salida, la selección o la cuenta. */
+function ajustarCobraTodoForm() {
+  const D = UI.desp, f = D.f || {}, ps = [...D.sel].map(pedById).filter(p => p && porCobrar(p));
+  const hay = D.salida === 'cadeteria' && ps.some(cobraTodoCad), pagaAca = !!(f.cuenta && f.cuenta !== 'sin');
+  if (hay && !pagaAca) { armarCobraTodo(f, ps); return; }
+  if ((f.ct || ps.some(cobraTodoCad)) && pagaAca && f.cobro === 'monto') { f.cobro = 'cobrar'; f.monto = ''; }
+  if (pagaAca) f.ct = false;
 }
 function cerrarClientaDesp() { const D = UI.desp; D.cid = null; D.sel = new Set(); D.salida = null; D.f = {}; D.aviso = ''; D.sinPago = false; }
 function focoBuscar() { setTimeout(() => { const q = $('#dsp-q'); if (q && UI.tab === 'despacho') q.focus(); }, 30); }
@@ -863,9 +897,10 @@ Object.assign(ACT, {
     const D = UI.desp; D.sel.has(d.id) ? D.sel.delete(d.id) : D.sel.add(d.id);
     D.sinPago = false;
     if (D.sel.size && !D.salida) { const ts = new Set([...D.sel].map(id => entregaEf(pedById(id)))); if (ts.size === 1 && ENVIOS.has([...ts][0])) elegirSalida([...ts][0]); }
+    else if (D.salida === 'cadeteria') ajustarCobraTodoForm(); // 30/12
     render();
   },
-  despTodos: () => { const D = UI.desp, ab = abiertosDe(D.cid); D.sel = D.sel.size === ab.length ? new Set() : new Set(ab.map(p => p.id)); D.sinPago = false; render(); },
+  despTodos: () => { const D = UI.desp, ab = abiertosDe(D.cid); D.sel = D.sel.size === ab.length ? new Set() : new Set(ab.map(p => p.id)); D.sinPago = false; if (D.salida === 'cadeteria') ajustarCobraTodoForm(); render(); },
   despVer: (d, el, e) => { if (e) e.stopPropagation(); verPedidoDesp(d.id); },
   despSal: d => {
     elegirSalida(d.k); render();
@@ -877,9 +912,7 @@ Object.assign(ACT, {
     const f = UI.desp.f, ps = [...UI.desp.sel].map(pedById).filter(p => p && porCobrar(p));
     if (!ps.length) return toast('Estos pedidos ya tienen el pago marcado');
     // 30/12: lo ya pagado a cuenta se resta (baseCobro); envío y extra, los que acordó Mabel si los hay (con cambio el envío es 1,5)
-    const ct = ps.map(p => p.cadeteCobraTodo).find(Boolean);
-    const base = baseCobro(ps), tar = ct && +ct.envio > 0 ? +ct.envio : +cfg('tarifaEnvio') || 0, ex = ct && ct.extra != null ? +ct.extra || 0 : extraCobroCadete();
-    f.cobro = 'monto'; f.monto = String(base + tar + ex); f.conEnvio = false; f.cuenta = 'sin'; f.transfEdit = false; f.ct = true;
+    const { base, tar, ex } = armarCobraTodo(f, ps);
     toast('Cobra la cadetería ' + fmt(base + tar + ex) + ' (pedido ' + fmt(base) + ' + envío ' + fmt(tar) + ' + extra ' + fmt(ex) + ')'); render();
   },
   despFv: d => { UI.desp.f[d.f] = d.v; if (d.f === 'cobro' && d.v !== 'monto') UI.desp.f.ct = false; if (d.f === 'cobro' && d.v !== 'pago') UI.desp.f.conEnvio = false; render(); if (d.f === 'cobro' && d.v === 'monto') setTimeout(() => { const el = $('#dsf-monto'); if (el) el.focus(); }, 20); },
@@ -888,7 +921,7 @@ Object.assign(ACT, {
     if (!cta) { cta = (prompt('¿En qué cuenta entró la transferencia?') || '').trim(); if (!cta) return; }
     const f = UI.desp.f; f.cuenta = f.cuenta === cta ? null : cta; if (f.cuenta2 === f.cuenta) f.cuenta2 = null; f.transfEdit = false;
     // 30/12: si estaba en "Cobra todo" y marcan una cuenta (pagó), el cadete ya no cobra el pedido: vuelve a cobrar solo el envío
-    if (f.ct && f.cuenta && f.cuenta !== 'sin') { f.ct = false; f.cobro = 'cobrar'; f.monto = ''; toast('Con el pago marcado, el cadete cobra solo el envío'); }
+    const antes = f.cobro; ajustarCobraTodoForm(); if (antes === 'monto' && f.cobro === 'cobrar') toast('Con el pago marcado, el cadete cobra solo el envío');
     render();
   },
   despPlazo: d => { UI.desp.f.plazo = sumarDias(hoyISO(), +d.d); render(); },
