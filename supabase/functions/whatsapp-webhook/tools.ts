@@ -2031,7 +2031,7 @@ function parecido(a: string, b: string) {
 }
 // Si no aparece y hoy hay vivo, puede que el pedido todavía no esté cargado: queda en espera y el repaso (cada 5 min) lo vuelve a buscar.
 // 20/11 (D-7): una sola secuencia para el pedido que no aparece.
-const NO_ENC = 'No aparece. Si todavía no le preguntaste el usuario de TikTok o el número de pedido, preguntáselo una vez. Si ya lo dijo, pasá a Yanaina (pedido) con lo que dijo.';
+const NO_ENC = 'No aparece. Si todavía no le preguntaste el usuario de TikTok o el número de pedido, preguntáselo una vez con esta frase: "Si es para confirmar tu pedido, dejame tu usuario de TikTok así lo encuentro 🫶". Si ya lo dijo, pasá a Yanaina (pedido) con lo que dijo.';
 // 11/12 (vivo del 10/12): la hora en que se cargó un pedido sale de su id (p + Date.now() en base 36, como uid de la app).
 // En el banco, datos.creadoTs manda.
 export const creadoPedido = (r: any) => { const t = Date.parse(String(r?.datos?.creadoTs || '')); if (Number.isFinite(t)) return t; const n = parseInt(String(r?.id || '').slice(1, 9), 36); return n > 1.5e12 && n < 4e12 ? n : 0; };
@@ -2170,7 +2170,7 @@ export async function vincularPedido(ctx: Ctx, a: any) {
   if (!elegido && prenda) {
     const pw = normN(prenda).split(' ').filter((w) => w.length >= 4);
     const xs = cand.filter((x) => !String(x.c.datos.tel || '').replace(/\D/g, '') && pw.some((w) => (x.p.datos.prendas || []).some((pr: any) => normN(pr.nombre).split(' ').some((y) => y === w || edRatio(y, w) >= 0.8))));
-    const conNombre = nombre ? xs.filter((x) => x.sim >= 0.5) : xs;
+    const conNombre = nombre ? xs.filter((x) => x.sim >= 0.5) : []; // 30/12 (Auditoría, vivo 5): la prenda solo desempata entre nombres parecidos, nunca busca sola
     if (conNombre.length === 1) elegido = conNombre[0];
   }
   if (!elegido) return (await dejarEnEspera(ctx, a)) || { ok: false, no_encontrado: true, que_hacer: NO_ENC };

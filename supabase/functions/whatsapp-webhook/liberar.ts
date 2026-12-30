@@ -355,7 +355,8 @@ export async function liberacionContexto(ctx: Ctx, cfg: Record<string, any>, liv
       out.serio = true;
       const nums = libs.filter((r: any) => String(r.datos.fechas?.liberado || '').slice(0, 10) === fl).map((r: any) => +r.datos.num).sort((x: number, y: number) => x - y);
       const reg = await leerReg(esPrueba(ctx.telKey));
-      const avisadoHoy = libs.some((r: any) => reg[r.id]?.avisado && fechaMs(Date.parse(reg[r.id].avisado)) === hoy && String(reg[r.id].via || '').match(/texto|plantilla|simulado|charla/));
+      // 30/12 (Auditoría, vivo 4): el aviso de liberado le llega una sola vez; si ya salió (plantilla, texto o charla), cualquier día, no se repite
+      const avisadoHoy = libs.some((r: any) => reg[r.id]?.avisado && String(reg[r.id].via || '').match(/texto|plantilla|simulado|charla/));
       const yaDicho = dijo(/se liber[oó] porque no recibimos el pago/i, new Date(fl + 'T00:00:00-03:00').toISOString());
       const pv = proximoVivoTxt(cfg, hoy, h);
       const intro = `${nums.length > 1 ? 'Tus pedidos ' + nums.slice(0, -1).map((n: number) => '#' + n).join(', ') + ' y #' + nums[nums.length - 1] + ' se liberaron' : 'Tu pedido #' + nums[0] + ' se liberó'} porque no recibimos el pago en el plazo. Para los próximos vivos te pedimos que pidas solo lo que vas a poder abonar en fecha.${pv ? ' El próximo vivo es ' + pv + ' en TikTok.' : ''}`;
