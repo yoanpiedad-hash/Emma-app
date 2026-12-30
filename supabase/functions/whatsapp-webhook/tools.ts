@@ -1284,7 +1284,12 @@ export async function revisarParciales(soloClienta = ''): Promise<any[]> {
       await cargarModelos([r]);
       const { data: l } = await sb.from('lives').select('id,nombre,fecha,datos').eq('id', r.live_id).maybeSingle();
       const total = calcTotal(r.datos, l), ya = parcialDe(r.datos);
-      if (ya >= total - 2) { await completarParciales(r); out.push({ tel: tk, a_cuenta_completo: r.datos.num }); continue; } // 10/12 (MAI-05)
+      if (ya >= total - 2) {
+        await completarParciales(r); out.push({ tel: tk, a_cuenta_completo: r.datos.num });
+        // 30/12 (Auditoría, pagos 3): lo que pagó de más antes del total queda para que el equipo lo apruebe (Cambios, Pagos de más)
+        if (ya - total > 30 && c) await anotarSaldoPend({ telKey: tk, clienta: c } as any, ya - total, `Pagó $${ya} antes del total y el pedido #${r.datos.num} era $${total}`);
+        continue;
+      } // 10/12 (MAI-05)
       const desdeTot = tot || r.datos.totalAPI;
       if (Date.now() - new Date(desdeTot).getTime() < 2 * 3600e3) continue;
       await registrarDerivado(tk, c, `Pagó $${ya} de $${total} del pedido #${r.datos.num} (faltan $${total - ya}) y no completó en 2 horas desde el total`, 'pago', true, 'repaso');
