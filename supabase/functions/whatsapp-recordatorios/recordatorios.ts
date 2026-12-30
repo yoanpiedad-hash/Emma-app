@@ -73,7 +73,8 @@ export async function colaRecordatorio(t: number, A: Record<string, string>, hoy
   const lives = (lv || []).filter((l: any) => l.datos?.tipo !== 'ventas' && (!limpieza || String(l.fecha || l.datos?.fecha || '').slice(0, 10) >= '2026-12-09'));
   const out: Cola = { t, fecha, lives: lives.map((l: any) => ({ id: l.id, nombre: l.nombre || l.datos?.nombre || '', fecha: l.fecha || l.datos?.fecha || '' })), grupos: [], afuera };
   if (!lives.length) return out;
-  const liveDe = new Map(lives.map((l: any) => [l.id, l.datos || {}]));
+  // 30/12 (revisión de plata): calcPedido lee el % del vivo en live.datos.descuento, así que va el vivo entero (antes iba solo datos y el R1 cobraba sin el descuento).
+  const liveDe = new Map(lives.map((l: any) => [l.id, { ...l, datos: l.datos || {} }]));
   const { data: ped, error: eP } = await sb.from('pedidos').select('id,live_id,clienta_id,num,estado,datos').eq('borrado', false).in('live_id', [...liveDe.keys()]).in('estado', ['pendiente', 'listo', 'guardado']);
   if (eP) throw new Error('pedidos: ' + eP.message);
   const filas = (ped || []).filter((r: any) => r.datos && !r.datos.cambio && Array.isArray(r.datos.prendas) && r.datos.prendas.length && !pagado(r.datos));
