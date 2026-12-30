@@ -151,10 +151,10 @@ function soltarCobraTodo(p) {
   if (av) p.avisoDespacho = av; else delete p.avisoDespacho;
 }
 // 30/12: pago parcial con cobra todo acordado: el cadete cobra lo que falta + envío + cobro, en todos los pedidos del viaje de la clienta
-function bajarCobraTodo(p, monto) {
+function bajarCobraTodo(p, monto, soloOtros) {
   if (!p || !p.cadeteCobraTodo || !(monto > 0)) return;
   const cid = p.clienteId;
-  const ps = [p, ...todosPedidos().filter(q => q !== p && q.clienteId === cid && q.cadeteCobraTodo && !pagado(q))];
+  const ps = [...(soloOtros ? [] : [p]), ...todosPedidos().filter(q => q !== p && q.clienteId === cid && q.cadeteCobraTodo && !pagado(q))];
   for (const q of ps) {
     const c = q.cadeteCobraTodo; c.pedido = Math.max(0, (+c.pedido || 0) - monto);
     if (c.pedido <= 0) { soltarCobraTodo(q); continue; }
@@ -170,6 +170,7 @@ function marcarPago(p, cuenta, origen) {
   const g = { id: uid('g'), pedidoId: p.id, clienteId: p.clienteId, cuenta, medio: medioDe(cuenta), monto: p.cambio ? (p.cambio.cobrar || 0) : calc(p).total, fecha: ahoraISO(), origen: origen || 'despacho', antes: p.estado };
   DB.pagos.push(g);
   p.pago = { id: g.id, cuenta, fecha: g.fecha };
+  if (p.cadeteCobraTodo && !p.cambio) bajarCobraTodo(p, Math.max(0, calc(p).total - parcialP(p)), true); // 30/12: los otros pedidos del viaje bajan lo que pagó
   soltarCobraTodo(p);
   delete p.salioSinCobrar; // 10/12 (PLA-04)
   if (p.estado === 'pendiente') setEstado(p, 'listo');
@@ -875,15 +876,20 @@ Object.assign(ACT, {
   despCobraTodo: () => {
     const f = UI.desp.f, ps = [...UI.desp.sel].map(pedById).filter(p => p && porCobrar(p));
     if (!ps.length) return toast('Estos pedidos ya tienen el pago marcado');
-    const base = ps.reduce((s, p) => s + calc(p).total, 0), tar = +cfg('tarifaEnvio') || 0;
-    f.cobro = 'monto'; f.monto = String(base + tar + extraCobroCadete()); f.conEnvio = false; f.cuenta = 'sin'; f.transfEdit = false;
-    toast('Cobra la cadetería ' + fmt(base + tar + extraCobroCadete()) + ' (pedido ' + fmt(base) + ' + envío ' + fmt(tar) + ' + extra ' + fmt(extraCobroCadete()) + ')'); render();
+    // 30/12: lo ya pagado a cuenta se resta (baseCobro); envío y extra, los que acordó Mabel si los hay (con cambio el envío es 1,5)
+    const ct = ps.map(p => p.cadeteCobraTodo).find(Boolean);
+    const base = baseCobro(ps), tar = ct && +ct.envio > 0 ? +ct.envio : +cfg('tarifaEnvio') || 0, ex = ct && ct.extra != null ? +ct.extra || 0 : extraCobroCadete();
+    f.cobro = 'monto'; f.monto = String(base + tar + ex); f.conEnvio = false; f.cuenta = 'sin'; f.transfEdit = false; f.ct = true;
+    toast('Cobra la cadetería ' + fmt(base + tar + ex) + ' (pedido ' + fmt(base) + ' + envío ' + fmt(tar) + ' + extra ' + fmt(ex) + ')'); render();
   },
-  despFv: d => { UI.desp.f[d.f] = d.v; if (d.f === 'cobro' && d.v !== 'pago') UI.desp.f.conEnvio = false; render(); if (d.f === 'cobro' && d.v === 'monto') setTimeout(() => { const el = $('#dsf-monto'); if (el) el.focus(); }, 20); },
+  despFv: d => { UI.desp.f[d.f] = d.v; if (d.f === 'cobro' && d.v !== 'monto') UI.desp.f.ct = false; if (d.f === 'cobro' && d.v !== 'pago') UI.desp.f.conEnvio = false; render(); if (d.f === 'cobro' && d.v === 'monto') setTimeout(() => { const el = $('#dsf-monto'); if (el) el.focus(); }, 20); },
   despCuenta: d => {
     let cta = d.c;
     if (!cta) { cta = (prompt('¿En qué cuenta entró la transferencia?') || '').trim(); if (!cta) return; }
-    const f = UI.desp.f; f.cuenta = f.cuenta === cta ? null : cta; if (f.cuenta2 === f.cuenta) f.cuenta2 = null; f.transfEdit = false; render();
+    const f = UI.desp.f; f.cuenta = f.cuenta === cta ? null : cta; if (f.cuenta2 === f.cuenta) f.cuenta2 = null; f.transfEdit = false;
+    // 30/12: si estaba en "Cobra todo" y marcan una cuenta (pagó), el cadete ya no cobra el pedido: vuelve a cobrar solo el envío
+    if (f.ct && f.cuenta && f.cuenta !== 'sin') { f.ct = false; f.cobro = 'cobrar'; f.monto = ''; toast('Con el pago marcado, el cadete cobra solo el envío'); }
+    render();
   },
   despPlazo: d => { UI.desp.f.plazo = sumarDias(hoyISO(), +d.d); render(); },
   despDos: () => { const f = UI.desp.f; f.dos = !f.dos; if (!f.dos) { f.cuenta2 = null; f.monto2 = ''; } f.transfEdit = false; render(); },
