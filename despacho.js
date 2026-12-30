@@ -624,7 +624,12 @@ function despGo() {
     if (f.agenciaModo === 'domicilio') { if (!String(f.direccion || '').trim()) falta.push('la dirección'); if (!String(f.depto || '').trim()) falta.push('el departamento'); }
     // 30/12 (Auditoría): a domicilio también por Correo Uruguayo, con el envío prepago ($210)
     if (f.agenciaModo === 'domicilio' && !/\b(dac|correo)\b/i.test(f.agencia || '')) return alert('⚠️ No salió.\n\nA domicilio solo se manda por DAC o por Correo Uruguayo.');
-    if (f.agenciaModo === 'domicilio' && /\bcorreo\b/i.test(f.agencia || '') && porCob.length === 0 && ps.some(p => !p.envioCorreoPago) && !confirm('Correo a domicilio sale con el envío pago desde acá ($210) y no figura pago en ' + ps.filter(p => !p.envioCorreoPago).map(p => '#' + p.num).join(', ') + '. ¿Sale igual?')) return;
+    // 30/12 (prueba): si el equipo cobró los $210 a mano, acá se marca el envío pago (envioCorreoPago) y Despacho deja de avisar que falta.
+    if (f.agenciaModo === 'domicilio' && /\bcorreo\b/i.test(f.agencia || '') && porCob.length === 0 && ps.some(p => !p.envioCorreoPago)) {
+      const sinE = ps.filter(p => !p.envioCorreoPago);
+      if (!confirm('Correo a domicilio sale con el envío pago desde acá ($210) y no figura pago en ' + sinE.map(p => '#' + p.num).join(', ') + '.\n\n¿Ya cobraron los $210? Aceptar: queda marcado el envío pago y sale. Cancelar: no sale.')) return;
+      sinE.forEach(p => { p.envioCorreoPago = 210; const n0 = '📮 Correo a domicilio: envío pago ($210, lo marcó el equipo)'; p.avisoDespacho = String(p.avisoDespacho || '').includes('Correo a domicilio') ? p.avisoDespacho : (p.avisoDespacho ? n0 + ' · ' + p.avisoDespacho : n0).slice(0, 200); });
+    }
     if (falta.length) return alert('⚠️ No salió.\n\nFalta cargar ' + falta.join(' y ') + '.');
     editarClienta(c, { agencia: f.agencia, nombreEnvio: f.nombreEnvio, ci: f.ci, ciudad: f.ciudad, depto: f.depto, direccion: f.direccion, agenciaModo: f.agenciaModo === 'domicilio' ? 'domicilio' : '', refEnvio: f.agenciaModo === 'domicilio' ? (f.refEnvio || '') : '' });
   }
@@ -1160,6 +1165,7 @@ function completarACuenta(p) {
   const u = gs[gs.length - 1];
   p.pago = { id: u.id, cuenta: [...new Set(gs.map(g => g.cuenta))].join(' + '), fecha: u.fecha };
   if (p.cadeteCobraTodo) recalcCobraTodo(p.clienteId); // 30/12
+  try { marcaSolaApp(p.clienteId); } catch (_) { /* no frena el pago */ } // 30/12: también al completar un pago en partes o repartido
   delete p.pagosParciales;
   if (p.estado === 'pendiente') setEstado(p, 'listo');
   return true;
