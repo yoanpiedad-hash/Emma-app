@@ -160,9 +160,11 @@ def revisar(c, r, pasos):
     for pat in e.get('no_contiene', []):
         if txt and re.search(pat, txt): fallas.append(f'no debía decir /{pat}/')
     herr = json.dumps([x.get('registro') for x in pasos], ensure_ascii=False)
-    for h in e.get('herramienta', []):
+    hs = e.get('herramienta', []); hs = [hs] if isinstance(hs, str) else hs  # 30/12: un texto suelto se recorría letra por letra y siempre daba bien
+    for h in hs:
         if h not in herr: fallas.append('no usó ' + h)
-    for h in e.get('no_herramienta', []):
+    nh = e.get('no_herramienta', []); nh = [nh] if isinstance(nh, str) else nh
+    for h in nh:
         if f'"{h}"' in herr or f"'{h}'" in herr or f'{h}(' in herr: fallas.append('usó ' + h)
     for pat in e.get('derivado_contiene', []):  # 25/11: el motivo del pendiente que quedó abierto
         if not any(re.search(pat, str(d.get('motivo', '')), re.I) for d in (r.get('derivados') or [])): fallas.append(f'el pendiente no dice /{pat}/')
