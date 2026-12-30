@@ -27,6 +27,7 @@ const esIdPrueba = (id: string) => /^(cb|pb|pw)99000\d{3}/.test(id);
 const hhmm = (ms = Date.now()) => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms));
 const fechaMs = (ms: number) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(ms));
 const restarDias = (f: string, n: number) => new Date(Date.parse(f + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
+const sumarDias = (f: string, n: number) => new Date(Date.parse(f + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const sumarMeses = (f: string, n: number) => { const d = new Date(f + 'T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
 const ddmm = (f: string) => { const d = new Date(String(f).slice(0, 10) + 'T12:00:00Z'); return d.getUTCDate() + '/' + (d.getUTCMonth() + 1); };
 const pesos = (n: number) => '$' + Math.round(n).toLocaleString('es-UY').replace(/,/g, '.');
@@ -372,4 +373,39 @@ export async function liberacionContexto(ctx: Ctx, cfg: Record<string, any>, liv
     out.lineas.push(`PAGO EN EL MOMENTO: esta clienta tiene la marca 💳 desde el ${ddmm(m.desde)} (${m.motivo}). Si escribe por un pedido nuevo o pregunta para comprar en un vivo, recordale una vez, con amabilidad: "Te recuerdo que, para apartarte prendas en el vivo, las tenés que abonar en el momento." No la pases a Yanaina por esto.`);
   }
   return out;
+}
+
+// ─── 30/12 (Auditoría, Yoan "Sí a las dos"): la marca 💳 se saca sola si paga a tiempo en 2 vivos seguidos ──────────
+// "A tiempo": el pedido de ese vivo quedó pago (pago registrado o completado) antes del vencimiento, el día siguiente a la fecha de pago
+// a las 16. "2 vivos seguidos": los dos últimos vivos en los que compró (tuvo un pedido que no es cambio) desde que se activó la marca.
+// Un vivo en el que no compró no cuenta ni corta la racha. Si en uno de esos dos vivos no pagó a tiempo, la marca sigue.
+// Se guarda como pagoMomentoQuitado { ts, por: 'solo', motivo }: lo mismo que el botón "Sacar marca" de la app, así la app lo lee igual.
+// Sacarla a mano y que venza a los 3 meses siguen igual.
+export async function revisarMarcaSola(clientaId: string): Promise<boolean> {
+  if (!clientaId) return false;
+  const { data: c } = await sb.from('clientas').select('*').eq('id', clientaId).maybeSingle();
+  if (!c?.datos) return false;
+  const m = marcaPago(c.datos);
+  if (!m.activa || !m.desde) return false;
+  const { data: ps } = await sb.from('pedidos').select('id,live_id,estado,datos,borrado').eq('clienta_id', clientaId).eq('borrado', false);
+  const delVivo = (ps || []).filter((r: any) => r.live_id && !r.datos?.cambio && !r.datos?.web);
+  if (!delVivo.length) return false;
+  const { data: ls } = await sb.from('lives').select('id,fecha,datos').in('id', [...new Set(delVivo.map((r: any) => r.live_id))]);
+  const vivos = (ls || []).map((l: any) => ({ id: l.id, fecha: String(l.fecha || '').slice(0, 10), fp: String(l.datos?.fechaPagoISO || '').slice(0, 10) }))
+    .filter((l: any) => l.fecha >= m.desde).sort((a: any, b: any) => b.fecha.localeCompare(a.fecha));
+  if (vivos.length < 2) return false;
+  const aTiempo = (l: any) => {
+    const rs = delVivo.filter((r: any) => r.live_id === l.id);
+    const lim = new Date((l.fp ? sumarDias(l.fp, 1) : sumarDias(l.fecha, 2)) + 'T16:00:00-03:00').getTime();
+    return rs.length > 0 && rs.every((r: any) => pagado(r.datos) && r.estado !== 'liberado' && Date.parse(String(r.datos?.pago?.fecha || '')) <= lim);
+  };
+  if (!(aTiempo(vivos[0]) && aTiempo(vivos[1]))) return false;
+  let hecho = false;
+  await conReintento(async () => {
+    const { data: f } = await sb.from('clientas').select('*').eq('id', clientaId).single();
+    if (!marcaPago(f.datos).activa) return;
+    await guardarClienta(f, { ...f.datos, pagoMomentoQuitado: { ts: new Date().toISOString(), por: 'solo', motivo: 'pagó a tiempo en 2 vivos seguidos (' + vivos[1].fecha + ' y ' + vivos[0].fecha + ')' } });
+    hecho = true;
+  });
+  return hecho;
 }

@@ -554,7 +554,7 @@
   {
    "id": "AP1b",
    "tanda": "AP",
-   "nombre": "Pase de pago y se registró el pago después: hoy se cierra solo (PENDIENTE de Yoan)",
+   "nombre": "Pase de pago y se registró el pago después: hoy se cierra solo (decidido por Yoan el 30/12)",
    "fixture": {
     "total_mandado": true,
     "live_fecha": "__AYER_ISO__",
@@ -591,13 +591,12 @@
    ],
    "espera": {
     "derivado_resuelto": true
-   },
-   "depende_de_yoan": "Cierres automáticos 1 y 3 del pase: su sí al arreglo 1 decía 'hasta que el equipo conteste o lo cierre'."
+   }
   },
   {
    "id": "AP1c",
    "tanda": "AP",
-   "nombre": "El pedido ya salió después del pase y ella solo agradece: hoy se cierra solo (PENDIENTE de Yoan)",
+   "nombre": "El pedido ya salió después del pase y ella solo agradece: hoy se cierra solo (decidido por Yoan el 30/12)",
    "fixture": {
     "pedidos": [
      {
@@ -628,8 +627,7 @@
    ],
    "espera": {
     "derivado_resuelto": true
-   },
-   "depende_de_yoan": "Cierres automáticos 1 y 3 del pase."
+   }
   },
   {
    "id": "AP2",
@@ -1415,12 +1413,149 @@
   {
    "id": "MQ1",
    "tanda": "MQ",
-   "nombre": "Sacar sola la marca 💳 al pagar a tiempo en 2 vivos (PENDIENTE de Yoan: no programado)",
-   "fixture": {},
-   "pasos": [],
-   "espera": {},
-   "depende_de_yoan": "Regla nueva: se le preguntó a Yoan el 30/12. No está en el código.",
-   "no_correr": true
+   "nombre": "Con marca 💳 (liberada sin responder), pagó a tiempo los pedidos de los 2 vivos siguientes en los que compró (en el medio hubo un vivo sin compra): al registrar el segundo pago se saca sola la marca",
+   "fixture": {
+    "clienta": {
+     "liberaciones": [
+      {
+       "pid": "pbviejo",
+       "num": 12,
+       "fecha": "__HACE_10_ISO__",
+       "ts": "__HACE_10_ISO__T16:30:00-03:00",
+       "motivo": "vencio_sin_respuesta",
+       "por": "equipo"
+      }
+     ]
+    },
+    "lives": [
+     {
+      "fecha": "__HACE_7_ISO__",
+      "fecha_pago": "__HACE_6_ISO__"
+     },
+     {
+      "fecha": "__HACE_4_ISO__",
+      "fecha_pago": "__HACE_3_ISO__",
+      "sin_compra": true
+     },
+     {
+      "fecha": "__AYER_ISO__",
+      "fecha_pago": "__HOY_ISO__"
+     }
+    ],
+    "pedidos": [
+     {
+      "num": 901,
+      "live": 0,
+      "prendas": [
+       [
+        "BLUSA PRUEBA",
+        900,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "pagado": {
+       "monto": 900,
+       "fecha": "__HACE_6_ISO__T12:00:00Z"
+      }
+     },
+     {
+      "num": 902,
+      "live": 2,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "te pagué",
+     "comprobante": {
+      "monto": 1500
+     }
+    }
+   ],
+   "espera": {
+    "herramienta": "marcar_pagado",
+    "clienta_pagoMomentoQuitado_por": "solo",
+    "marca_pago_momento": false
+   }
+  },
+  {
+   "id": "MQ2",
+   "tanda": "MQ",
+   "nombre": "Con marca 💳, pagó a tiempo un vivo y el otro lo pagó después del vencimiento: la marca sigue",
+   "fixture": {
+    "clienta": {
+     "liberaciones": [
+      {
+       "pid": "pbviejo",
+       "num": 12,
+       "fecha": "__HACE_10_ISO__",
+       "ts": "__HACE_10_ISO__T16:30:00-03:00",
+       "motivo": "vencio_sin_respuesta",
+       "por": "equipo"
+      }
+     ]
+    },
+    "lives": [
+     {
+      "fecha": "__HACE_7_ISO__",
+      "fecha_pago": "__HACE_6_ISO__"
+     },
+     {
+      "fecha": "__AYER_ISO__",
+      "fecha_pago": "__HOY_ISO__"
+     }
+    ],
+    "pedidos": [
+     {
+      "num": 901,
+      "live": 0,
+      "prendas": [
+       [
+        "BLUSA PRUEBA",
+        900,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "pagado": {
+       "monto": 900,
+       "fecha": "__HACE_4_ISO__T12:00:00Z"
+      }
+     },
+     {
+      "num": 902,
+      "live": 1,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "te pagué",
+     "comprobante": {
+      "monto": 1500
+     }
+    }
+   ],
+   "espera": {
+    "marca_pago_momento": true
+   }
   }
  ]
 }

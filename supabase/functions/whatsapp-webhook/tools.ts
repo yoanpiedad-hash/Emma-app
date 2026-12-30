@@ -1273,6 +1273,7 @@ async function completarParciales(r0: any) {
     await guardarPedido(r, p);
   });
   if (r0?.datos?.cadeteCobraTodo) await recalcCobraTodo(r0.clienta_id); // 30/12
+  if (r0?.clienta_id) await import('./liberar.ts').then((m) => m.revisarMarcaSola(String(r0.clienta_id))).catch(() => false); // 30/12: marca 💳 sola
 }
 export async function revisarParciales(soloClienta = ''): Promise<any[]> {
   let q = sb.from('pedidos').select('*').eq('borrado', false).eq('estado', 'pendiente').not('datos->pagosParciales', 'is', null);
@@ -1611,6 +1612,8 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
       que_hacer: `Con lo que transfirió quedó pago lo del catálogo (el total junto era $${esp.total + parcial.totalResto}). Decile que lo del catálogo ya quedó pago y que del pedido del vivo le faltan $${falta}${plazoV ? ', a pagar ' + plazoV : ''}; cuando lo pague salen juntos.${sobra > 30 ? ' Lo que sobró ya lo ve Yanaina (no lo expliques).' : ''} No le preguntes la entrega si ya está cargada.` };
   }
   // 10/12 (Yoan): lo que pagó de más (que no es el envío de la cadetería) queda como saldo a favor de la clienta, con una nota para el equipo.
+  // 30/12 (Auditoría): con el pago ya registrado, si pagó a tiempo en 2 vivos seguidos se le saca sola la marca 💳
+  await import('./liberar.ts').then((m) => m.revisarMarcaSola(String(ctx.clienta?.id || ''))).catch(() => false);
   const saldoCli = num(ctx.clienta?.datos?.saldoFavor);
   if (aFavor) {
     await anotarSaldoPend(ctx, ajuste, `Pagó $${monto} por ${cuenta} y el pedido era $${esp.total - ya} (${res.map((x: any) => '#' + x).join(', ')})${saldoCli > 0 ? '; ya tenía $' + saldoCli + ' a favor' : ''}`, pagoAFavor);
