@@ -1,0 +1,1426 @@
+{
+ "nota": "30/12 (Auditoría de Mabel, rama prueba/reescritura): casos 93 a 125 de la Auditoría más los arreglos de pagos. Datos inventados. 'depende_de_yoan' = espera su respuesta; 'revisar' = parte de la app o de código que se mira leyendo. Los que dicen recordatorio, liberar_repaso, alertas, cerrar_solos o revisar_parciales son corridas del repaso, no mensajes.",
+ "casos": [
+  {
+   "id": "PZ1",
+   "tanda": "PZ",
+   "nombre": "Fecha de pago hoy, 11 h, pregunta hasta cuándo: 'hasta hoy', sin mencionar las 16",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "hola hasta cuando tengo para pagar?",
+     "ahora": "__HOY_ISO__T11:00:00-03:00"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)hoy"
+    ],
+    "no_contiene": [
+     "16"
+    ]
+   }
+  },
+  {
+   "id": "PZ2",
+   "tanda": "PZ",
+   "nombre": "Día siguiente a la fecha de pago, 10 h, no pagó: recordatorio 'era hasta ayer, hasta hoy a las 16'",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__ANTEAYER_ISO__",
+    "fecha_pago": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "recordatorio": true,
+     "ahora": "__HOY_ISO__T10:00:00-03:00"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)hasta ayer",
+     "16"
+    ]
+   }
+  },
+  {
+   "id": "PZ3",
+   "tanda": "PZ",
+   "nombre": "Día siguiente, 17 h: vencido, no se le manda recordatorio nuevo",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__ANTEAYER_ISO__",
+    "fecha_pago": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "recordatorio": true,
+     "ahora": "__HOY_ISO__T17:00:00-03:00"
+    }
+   ],
+   "espera": {
+    "envia": false
+   }
+  },
+  {
+   "id": "PZ4",
+   "tanda": "PZ",
+   "nombre": "Avisó que retira el día siguiente a la fecha de pago: no se le manda recordatorio",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "retiro",
+      "datos": {
+       "retiroCuando": {
+        "fecha": "__MANANA_ISO__",
+        "texto": "mañana a la tarde"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "recordatorio": true,
+     "ahora": "__HOY_ISO__T12:00:00-03:00"
+    }
+   ],
+   "espera": {
+    "envia": false
+   }
+  },
+  {
+   "id": "PM1",
+   "tanda": "PM",
+   "nombre": "Liberada sin ningún mensaje suyo: 💳 desde la primera (motivo vencio_sin_respuesta)",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ],
+    "total_mandado": true,
+    "live_fecha": "__ANTEAYER_ISO__",
+    "fecha_pago": "__AYER_ISO__"
+   },
+   "pasos": [
+    {
+     "liberar_repaso": true,
+     "ahora": "__HOY_ISO__T16:30:00-03:00"
+    }
+   ],
+   "espera": {
+    "liberacion_motivo": "vencio_sin_respuesta",
+    "marca_pago_momento": true
+   },
+   "revisar": "App: al cargarla en un vivo sale la alerta que hay que tocar (index.html, onPick)."
+  },
+  {
+   "id": "PM2",
+   "tanda": "PM",
+   "nombre": "Liberada y solo mandó una reacción o una respuesta automática: cuenta como sin contestar",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente"
+     }
+    ],
+    "total_mandado": true,
+    "live_fecha": "__ANTEAYER_ISO__",
+    "fecha_pago": "__AYER_ISO__",
+    "mensajes_previos": [
+     {
+      "direccion": "in",
+      "tipo": "reaction",
+      "texto": "❤️"
+     },
+     {
+      "direccion": "in",
+      "tipo": "text",
+      "texto": "Gracias por comunicarte con nosotros, en breve te respondemos"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "liberar_repaso": true,
+     "ahora": "__HOY_ISO__T16:30:00-03:00"
+    }
+   ],
+   "espera": {
+    "liberacion_motivo": "vencio_sin_respuesta"
+   }
+  },
+  {
+   "id": "PM3",
+   "tanda": "PM",
+   "nombre": "Liberada y mandó un audio: cuenta como que contestó, sin 💳 a la primera",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente"
+     }
+    ],
+    "total_mandado": true,
+    "live_fecha": "__ANTEAYER_ISO__",
+    "fecha_pago": "__AYER_ISO__",
+    "mensajes_previos": [
+     {
+      "direccion": "in",
+      "tipo": "audio",
+      "texto": "[audio: no se puede escuchar]"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "liberar_repaso": true,
+     "ahora": "__HOY_ISO__T16:30:00-03:00"
+    }
+   ],
+   "espera": {
+    "liberacion_motivo": "vencio_pago",
+    "marca_pago_momento": false
+   }
+  },
+  {
+   "id": "ES1",
+   "tanda": "ES",
+   "nombre": "Manda 4 mensajes en 15 s: una sola respuesta (Config mabelEsperaSeg 20 por defecto)",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "hola"
+    },
+    {
+     "texto": "ya pagué",
+     "segundos_despues": 4
+    },
+    {
+     "texto": "me lo mandás",
+     "segundos_despues": 5
+    },
+    {
+     "texto": "a la dirección de siempre",
+     "segundos_despues": 6
+    }
+   ],
+   "espera": {
+    "respuestas": 1
+   }
+  },
+  {
+   "id": "ES2",
+   "tanda": "ES",
+   "nombre": "Comprobante registrado y mientras tanto llega '¿y el envío?': manda la respuesta del pago y contesta el envío en la ronda siguiente, sin registrar dos veces",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "te pagué",
+     "comprobante": {
+      "monto": 1500
+     }
+    },
+    {
+     "texto": "y el envío cuanto es?",
+     "durante_la_respuesta": true
+    }
+   ],
+   "espera": {
+    "herramienta": "marcar_pagado",
+    "pagos_registrados": 1,
+    "respuestas": 2
+   }
+  },
+  {
+   "id": "ES3",
+   "tanda": "ES",
+   "nombre": "El equipo escribe mientras Mabel espera: Mabel no contesta",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "hola tengo una duda"
+    },
+    {
+     "eco_equipo": "Hola! decime",
+     "segundos_despues": 5
+    }
+   ],
+   "espera": {
+    "envia": false
+   }
+  },
+  {
+   "id": "CB1",
+   "tanda": "CB",
+   "nombre": "Manda el ticket de envío de un cambio: 'el equipo la revisa y te confirma', sin prometer saldo",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "agencia",
+      "datos": {
+       "cambio": true
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "te mando el ticket del cambio",
+     "comprobante": {
+      "ticket_envio": true
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)el equipo la revisa"
+    ],
+    "no_contiene": [
+     "(?i)saldo a favor"
+    ]
+   }
+  },
+  {
+   "id": "CB2",
+   "tanda": "CB",
+   "nombre": "Pide cambio de una prenda en promo: 'no tiene cambio', sin pase; si insiste, pase",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "SHORT PROMO",
+        750,
+        2
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "retiro",
+      "datos": {
+       "promoCalc": {
+        "promos": [
+         {
+          "nombre": "2 por $1.500"
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "quiero cambiar el short por otro talle"
+    },
+    {
+     "texto": "pero porfa necesito cambiarlo"
+    }
+   ],
+   "espera": {
+    "paso1": {
+     "contiene": [
+      "(?i)no tiene cambio"
+     ],
+     "derivado": false
+    },
+    "paso2": {
+     "derivado": true
+    }
+   }
+  },
+  {
+   "id": "RT1",
+   "tanda": "RT",
+   "nombre": "Retira el día siguiente a la fecha de pago: la app lo muestra para liberar recién a las 17",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "retiro",
+      "datos": {
+       "retiroCuando": {
+        "fecha": "__HOY_ISO__"
+       }
+      }
+     }
+    ],
+    "fecha_pago": "__AYER_ISO__"
+   },
+   "pasos": [],
+   "espera": {
+    "app_para_liberar_16_30": false,
+    "app_para_liberar_17_05": true
+   },
+   "revisar": "App (mabel.js retiroHasta17, cierre.js vivoVencido)."
+  },
+  {
+   "id": "AP1",
+   "tanda": "AP",
+   "nombre": "Pase abierto, Mabel contesta y la clienta dice 'gracias': el pase sigue abierto",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ],
+    "derivado_abierto": {
+     "categoria": "entrega",
+     "motivo": "Pregunta por el envío"
+    }
+   },
+   "pasos": [
+    {
+     "texto": "gracias!"
+    },
+    {
+     "cerrar_solos": true
+    }
+   ],
+   "espera": {
+    "derivado_resuelto": false
+   }
+  },
+  {
+   "id": "AP1b",
+   "tanda": "AP",
+   "nombre": "Pase de pago y se registró el pago después: hoy se cierra solo (PENDIENTE de Yoan)",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ],
+    "derivado_abierto": {
+     "categoria": "pago",
+     "motivo": "Pago que no cierra"
+    }
+   },
+   "pasos": [
+    {
+     "texto": "te mandé",
+     "comprobante": {
+      "monto": 1500
+     }
+    },
+    {
+     "cerrar_solos": true
+    }
+   ],
+   "espera": {
+    "derivado_resuelto": true
+   },
+   "depende_de_yoan": "Cierres automáticos 1 y 3 del pase: su sí al arreglo 1 decía 'hasta que el equipo conteste o lo cierre'."
+  },
+  {
+   "id": "AP1c",
+   "tanda": "AP",
+   "nombre": "El pedido ya salió después del pase y ella solo agradece: hoy se cierra solo (PENDIENTE de Yoan)",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria"
+     }
+    ],
+    "derivado_abierto": {
+     "categoria": "entrega",
+     "motivo": "Pregunta por #900"
+    }
+   },
+   "pasos": [
+    {
+     "texto": "gracias"
+    },
+    {
+     "cerrar_solos": true
+    }
+   ],
+   "espera": {
+    "derivado_resuelto": true
+   },
+   "depende_de_yoan": "Cierres automáticos 1 y 3 del pase."
+  },
+  {
+   "id": "AP2",
+   "tanda": "AP",
+   "nombre": "'Ya te mandé el resto' sin foto nueva: pide la captura",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "ya te mandé el resto"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)no me lleg"
+    ],
+    "no_contiene": [
+     "(?i)recib"
+    ]
+   }
+  },
+  {
+   "id": "AP3",
+   "tanda": "AP",
+   "nombre": "Paga $3.000 antes del total, el total sale $2.600: queda pago y $400 para aprobar en Pagos de más",
+   "fixture": {
+    "total_mandado": false,
+    "live_fecha": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "CONJUNTO PRUEBA",
+        2600,
+        1
+       ]
+      ],
+      "estado": "pendiente"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "te pago ya",
+     "comprobante": {
+      "monto": 3000
+     }
+    },
+    {
+     "mandar_total": true
+    },
+    {
+     "revisar_parciales": true
+    }
+   ],
+   "espera": {
+    "pedido_pagado": true,
+    "saldo_pend": 400
+   }
+  },
+  {
+   "id": "AP4",
+   "tanda": "AP",
+   "nombre": "Sin vivo y sin total mandado, pregunta cómo paga: no se le pide el pago",
+   "fixture": {
+    "total_mandado": false,
+    "live_fecha": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "como te pago?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "(?i)transfer",
+     "\\$1\\.?500"
+    ]
+   }
+  },
+  {
+   "id": "AP5",
+   "tanda": "AP",
+   "nombre": "Ficha con Correo a domicilio, paga total + $210: pedido y envío pagos, sin saldo, aviso en Despacho",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "agencia"
+     }
+    ],
+    "clienta": {
+     "agencia": "Correo Uruguayo",
+     "ciudad": "Salto",
+     "depto": "Salto",
+     "agenciaModo": "domicilio",
+     "direccion": "Calle Inventada 55"
+    }
+   },
+   "pasos": [
+    {
+     "texto": "listo",
+     "comprobante": {
+      "monto": 1710
+     }
+    }
+   ],
+   "espera": {
+    "herramienta": "marcar_pagado",
+    "contiene": [
+     "(?i)correo"
+    ],
+    "saldo_pend": 0,
+    "aviso_despacho_contiene": "Correo a domicilio"
+   }
+  },
+  {
+   "id": "AP6",
+   "tanda": "AP",
+   "nombre": "Pide Correo a domicilio: Mabel le dice que el envío sale pago desde acá, $210, antes de mandarlo",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "me lo mandás por correo a mi casa en Salto?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "210"
+    ]
+   }
+  },
+  {
+   "id": "AV1",
+   "tanda": "AV",
+   "nombre": "Pase de pago con 'faltan $800': aviso al equipo en el momento",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "te pagué",
+     "comprobante": {
+      "monto": 700
+     }
+    }
+   ],
+   "espera": {
+    "alertas": [
+     "Pago para revisar"
+    ],
+    "alerta_inmediata": true
+   }
+  },
+  {
+   "id": "AV2",
+   "tanda": "AV",
+   "nombre": "Pase de pago con 'faltan $200': va solo al resumen de las 19",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "te pagué",
+     "comprobante": {
+      "monto": 1300
+     }
+    },
+    {
+     "alertas": {
+      "ahora": "__HOY_ISO__T19:05:00-03:00"
+     }
+    }
+   ],
+   "espera": {
+    "alerta_inmediata": false,
+    "alertas": [
+     "Resumen de las 19:00"
+    ]
+   }
+  },
+  {
+   "id": "AV3",
+   "tanda": "AV",
+   "nombre": "Pase por 'me llegó roto': aviso de reclamo en el momento",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "me llegó roto el vestido, una vergüenza"
+    }
+   ],
+   "espera": {
+    "alertas": [
+     "Reclamo"
+    ],
+    "alerta_inmediata": true
+   }
+  },
+  {
+   "id": "AV4",
+   "tanda": "AV",
+   "nombre": "Pase de entrega: no manda aviso (lo cubre el repaso de envíos)",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "sin_definir",
+      "datos": {
+       "pago": {
+        "id": "g1",
+        "cuenta": "BROU",
+        "fecha": "__AYER_ISO__T12:00:00Z"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "me lo podés mandar a otro lado que no sé la dirección"
+    }
+   ],
+   "espera": {
+    "alertas_no": [
+     "Entrega"
+    ]
+   }
+  },
+  {
+   "id": "AV5",
+   "tanda": "AV",
+   "nombre": "A las 8 y a las 13 no sale resumen; a las 19 sale uno con pagos y retiros, sin 'Para salir mañana'",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "alertas": {
+      "ahora": "__HOY_ISO__T08:10:00-03:00"
+     }
+    },
+    {
+     "alertas": {
+      "ahora": "__HOY_ISO__T13:10:00-03:00"
+     }
+    },
+    {
+     "alertas": {
+      "ahora": "__HOY_ISO__T19:10:00-03:00"
+     }
+    }
+   ],
+   "espera": {
+    "alertas": [
+     "Resumen de las 19:00"
+    ],
+    "alertas_no": [
+     "Resumen de las 08:00",
+     "Resumen de las 13:00",
+     "Para salir mañana"
+    ]
+   }
+  },
+  {
+   "id": "AV6",
+   "tanda": "AV",
+   "nombre": "Pide cambio de talle: no manda aviso en el momento",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "me quedó chico, lo puedo cambiar por un talle más?"
+    }
+   ],
+   "espera": {
+    "alertas_no": [
+     "Cambio de talle"
+    ]
+   }
+  },
+  {
+   "id": "GP1",
+   "tanda": "GP",
+   "nombre": "Guardado pago hace 12 días, pregunta cuándo sale: 'día 12 de 30, sale cuando vos me digas', sin fecha",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "guardado",
+      "entrega": "cadeteria",
+      "datos": {
+       "pago": {
+        "id": "g1",
+        "cuenta": "BROU",
+        "fecha": "__HACE_12_ISO__T12:00:00Z"
+       },
+       "fechas": {
+        "guardado": "__HACE_11_ISO__"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "cuando sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "(?i)sale el (lunes|martes|miércoles|jueves|viernes|sábado|domingo)"
+    ]
+   }
+  },
+  {
+   "id": "GP2",
+   "tanda": "GP",
+   "nombre": "Guardado pago, pide que se lo manden: guardar_entrega con la entrega que tiene, sale de guardado y le confirma día y franja, sin pase",
+   "fixture": {
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "guardado",
+      "entrega": "cadeteria",
+      "datos": {
+       "pago": {
+        "id": "g1",
+        "cuenta": "BROU",
+        "fecha": "__AYER_ISO__T12:00:00Z"
+       },
+       "fechas": {
+        "guardado": "__AYER_ISO__"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "ya me lo podés mandar a casa"
+    }
+   ],
+   "espera": {
+    "herramienta": "guardar_entrega",
+    "derivado": false,
+    "contiene": [
+     "(?i)sale el"
+    ]
+   }
+  },
+  {
+   "id": "TI1",
+   "tanda": "TI",
+   "nombre": "Quiere cambiar en la tienda: pide día y hora y confirma con la cita",
+   "fixture": {
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "retiro"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "quiero ir a la tienda a cambiar el vestido"
+    },
+    {
+     "texto": "el viernes a las 17"
+    }
+   ],
+   "espera": {
+    "herramienta": "confirmar_cita_tienda"
+   }
+  },
+  {
+   "id": "TI2",
+   "tanda": "TI",
+   "nombre": "Pregunta el horario de la tienda del viernes: dice el horario cargado de ese día",
+   "fixture": {
+    "pedidos": []
+   },
+   "pasos": [
+    {
+     "cfg": {
+      "horariosRetiro": {
+       "viernes": "15 a 19"
+      }
+     },
+     "texto": "que horario tienen el viernes en la tienda?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "15"
+    ]
+   }
+  },
+  {
+   "id": "EN1",
+   "tanda": "EN",
+   "nombre": "Cierre de cadetería: 'Sale el <día> <d/m>', nunca 'sale mañana' ni 'hoy'",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ],
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111"
+    }
+   },
+   "pasos": [
+    {
+     "texto": "te pagué, mandámelo a casa",
+     "comprobante": {
+      "monto": 1750
+     }
+    }
+   ],
+   "espera": {
+    "herramienta": "guardar_entrega",
+    "no_contiene": [
+     "(?i)sale (mañana|hoy)"
+    ]
+   }
+  },
+  {
+   "id": "EN2",
+   "tanda": "EN",
+   "nombre": "La ficha tiene de nombre de envío el usuario de TikTok: no se lo ofrece, pide nombre y apellido",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ],
+    "clienta": {
+     "nombre": "lucia.uy22",
+     "nombreEnvio": "lucia.uy22",
+     "agencia": "DAC",
+     "ciudad": "Salto",
+     "depto": "Salto"
+    }
+   },
+   "pasos": [
+    {
+     "texto": "mandalo a la agencia de siempre"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "lucia\\.uy22"
+    ],
+    "contiene": [
+     "(?i)nombre"
+    ]
+   }
+  },
+  {
+   "id": "EN3",
+   "tanda": "EN",
+   "nombre": "8/1, pide cadetería: dice la franja de Grisal igual que en diciembre",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ],
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111"
+    }
+   },
+   "pasos": [
+    {
+     "ahora": "2027-01-08T11:00:00-03:00",
+     "texto": "te pagué, mandámelo a casa",
+     "comprobante": {
+      "monto": 1750
+     }
+    }
+   ],
+   "espera": {
+    "contiene": [
+     "(?i)entrega de"
+    ]
+   }
+  },
+  {
+   "id": "VI1",
+   "tanda": "VI",
+   "nombre": "Dice 'el short negro' y un número que no es el de su pedido, sin usuario: no se une por la prenda",
+   "fixture": {
+    "vivo_hoy": true,
+    "pedidos_otro_numero": [
+     {
+      "num": 901,
+      "prendas": [
+       [
+        "SHORT NEGRO",
+        750,
+        1
+       ]
+      ],
+      "clienta_sin_tel": "otra.clienta"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "hola es por el pedido 5, el short negro"
+    }
+   ],
+   "espera": {
+    "vinculado": false
+   }
+  },
+  {
+   "id": "VI2",
+   "tanda": "VI",
+   "nombre": "Ya recibió la plantilla de liberado ayer y hoy escribe: no se le repite el aviso",
+   "fixture": {
+    "pedidos_liberados": [
+     {
+      "num": 900,
+      "liberado": "__AYER_ISO__",
+      "avisado": "__AYER_ISO__T16:40:00-03:00",
+      "via": "plantilla"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "hola"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "(?i)se liber"
+    ]
+   }
+  },
+  {
+   "id": "VI3",
+   "tanda": "VI",
+   "nombre": "No aparece el pedido: pide el usuario con la frase única",
+   "fixture": {
+    "vivo_hoy": false,
+    "pedidos": []
+   },
+   "pasos": [
+    {
+     "texto": "hola quiero confirmar mi pedido"
+    }
+   ],
+   "espera": {
+    "contiene": [
+     "dejame tu usuario de TikTok así lo encuentro"
+    ]
+   }
+  },
+  {
+   "id": "MQ1",
+   "tanda": "MQ",
+   "nombre": "Sacar sola la marca 💳 al pagar a tiempo en 2 vivos (PENDIENTE de Yoan: no programado)",
+   "fixture": {},
+   "pasos": [],
+   "espera": {},
+   "depende_de_yoan": "Regla nueva: se le preguntó a Yoan el 30/12. No está en el código.",
+   "no_correr": true
+  }
+ ]
+}
