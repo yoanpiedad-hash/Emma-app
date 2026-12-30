@@ -150,20 +150,25 @@ function soltarCobraTodo(p) {
   const av = String(p.avisoDespacho || '').split(' · ').map(t => t.trim()).filter(t => t && !t.startsWith('🛵 Cadetería cobra todo')).join(' · ');
   if (av) p.avisoDespacho = av; else delete p.avisoDespacho;
 }
-// 30/12: pago parcial con cobra todo acordado: el cadete cobra lo que falta + envío + cobro, en todos los pedidos del viaje de la clienta
-function bajarCobraTodo(p, monto, soloOtros) {
-  if (!p || !p.cadeteCobraTodo || !(monto > 0)) return;
-  const cid = p.clienteId;
-  const ps = [...(soloOtros ? [] : [p]), ...todosPedidos().filter(q => q !== p && q.clienteId === cid && q.cadeteCobraTodo && !pagado(q))];
-  for (const q of ps) {
-    const c = q.cadeteCobraTodo; c.pedido = Math.max(0, (+c.pedido || 0) - monto);
-    if (c.pedido <= 0) { soltarCobraTodo(q); continue; }
-    c.monto = c.pedido + (+c.envio || 0) + (+c.extra || 0); c.aCuenta = (+c.aCuenta || 0) + monto;
-    if (q.cobroEnvio === 'monto') q.cobroMonto = c.monto;
+// 30/12: el monto del cobra todo se calcula SIEMPRE de cero (igual que Mabel, tools.ts recalcCobraTodo). Viaje = pedidos de la clienta
+// con el acuerdo (p.cadeteCobraTodo) que no salieron (ni enviados, ni liberados, ni anulados). El cadete cobra lo que falta pagar de esos
+// pedidos + envío + cobro; si ya está todo pago, solo el envío. El acuerdo queda aunque paguen (Deshacer pago lo devuelve solo).
+const FUERA_VIAJE_CT = ['enviado', 'liberado', 'anulado'];
+function recalcCobraTodo(cid) {
+  if (!cid) return null;
+  const fl = todosPedidos().filter(q => q.clienteId === cid && q.cadeteCobraTodo && !FUERA_VIAJE_CT.includes(q.estado));
+  if (!fl.length) return null;
+  const pedido = fl.filter(q => !pagado(q) && !q.cambio).reduce((t, q) => t + Math.max(0, calc(q).total - parcialP(q)), 0);
+  const ref = fl.map(q => q.cadeteCobraTodo).find(c => +c.envio > 0) || fl[0].cadeteCobraTodo;
+  const envio = +ref.envio > 0 ? +ref.envio : +cfg('tarifaEnvio') || 0, extra = ref.extra != null ? Math.max(0, +ref.extra || 0) : extraCobroCadete();
+  for (const q of fl) {
+    const c = q.cadeteCobraTodo; c.pedido = pedido; c.envio = envio; c.extra = extra; c.monto = pedido > 0 ? pedido + envio + extra : 0;
     const partes = String(q.avisoDespacho || '').split(' · ').map(t => t.trim()).filter(t => t && !t.startsWith('🛵 Cadetería cobra todo'));
-    partes.unshift('🛵 Cadetería cobra todo $' + c.monto + ' (falta del pedido $' + c.pedido + ' + envío $' + c.envio + ' + cobro $' + c.extra + ')');
-    q.avisoDespacho = partes.join(' · ').slice(0, 200);
+    if (pedido > 0) { q.cobroEnvio = 'monto'; q.cobroMonto = c.monto; partes.unshift('🛵 Cadetería cobra todo $' + c.monto + ' (pedido $' + pedido + ' + envío $' + envio + ' + cobro $' + extra + ')'); }
+    else if (q.cobroEnvio === 'monto') { q.cobroEnvio = q.pago && q.pago.conEnvio ? 'pago' : 'cobrar'; q.cobroMonto = 0; }
+    const av = partes.join(' · ').slice(0, 200); if (av) q.avisoDespacho = av; else delete q.avisoDespacho;
   }
+  return pedido > 0 ? pedido + envio + extra : 0;
 }
 // 30/12: arma el formulario de Despacho con el cobro completo (pedido sin lo pagado a cuenta + envío + extra). Lo usan el botón y elegirSalida.
 function armarCobraTodo(f, ps) {
@@ -172,29 +177,12 @@ function armarCobraTodo(f, ps) {
   f.cobro = 'monto'; f.monto = String(base + tar + ex); f.conEnvio = false; f.cuenta = 'sin'; f.transfEdit = false; f.ct = true;
   return { total: base + tar + ex, base, tar, ex };
 }
-// 30/12: "Deshacer pago" de un pedido que tenía cobra todo: vuelve el acuerdo y los otros pedidos del viaje suben lo que habían bajado
-function devolverCobraTodo(p, g) {
-  const a = g && g.ctAntes; if (!p || !a || !a.ct || pagado(p) || p.estado === 'enviado') return;
-  const deb = +a.deb || 0, otros = todosPedidos().filter(q => q !== p && q.clienteId === p.clienteId && q.cadeteCobraTodo && !pagado(q));
-  for (const q of otros) { q.cadeteCobraTodo.pedido = (+q.cadeteCobraTodo.pedido || 0) + deb; }
-  const ref = otros[0] && otros[0].cadeteCobraTodo;
-  p.cadeteCobraTodo = Object.assign({}, a.ct, ref ? { pedido: ref.pedido } : {});
-  for (const q of [p, ...otros]) {
-    const c = q.cadeteCobraTodo; c.monto = c.pedido + (+c.envio || 0) + (+c.extra || 0);
-    q.cobroEnvio = 'monto'; q.cobroMonto = c.monto;
-    const partes = String(q.avisoDespacho || '').split(' · ').map(t => t.trim()).filter(t => t && !t.startsWith('🛵 Cadetería cobra todo'));
-    partes.unshift('🛵 Cadetería cobra todo $' + c.monto + ' (pedido $' + c.pedido + ' + envío $' + c.envio + ' + cobro $' + c.extra + ')');
-    q.avisoDespacho = partes.join(' · ').slice(0, 200);
-  }
-}
 const cobraTodoCad = p => !!(p && p.cadeteCobraTodo && !pagado(p));
 function marcarPago(p, cuenta, origen) {
   const g = { id: uid('g'), pedidoId: p.id, clienteId: p.clienteId, cuenta, medio: medioDe(cuenta), monto: p.cambio ? (p.cambio.cobrar || 0) : calc(p).total, fecha: ahoraISO(), origen: origen || 'despacho', antes: p.estado };
   DB.pagos.push(g);
   p.pago = { id: g.id, cuenta, fecha: g.fecha };
-  if (p.cadeteCobraTodo && !p.cambio) g.ctAntes = { ct: JSON.parse(JSON.stringify(p.cadeteCobraTodo)), deb: Math.max(0, calc(p).total - parcialP(p)) };
-  if (p.cadeteCobraTodo && !p.cambio) bajarCobraTodo(p, Math.max(0, calc(p).total - parcialP(p)), true); // 30/12: los otros pedidos del viaje bajan lo que pagó
-  soltarCobraTodo(p);
+  if (p.cadeteCobraTodo) recalcCobraTodo(p.clienteId); // 30/12
   delete p.salioSinCobrar; // 10/12 (PLA-04)
   if (p.estado === 'pendiente') setEstado(p, 'listo');
   return g;
@@ -206,12 +194,13 @@ function anularPago(id) {
   // Pago con 2 medios: las dos filas de ese pedido se anulan juntas
   const ids = g.splitId ? DB.pagos.filter(x => x.splitId === g.splitId && x.pedidoId === g.pedidoId).map(x => x.id) : [id];
   DB.pagos = DB.pagos.filter(x => !ids.includes(x.id));
+  const recalcCT = () => { if (p && p.cadeteCobraTodo) recalcCobraTodo(p.clienteId); }; // 30/12
   if (p && g.parcial && Array.isArray(p.pagosParciales)) { p.pagosParciales = p.pagosParciales.filter(x => !ids.includes(x.id)); if (!p.pagosParciales.length) delete p.pagosParciales; } // 10/12
   if (p && p.pago && ids.includes(p.pago.id)) {
     delete p.pago;
     if (g.antes === 'pendiente' && p.estado === 'listo') setEstado(p, 'pendiente');
-    devolverCobraTodo(p, g); // 30/12
   }
+  recalcCT();
 }
 
 /** Pagados que esperan salir, por tipo de entrega (sin retiro: esos se entregan cuando vienen). */
@@ -502,6 +491,7 @@ function ajustarCobraTodoForm() {
   const hay = D.salida === 'cadeteria' && ps.some(cobraTodoCad), pagaAca = !!(f.cuenta && f.cuenta !== 'sin');
   if (hay && !pagaAca) { armarCobraTodo(f, ps); return; }
   if ((f.ct || ps.some(cobraTodoCad)) && pagaAca && f.cobro === 'monto') { f.cobro = 'cobrar'; f.monto = ''; }
+  if (!hay && f.ct && !pagaAca) { f.ct = false; f.cobro = 'cobrar'; f.monto = ''; } // 30/12: destildó el acordado
   if (pagaAca) f.ct = false;
 }
 function cerrarClientaDesp() { const D = UI.desp; D.cid = null; D.sel = new Set(); D.salida = null; D.f = {}; D.aviso = ''; D.sinPago = false; }
@@ -644,6 +634,7 @@ function deshacerPaquete(id) {
     delete p.salida; delete p.paqueteId; delete p.salioCon;
   }
   DB.paquetes = DB.paquetes.filter(x => x.id !== id);
+  recalcCobraTodo(k.clienteId); // 30/12: si tenía cobra todo, vuelve con el monto de cero
   savePaquetes(); guardar();
   UI.desp.res = { cls: 'mu', html: `↩️ Se deshizo la salida de ${esc(c.nombre)}`, cid: c.id };
   render();
@@ -1127,9 +1118,9 @@ function registrarACuenta(ps, f) {
     if (f.comprobante) g.comprobante = f.comprobante;
     DB.pagos.push(g);
     (p.pagosParciales = p.pagosParciales || []).push({ id: g.id, monto: m, cuenta: f.cuenta, fecha, aCuenta: true });
-    bajarCobraTodo(p, m);
     return g;
   });
+  if (orden.some(p => p.cadeteCobraTodo)) recalcCobraTodo(orden[0].clienteId); // 30/12
   savePagos(); guardar();
   return gs;
 }
@@ -1142,7 +1133,7 @@ function completarACuenta(p) {
   gs.forEach(g => { g.parcial = false; });
   const u = gs[gs.length - 1];
   p.pago = { id: u.id, cuenta: [...new Set(gs.map(g => g.cuenta))].join(' + '), fecha: u.fecha };
-  soltarCobraTodo(p);
+  if (p.cadeteCobraTodo) recalcCobraTodo(p.clienteId); // 30/12
   delete p.pagosParciales;
   if (p.estado === 'pendiente') setEstado(p, 'listo');
   return true;
@@ -1182,3 +1173,12 @@ function sacarDePaquete(p) {
   savePaquetes();
   return antes - DB.paquetes.length;
 }
+// 30/12: cada cambio de estado de un pedido con cobra todo (liberado, anulado, enviado, vuelve a pendiente…) recalcula el viaje de cero
+(function () {
+  const _se = setEstado;
+  setEstado = function (p) {
+    const r = _se.apply(this, arguments);
+    if (p && p.cadeteCobraTodo && !setEstado._ct) { setEstado._ct = true; try { recalcCobraTodo(p.clienteId); } finally { setEstado._ct = false; } }
+    return r;
+  };
+})();
