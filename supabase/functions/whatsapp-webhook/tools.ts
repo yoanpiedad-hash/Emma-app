@@ -317,7 +317,7 @@ export async function buscarPedido(ctx: Ctx) {
     ...(como_la_otra_vez_no ? { como_la_otra_vez_no } : {}),
     clienta_encontrada: !!c,
     nota_de_la_clienta: c?.datos?.notaMabel || '',
-    datos_guardados: c ? { direccion: c.datos.direccion || '', barrio: c.datos.barrio || '', agencia: c.datos.agencia || '', ciudad: c.datos.ciudad || '', departamento: c.datos.depto || '', nombre_envio: c.datos.nombreEnvio || '', ci: c.datos.ci || '', nota_cadete: c.datos.notaCadete || '', horario_preferencia: c.datos.horarioPref || '', otras_direcciones: (c.datos.direcciones || []).filter((x: any) => normD(x.direccion) !== normD(c.datos.direccion)).map((x: any) => ({ direccion: x.direccion, barrio: x.barrio || '', etiqueta: x.etiqueta || '' })), puede_guardar_sin_pagar: !!c.datos.puedeGuardarSinPagar, ...(c.datos.pagaTodoCadete ? { paga_todo_al_cadete: true, cadete_cobra_extra: extraCobroCadete(cfg) } : {}) } : null,
+    datos_guardados: c ? { direccion: c.datos.direccion || '', barrio: c.datos.barrio || '', agencia: c.datos.agencia || '', ciudad: c.datos.ciudad || '', departamento: c.datos.depto || '', nombre_envio: (() => { const n = String(c.datos.nombreEnvio || '').trim(), u = n.replace(/^@/, ''); return n && !/\s/.test(u) && [c.datos.nombre, c.nombre, ...(c.datos.alias || [])].some((x: any) => String(x || '').replace(/^@/, '').toLowerCase() === u.toLowerCase()) ? '' : n; })() /* 30/12 (Auditoría, entregas 5): si es el usuario de TikTok no se ofrece */, ci: c.datos.ci || '', nota_cadete: c.datos.notaCadete || '', horario_preferencia: c.datos.horarioPref || '', otras_direcciones: (c.datos.direcciones || []).filter((x: any) => normD(x.direccion) !== normD(c.datos.direccion)).map((x: any) => ({ direccion: x.direccion, barrio: x.barrio || '', etiqueta: x.etiqueta || '' })), puede_guardar_sin_pagar: !!c.datos.puedeGuardarSinPagar, ...(c.datos.pagaTodoCadete ? { paga_todo_al_cadete: true, cadete_cobra_extra: extraCobroCadete(cfg) } : {}) } : null,
     ...(c && num(c.datos.saldoFavor) > 0 ? { saldo_a_favor: num(c.datos.saldoFavor), ...(c.datos.saldoVence ? { saldo_vence: c.datos.saldoVence } : {}) } : {}),
     ...(c && pendTotal(c) > 0 ? { saldo_para_aprobar: pendTotal(c) } : {}), // 23/12 (Auditoría parte 1): lo que sobró y espera aprobación en Cambios // 20/11 (D-10)
     pedidos_abiertos: pedidos,
@@ -676,7 +676,7 @@ export function salidaPrevista(tipo: string, agencia: string, pagoISO: string | 
 export function saleCuandoTxt(r: any, hoy = hoyUY()): string {
   if (!r?.dia || !r?.iso) return '';
   const man = new Date(Date.parse(hoy + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
-  return r.iso === hoy ? 'hoy ' + r.dia : r.iso === man ? 'mañana ' + r.dia : 'el ' + r.dia;
+  void hoy; void man; return 'el ' + r.dia; // 30/12 (Auditoría, entregas 1): nunca "hoy" ni "mañana", siempre el día con nombre y fecha
 }
 // ─── Bandeja de derivados (pestaña Mabel de la app, 11/11) ─────
 // Cada pase a Yanaina deja una fila en la tabla derivados con su categoría. La app la muestra como pendiente hasta que alguien toca "Resuelto".

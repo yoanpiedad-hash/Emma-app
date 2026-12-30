@@ -382,7 +382,7 @@ export function cadeteriaDicTexto(hoy = hoyUY()) {
     + '- Canelones: no hay cadetería. Ofrecé DAC a su casa, agencia (DAC, Núñez o Correo Uruguayo) o retiro.\n'
     + '- Dirección: número de puerta, apartamento si corresponde, referencias y un celular válido. Una esquina sola ("18 de Julio y Ejido") no sirve: pedí el número de puerta. Si no hay número, pedí cómo llegar (frente a qué, color de la casa…) y mandalo en nota_cadete con sin_numero_de_puerta=true. guardar_entrega no carga la cadetería hasta que la dirección cumpla.\n'
     + '- Pago al cadete (solo si pregunta o si el cadete le cobra algo): efectivo con el monto justo (no siempre tiene cambio) o transferencia mostrándole el comprobante antes de recibir. No tiene POS: no acepta débito ni crédito.\n'
-    + '- El mensaje_de_cierre de guardar_entrega va TAL CUAL (con "bella", "Sale mañana <día> <d/m>" y "fijate que haya alguien para recibir"); lo del cadete que cobra va después.\n'
+    + '- El mensaje_de_cierre de guardar_entrega va TAL CUAL (con "bella", "Sale el <día> <d/m>" y "fijate que haya alguien para recibir"); lo del cadete que cobra va después.\n'
     + '- La franja se dice UNA sola vez (en el cierre de guardar_entrega). Si después pregunta "¿para mañana?" o "¿sale mañana?" y el pedido tiene franja_ya_dicha, contestá corto con si_pregunta_cuando_sale tal cual ("Sí bella, sale mañana sábado 12/12 🫶"), sin repetir la franja.\n'
     + '- "No me llegó el pedido": mirá enviados_recientes (que_decir_si_no_le_llego) y, si figura, ENVÍO DE CADETERÍA NO ENTREGADO / REPROGRAMADO. Si salió ese día, decile la franja y que el cadete la llama o le escribe si no la encuentra; derivá solo si ya pasó la franja o pasó más de un día.';
 }

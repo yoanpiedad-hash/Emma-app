@@ -5,7 +5,8 @@ import { BARRIOS_GRISAL } from './barrios.ts';
 // ─── Período de las condiciones de diciembre ─────────────────────
 // Del 9/12/2026 al 6/1/2027 Mabel dice la franja de la zona. Desde el 7/1 vuelve la regla vieja ("Grisal avisa por WhatsApp
 // cerca de las 17"; está en prompt.ts y no se borró). Para extender o terminar antes: cambiar estas fechas.
-export const GRISAL_DIC = { desde: '2026-12-09', hasta: '2027-01-06' };
+// 30/12 (Auditoría, Yoan 28/12): las franjas siguen iguales después del 6/1, salvo que Grisal avise otra cosa (entonces se pone acá la fecha de fin).
+export const GRISAL_DIC = { desde: '2026-12-09', hasta: '2099-12-31' };
 export const enDiciembre = (fecha: string) => fecha >= GRISAL_DIC.desde && fecha <= GRISAL_DIC.hasta;
 /** Días sin cadetería (no entrega ni retira). */
 export const SIN_CADETERIA = ['2026-12-25', '2027-01-01'];

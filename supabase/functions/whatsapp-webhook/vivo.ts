@@ -59,7 +59,7 @@ export function proximoVivoTxt(cfg: Record<string, any>, hoy: string, ahoraHM: s
 export function respuestaStockTexto(cfg: Record<string, any>, hoy: string, ahoraHM: string, presentada: boolean, serio = false): string {
   const pv = proximoVivoTxt(cfg, hoy, ahoraHM);
   const vivo = pv ? ` Nuestro próximo vivo es ${pv} en @emma_indumentaria.` : '';
-  const inicio = serio ? 'Por el momento' : presentada ? 'Bella, por el momento' : 'Hola bella, soy Mabel, la asistente virtual de Emma 💕 Por el momento';
+  const inicio = serio ? 'Por el momento' : presentada ? 'Bella, por el momento' : 'Hola bella, soy Mabel, la asistente virtual de Emma. Por el momento';
   const fin = serio ? ' Si querés venir a la tienda, decime qué día y hora te queda bien y lo coordinamos.' : ' Si querés venir a la tienda, decime qué día y hora te queda bien y lo coordinamos 🫶';
   return `RESPUESTA DE STOCK (si pregunta por stock o disponibilidad de una prenda y no hay vivo en curso, mandá esto tal cual): "${inicio} vendemos solo por TikTok, en nuestros vivos, o en la tienda en Cabarí 4153 bis, con cita previa.${vivo}${fin}"`;
 }
