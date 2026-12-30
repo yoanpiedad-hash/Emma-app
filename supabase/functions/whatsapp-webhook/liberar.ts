@@ -116,7 +116,7 @@ export const HERR_LIBERAR = {
 const RE_SI = /^\s*(s[ií]+|dale|confirmo|ok(ey|a)?|okk*|de una|claro|s[ií],? (dale|confirmo|por favor|liberalo|libéralo|gracias)|confirmado|bueno|perfecto|liberalo|libéralo)(?![\p{L}\d])/iu; // sin \b: con tilde ("sí") \b no corta
 // 10/12: "voy a buscar", "paso mañana", "llevo efectivo", "te transfiero"…: ya dice que viene, retira o paga
 const RE_VIENE = /(?<![\p{L}\d])(voy|vengo|paso|pasar[eé]|ir[eé]|retiro|retirar[eé]?|lo busco|la busco|a buscar|buscarlo|buscarla|llevo|pago|pagar[eé]|abono|abonar[eé]|transfiero|transferir[eé]|te transfiero|efectivo|ya pagu[eé]|ya transfer[ií]|estoy afuera|estoy en la puerta|ya llegu[eé]|estoy llegando)(?![\p{L}\d])/iu; // 30/12: "estoy afuera" también es que viene
-const RE_PIDE_LIBERAR = /(?<![\p{L}\d])(liber[aá](lo|la|r)?|cancel[aá](lo|la|r)?|no lo (quiero|voy a (pagar|poder))|no la (quiero|voy a (pagar|poder))|no (voy|puedo) (a )?pagar(lo|la)?|sac[aá](lo|la|me)|ya no lo quiero|d[eé]jalo)(?![\p{L}\d])/iu; // 30/12
+const RE_PIDE_LIBERAR = /(?<![\p{L}\d])(liber[aá](lo|la|r)?|cancel[aá](lo|la|r)?|no lo (quiero|voy a (pagar|poder))|no la (quiero|voy a (pagar|poder))|no (voy|puedo) (a )?pagar(lo|la)?|sac[aá](lo|la)|ya no lo quiero)(?![\p{L}\d])/iu; // 30/12 (prueba: sin "déjalo" ni "sacame", que salían en "dejalo en la puerta" y "sacame una duda")
 const RE_NO = /(?<![\p{L}\d])(no|nop|espera|esperá|mejor no|todav[ií]a no|pens[aá]ndolo|ma[nñ]ana te)(?![\p{L}\d])/iu;
 
 export async function liberarPedido(ctx: Ctx, a: any = {}) {

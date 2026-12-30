@@ -1438,6 +1438,10 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     // 09/12 (punto 11): el mismo comprobante leído dos veces (con otro n° de operación): si ya hay un envío aparte registrado por ese monto, no se registra otro ni se deriva
     const yaEnv = filas.map((r) => r.datos.pagoEnvio).find((pe: any) => pe && Math.abs(num(pe.monto) - monto) <= 2);
     if (!cand.length && yaEnv) return { ok: false, ya_registrado: true, que_hacer: 'Ese pago del envío ya quedó registrado (es el mismo comprobante): decile que ya lo tenemos y que el envío está pago. No lo registres de nuevo ni la pases a Yanaina.' };
+    // 30/12 (prueba): pedido pago que va por Correo a domicilio y manda los $210 aparte: es el envío (decisión del 16/12), no "se paga en destino".
+    { const fC = ctx.clienta?.datos || {};
+      const corrA = /correo/i.test(String(fC.agencia || '')) && fC.agenciaModo === 'domicilio' ? pagos.filter((r) => r.datos.entrega === 'agencia' && !r.datos.envioCorreoPago) : [];
+      if (!cand.length && corrA.length && monto >= CORREO_DOM - 2 && monto - CORREO_DOM <= 30) return registrarCorreoAparte(ctx, corrA, { cuenta, monto, nota: a.nota, lectura: lecE() }); }
     if (!cand.length && pagos.length) return enRevision(`Mandó un comprobante de $${monto} por el envío y su pedido va por agencia (se paga en destino): revisar`);
     if (!cand.length && await esperaPosible(ctx)) return guardarPagoEspera(ctx, { cuenta, monto, lectura: lecE(), nota: a.nota });
     if (!cand.length) {
@@ -1651,6 +1655,31 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
 }
 // 09/12 (Parte B): registra el envío de cadetería que pagó aparte (pedido ya pago). Queda como otro pago del pedido (envio = lo del envío)
 // y el envío pasa a transferido en todos los pedidos que salen juntos (el cadete cobra el mayor de ellos). Retiro → pasa a cadetería.
+/** 30/12 (prueba): el envío por Correo a domicilio ($210) pagado aparte de un pedido ya pago. Fila de pago primero; si un pedido no se guarda, vuelve atrás. */
+async function registrarCorreoAparte(ctx: Ctx, filas: any[], o: { cuenta: string; monto: number; nota?: string; lectura: any }) {
+  const ahora = new Date().toISOString(), orden = [...filas].sort(porCreado);
+  const g: any = { id: uid('g'), cuenta: o.cuenta, medio: medioDe(o.cuenta), monto: o.monto, fecha: ahora, origen: 'mabel', soloEnvio: true, envio: CORREO_DOM, envioCorreo: CORREO_DOM, esperado: CORREO_DOM, ajuste: o.monto - CORREO_DOM, lectura: o.lectura };
+  if (o.nota) g.nota = String(o.nota).slice(0, 200);
+  if (ctx.media) { g.comprobante = ctx.media.path; g.sha256 = ctx.media.sha256; (ctx.usados = ctx.usados || []).push(ctx.media.path); }
+  g.pedidoId = orden[0]?.id; g.clienteId = orden[0]?.datos?.clienteId;
+  { const { error } = await sb.from('pagos').insert([{ id: g.id, pedido_id: g.pedidoId, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g, borrado: false }]);
+    if (error) throw new Error('No se pudo guardar el pago: ' + error.message); }
+  const origen = new Map<string, any>(); const nums: number[] = [];
+  try {
+    for (const r0 of orden) {
+      const { data: r } = await sb.from('pedidos').select('*').eq('id', r0.id).single();
+      const p = JSON.parse(JSON.stringify(r.datos)); origen.set(r.id, r.datos);
+      p.envioCorreoPago = CORREO_DOM; p.pagoEnvio = { id: g.id, cuenta: o.cuenta, fecha: ahora, monto: o.monto, envio: CORREO_DOM, correo: true };
+      const n0 = '📮 Correo a domicilio: envío pago ($' + CORREO_DOM + ')';
+      p.avisoDespacho = String(p.avisoDespacho || '').includes('Correo a domicilio') ? p.avisoDespacho : (p.avisoDespacho ? n0 + ' · ' + p.avisoDespacho : n0).slice(0, 200);
+      await guardarPedido(r, p); nums.push(p.num);
+    }
+  } catch (e) {
+    for (const [id, datos] of origen) { try { const { data: f2 } = await sb.from('pedidos').select('*').eq('id', id).single(); if (f2 && String(f2.datos?.pagoEnvio?.id || '') === g.id) await guardarPedido(f2, datos); } catch (_) { /* queda para el equipo */ } }
+    await sb.from('pagos').update({ borrado: true }).eq('id', g.id); throw e;
+  }
+  return { ok: true, envio_correo_pago: true, pedidos: nums, transferido: o.monto, que_hacer: 'Quedó pago el envío por Correo a domicilio. Decile "Recibido ✅ Quedó pago el envío por Correo a domicilio 🫶" y, si la entrega ya está cargada, el cierre de siempre de Correo. No la pases a Yanaina.' };
+}
 async function registrarEnvioAparte(ctx: Ctx, ea: { filas: any[]; deuda: number; salio: boolean }, o: { cuenta: string; monto: number; mp: number; nota?: string; lectura: any }) {
   const ahora = new Date().toISOString(), rec = Math.abs(o.monto - ea.deuda) <= 2 ? 0 : esperadoDe(0, ea.deuda, o.cuenta, o.mp).rec; // pagó la tarifa justa (sin recargo): no hay recargo
   let sinEntrega = false, eraRetiro = false;
@@ -1985,6 +2014,28 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
   let salC: any = cobraTodo ? salidaPrevista('cadeteria', '', new Date().toISOString(), cfg) : tipo === 'cadeteria' && pagosF.length === objetivo.length && pagosF.length ? salidaPrevista('cadeteria', '', salenDeGuardado.size || cargoCadeteAhora ? new Date().toISOString() : pagosF[pagosF.length - 1], cfg) : null;
   if (salC?.iso && salC.iso < hoyUY()) salC = salidaPrevista('cadeteria', '', new Date().toISOString(), cfg);
   const saleTxt = saleCuandoTxt(salC);
+  // 30/12 (prueba): pagó pedido + $210 antes de elegir Correo a domicilio: lo que quedó a favor es el envío (no se le piden otra vez).
+  let correoDeSobra = 0;
+  if (tipo === 'agencia' && modoAg === 'domicilio' && /correo/i.test(s(a.agencia))) {
+    const pendC = objetivo.filter((r: any) => pagado(r.datos) && !r.datos.envioCorreoPago && r.datos.pago?.id);
+    const idsC = [...new Set(pendC.map((r: any) => r.datos.pago.id))];
+    if (idsC.length) {
+      const { data: gsC } = await sb.from('pagos').select('*').in('id', idsC).eq('borrado', false);
+      const gC: any = (gsC || []).find((g: any) => num(g.datos?.aFavor) >= CORREO_DOM - 2 && num(g.datos?.aFavor) - CORREO_DOM <= 30);
+      if (gC) {
+        const baja = num(gC.datos.aFavor);
+        const bp = await bajarSaldoPend(ctx, gC.id, baja); if (baja - bp > 0) await restarSaldo(ctx, baja - bp);
+        await sb.from('pagos').update({ datos: { ...gC.datos, aFavor: 0, envio: num(gC.datos.envio) + CORREO_DOM, envioCorreo: CORREO_DOM }, actualizado: new Date().toISOString() }).eq('id', gC.id);
+        for (const r0 of pendC.filter((r: any) => r.datos.pago.id === gC.id)) {
+          const { data: rr } = await sb.from('pedidos').select('*').eq('id', r0.id).single(); if (!rr) continue;
+          const pp = JSON.parse(JSON.stringify(rr.datos)); pp.envioCorreoPago = CORREO_DOM;
+          const n0 = '📮 Correo a domicilio: envío pago ($' + CORREO_DOM + ')'; pp.avisoDespacho = String(pp.avisoDespacho || '').includes('Correo a domicilio') ? pp.avisoDespacho : (pp.avisoDespacho ? n0 + ' · ' + pp.avisoDespacho : n0).slice(0, 200);
+          await guardarPedido(rr, pp); r0.datos.envioCorreoPago = CORREO_DOM;
+        }
+        correoDeSobra = CORREO_DOM;
+      }
+    }
+  }
   const frC = dic && tipo === 'cadeteria' ? (saleTxt ? 'Sale ' + saleTxt + ' y la cadetería' : 'La cadetería') + ' entrega de ' + franjaTxt(zonaC as any, (salC as any)?.iso || '') + ', sin horario puntual: fijate que haya alguien para recibir 🚚' : 'Fijate que haya alguien para recibir 🚚';
   const telMal = dic && tipo === 'cadeteria' && !telValido(ctx.clienta?.datos?.tel);
   if (envioASaldo) {
@@ -2014,7 +2065,11 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
     ...(tipo === 'agencia' && !faltaNombre && !s(a.nombre_retira) ? { nombre_guardado: s(ctx.clienta?.datos?.nombreEnvio), que_hacer: 'Se usó el nombre guardado: preguntale solo si lo mandamos a ese nombre (mensaje_de_cierre), sin cerrar todavía. Cuando lo confirme o dé otro, volvé a llamar guardar_entrega con nombre_retira y usá el mensaje_de_cierre que devuelva.' } : {}),
     mensaje_de_cierre: tipo === 'agencia' && !faltaNombre && !s(a.nombre_retira) ? `Listo, anotado. ¿Lo mandamos a nombre de ${s(ctx.clienta?.datos?.nombreEnvio)} como la otra vez?` : tipo === 'agencia' && faltaNombre ? (modoAg === 'domicilio' ? 'Listo, anotado. ¿A nombre de quién lo mandamos? Pasame nombre y apellido de quien lo recibe en tu casa.' : 'Listo, anotado. ¿A nombre de quién lo mandamos? Pasame nombre y apellido de quien lo retira en la agencia.') : tipo === 'agencia' && modoAg === 'domicilio' ? `Listo bella, queda por ${/correo/i.test(s(a.agencia)) ? 'Correo' : 'DAC'} a tu casa en ${s(a.ciudad)}${normD(a.departamento) !== normD(a.ciudad) ? ', ' + s(a.departamento) : ''}, a nombre de ${s(a.nombre_retira)}. Cuando salga te mandamos la foto del comprobante de envío.` : tipo === 'cadeteria' && pedirBarrio ? 'Listo, ya lo tenemos anotado. ¿Me pasás el barrio así queda completo? ' + frC : tipo === 'cadeteria' && preguntarHorario ? `Listo, ya lo tenemos anotado. La otra vez nos dijiste "${s(ctx.clienta?.datos?.horarioPref)}", ¿sigue igual para este envío?` : tipo === 'cadeteria' && horarioSet && dic && a.confirma_fuera_de_franja === true ? 'Listo, queda en esa dirección. Acordate que la cadetería entrega de ' + franjaTxt(zonaC as any) + ', sin horario puntual: si no hay nadie, el cadete te llama o te escribe 🚚' : tipo === 'cadeteria' && horarioSet ? 'Listo bella, lo anoto para el envío. ' + frC : tipo === 'cadeteria' ? 'Listo bella, ya lo tenemos anotado. ' + frC : tipo === 'agencia' ? 'Listo, anotado. Cuando salga te mandamos la foto del comprobante de envío.' : 'Listo, anotado. ¡Te esperamos!',
     // 30/12: Correo a domicilio sale con el envío pago desde acá; hasta que transfiera los $210 no se da el cierre
-    ...(tipo === 'agencia' && modoAg === 'domicilio' && /correo/i.test(s(a.agencia)) && !objetivo.every((r: any) => r.datos?.envioCorreoPago) ? { correo_prepago: CORREO_DOM, que_decir_correo: 'Antes del cierre decile: "Bella, por Correo a domicilio el envío tiene que salir pago desde acá: son $' + CORREO_DOM + ' que nos transferís antes de mandarlo 🫶". Si dice que no, guardá la entrega en la agencia de Correo de su ciudad (sin domicilio).' } : {}),
+    // 30/12 (prueba): en Correo a domicilio sin el envío pago, el mensaje armado es UNO solo: el pedido de los $210 (el cierre va cuando transfiera).
+    ...(tipo === 'agencia' && modoAg === 'domicilio' && /correo/i.test(s(a.agencia)) && !objetivo.every((r: any) => r.datos?.envioCorreoPago) ? { correo_prepago: CORREO_DOM,
+      mensaje_de_cierre: 'Bella, por Correo a domicilio el envío tiene que salir pago desde acá: son $' + CORREO_DOM + ' que nos transferís antes de mandarlo 🫶',
+      que_decir_correo: 'Decí solo el mensaje_de_cierre (pide los $' + CORREO_DOM + '): el cierre de la entrega va cuando llegue esa transferencia. Si dice que no, guardá la entrega en la agencia de Correo de su ciudad (sin domicilio).' } : {}),
+    ...(correoDeSobra ? { envio_correo_ya_pago: true, mensaje_de_cierre: 'Listo bella, los $' + CORREO_DOM + ' que te sobraron son el envío por Correo a domicilio: ya quedó todo pago 🫶' } : {}),
   };
 }
 

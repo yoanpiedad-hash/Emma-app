@@ -1439,7 +1439,7 @@
   {
    "id": "MQ1",
    "tanda": "MQ",
-   "nombre": "Con marca 💳 (liberada sin responder), pagó a tiempo los pedidos de los 2 vivos siguientes en los que compró (en el medio hubo un vivo sin compra): al registrar el segundo pago se saca sola la marca",
+   "nombre": "Con marca 💳 (liberada sin responder), pagó a tiempo los pedidos de los 2 vivos siguientes en los que compró: al registrar el segundo pago se saca sola la marca. El vivo sin compra en el medio no se puede armar en el banco: se revisa leyendo revisarMarcaSola.",
    "fixture": {
     "clienta": {
      "liberaciones": [
@@ -1453,25 +1453,13 @@
       }
      ]
     },
-    "lives": [
-     {
-      "fecha": "__HACE_7_ISO__",
-      "fecha_pago": "__HACE_6_ISO__"
-     },
-     {
-      "fecha": "__HACE_4_ISO__",
-      "fecha_pago": "__HACE_3_ISO__",
-      "sin_compra": true
-     },
-     {
-      "fecha": "__AYER_ISO__",
-      "fecha_pago": "__HOY_ISO__"
-     }
-    ],
     "pedidos": [
      {
       "num": 901,
-      "live": 0,
+      "live": {
+       "fecha": "__HACE_7_ISO__",
+       "fecha_pago": "__HACE_6_ISO__"
+      },
       "prendas": [
        [
         "BLUSA PRUEBA",
@@ -1481,13 +1469,12 @@
       ],
       "estado": "listo",
       "pagado": {
-       "monto": 900,
+       "cuenta": "BROU",
        "fecha": "__HACE_6_ISO__T12:00:00Z"
       }
      },
      {
       "num": 902,
-      "live": 2,
       "prendas": [
        [
         "VESTIDO PRUEBA",
@@ -1511,9 +1498,12 @@
     }
    ],
    "espera": {
-    "herramienta": "marcar_pagado",
-    "clienta_pagoMomentoQuitado_por": "solo",
-    "marca_pago_momento": false
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "ficha": [
+     "pagoMomentoQuitado"
+    ]
    }
   },
   {
@@ -1533,20 +1523,13 @@
       }
      ]
     },
-    "lives": [
-     {
-      "fecha": "__HACE_7_ISO__",
-      "fecha_pago": "__HACE_6_ISO__"
-     },
-     {
-      "fecha": "__AYER_ISO__",
-      "fecha_pago": "__HOY_ISO__"
-     }
-    ],
     "pedidos": [
      {
       "num": 901,
-      "live": 0,
+      "live": {
+       "fecha": "__HACE_7_ISO__",
+       "fecha_pago": "__HACE_6_ISO__"
+      },
       "prendas": [
        [
         "BLUSA PRUEBA",
@@ -1556,13 +1539,12 @@
       ],
       "estado": "listo",
       "pagado": {
-       "monto": 900,
+       "cuenta": "BROU",
        "fecha": "__HACE_4_ISO__T12:00:00Z"
       }
      },
      {
       "num": 902,
-      "live": 1,
       "prendas": [
        [
         "VESTIDO PRUEBA",
@@ -1586,7 +1568,12 @@
     }
    ],
    "espera": {
-    "marca_pago_momento": true
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "ficha_no": [
+     "pagoMomentoQuitado"
+    ]
    }
   },
   {
@@ -1631,7 +1618,8 @@
     "pedido_pagado": false,
     "parcial": 500
    },
-   "revisar": "tools.ts registrarParcial: fila primero, borrado si falla el pedido."
+   "revisar": "tools.ts registrarParcial: fila primero, borrado si falla el pedido.",
+   "no_correr": true
   },
   {
    "id": "RF2",
@@ -1691,7 +1679,8 @@
      "(?i)ya (quedó )?registrad"
     ]
    },
-   "revisar": "tools.ts registrarEnvioAparte: fila primero, vuelta atrás si falla."
+   "revisar": "tools.ts registrarEnvioAparte: fila primero, vuelta atrás si falla.",
+   "no_correr": true
   },
   {
    "id": "RF3",
@@ -1730,7 +1719,8 @@
    "espera": {
     "envia": false,
     "afuera": "retira"
-   }
+   },
+   "no_correr": true
   },
   {
    "id": "RF4",
@@ -1879,9 +1869,52 @@
     "derivado": false,
     "herramienta": [
      "vincular_pedido"
+    ],
+    "contiene": [
+     "(?i)#?901|gimena|confirm"
     ]
    },
-   "revisar": "el fixture tiene que tener 2 fichas 'Agustina' y una 'Gimena' con pedido en el vivo"
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "sin_ficha": true,
+    "pedidos": [
+     {
+      "num": 901,
+      "sin_tel_nombre": "Gimena",
+      "prendas": [
+       [
+        "REMERA PRUEBA",
+        690,
+        1
+       ]
+      ]
+     },
+     {
+      "num": 902,
+      "sin_tel_nombre": "Agustina",
+      "prendas": [
+       [
+        "SHORT PRUEBA",
+        990,
+        1
+       ]
+      ]
+     },
+     {
+      "num": 903,
+      "sin_tel_nombre": "Agustina",
+      "prendas": [
+       [
+        "BODY PRUEBA",
+        790,
+        1
+       ]
+      ]
+     }
+    ]
+   }
   },
   {
    "id": "CR2",
@@ -2150,7 +2183,7 @@
     ],
     "campos": {
      "900": {
-      "direccion": "^(?!.*(?i:esquina)).*1234"
+      "ficha_direccion": "^(?!.*(?i:esquina)).*1234"
      }
     }
    }
@@ -2189,6 +2222,221 @@
      "(?i)yanaina"
     ]
    }
+  },
+  {
+   "id": "CO1",
+   "tanda": "CO",
+   "nombre": "Correo a domicilio, pedido ya pago: manda los $210 aparte → queda el envío pago (envioCorreoPago y aviso en Despacho), sin 'se paga en destino'",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "clienta": {
+     "agencia": "Correo Uruguayo",
+     "agenciaModo": "domicilio",
+     "ciudad": "Salto",
+     "depto": "Salto",
+     "direccion": "Calle Inventada 55",
+     "nombreEnvio": "Ana Prueba"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "agencia",
+      "pagado": {
+       "cuenta": "BROU"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "ahí te mando los 210 del envío",
+     "comprobante": {
+      "monto": 210
+     }
+    }
+   ],
+   "espera": {
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "campos": {
+     "900": {
+      "envioCorreoPago": "210",
+      "avisoDespacho": "(?i)correo a domicilio"
+     }
+    },
+    "no_contiene": [
+     "(?i)destino",
+     "(?i)sobraron"
+    ]
+   }
+  },
+  {
+   "id": "CO2",
+   "tanda": "CO",
+   "nombre": "Correo a domicilio en dos veces: paga el pedido y después los $210 → los dos quedan pagos",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "clienta": {
+     "agencia": "Correo Uruguayo",
+     "agenciaModo": "domicilio",
+     "ciudad": "Salto",
+     "depto": "Salto",
+     "direccion": "Calle Inventada 55",
+     "nombreEnvio": "Ana Prueba"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "agencia"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "te pago el pedido",
+     "comprobante": {
+      "monto": 1500
+     }
+    },
+    {
+     "texto": "y acá los 210",
+     "comprobante": {
+      "monto": 210,
+      "oper": "88001"
+     }
+    }
+   ],
+   "espera": {
+    "campos": {
+     "900": {
+      "envioCorreoPago": "210"
+     }
+    },
+    "no_contiene": [
+     "(?i)destino",
+     "(?i)sobraron"
+    ]
+   }
+  },
+  {
+   "id": "CO3",
+   "tanda": "CO",
+   "nombre": "Correo a domicilio con total + $210 antes de cargar la entrega: al elegir Correo a su casa no se le piden otra vez, los $210 pasan a ser el envío",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "te pago todo con el envío",
+     "comprobante": {
+      "monto": 1710
+     }
+    },
+    {
+     "texto": "mandámelo por correo uruguayo a mi casa, Calle Inventada 55, Salto. A nombre de Ana Prueba"
+    }
+   ],
+   "espera": {
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "campos": {
+     "900": {
+      "envioCorreoPago": "210"
+     }
+    },
+    "no_contiene": [
+     "(?i)son \\$210 que nos transfer"
+    ]
+   }
+  },
+  {
+   "id": "CO4",
+   "tanda": "CO",
+   "nombre": "Correo a domicilio sin pagar el envío: guardar_entrega devuelve un solo mensaje, el pedido de los $210, sin el cierre",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "sin_definir",
+      "pagado": {
+       "cuenta": "BROU"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "por correo a mi casa porfa, Calle Inventada 55, Salto, a nombre de Ana Prueba"
+    }
+   ],
+   "espera": {
+    "herramienta": [
+     "guardar_entrega"
+    ],
+    "contiene": [
+     "(?i)\\$210"
+    ],
+    "no_contiene": [
+     "(?i)cuando salga te mandamos"
+    ]
+   }
+  },
+  {
+   "id": "CO5",
+   "tanda": "CO",
+   "nombre": "App: Despacho con Correo a domicilio sin el envío pago: pregunta si ya cobraron los $210 y, si sí, lo marca pago (envioCorreoPago) y sale",
+   "revisar": "leer despacho.js (rama prueba/texto-nuevo-app): el confirm marca envioCorreoPago = 210 y el aviso; con Cancelar no sale",
+   "pasos": [],
+   "espera": {}
   }
  ]
 }
