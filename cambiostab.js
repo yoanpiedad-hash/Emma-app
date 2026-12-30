@@ -10,9 +10,12 @@
   const fechaC = iso => { try { return new Date(iso).toLocaleDateString('es-UY', { day: '2-digit', month: '2-digit' }); } catch (_) { return ''; } };
   const nuevoId = () => 'cp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
+  const visible = x => x.via === 'cadete' || (x.via === 'agencia' && (x.estado === 'en_camino' || (x.estado === 'llego' && x.enCamino)));
   function pendientes() {
     const out = [];
-    for (const c of DB.clientes) for (const x of (c.cambiosPend || [])) if (x && EST[x.estado]) out.push({ c, x });
+    // 30/12 (Yoan): solo cadetería y agencia. Los de tienda se resuelven en el momento y no se listan (quedan en la ficha).
+    // Agencia (25/12): solo cuando la clienta ya mandó el comprobante de envío. Cadetería: siempre, aunque no haya comprobante.
+    for (const c of DB.clientes) for (const x of (c.cambiosPend || [])) if (x && EST[x.estado] && visible(x)) out.push({ c, x });
     return out.sort((a, b) => String(a.x.creado || '').localeCompare(String(b.x.creado || '')));
   }
   // 19/12 (Yoan): el saldo a favor se crea SOLO acá. Lo que sobra de un pago (Mabel o Pagos) queda en c.saldoPend hasta que el equipo lo aprueba.
@@ -63,7 +66,7 @@
           <button class="b sm pri" data-act="cbtConcretar" data-c="${c.id}" data-x="${x.id}" title="Pide el monto y carga el saldo a favor; Mabel le avisa a la clienta">${x.estado === 'llego' ? '✅ Cargar saldo' : '📥 Llegó'}</button>
           <button class="b sm" data-act="cbtDescartar" data-c="${c.id}" data-x="${x.id}" title="No se hace el cambio">✖</button>
         </div></div>`;
-    }).join('') : (htmlDm ? '' : '<div class="empty">No hay cambios pendientes 🎉</div>'));
+    }).join('') : (htmlDm ? '' : '<div class="empty">No hay cambios por cadetería ni con comprobante de agencia 🎉</div>'));
     const c = UI.cbt.cli && cliById(UI.cbt.cli);
     $('#cbt-saldo-cli').innerHTML = c ? `<div class="small mt">Clienta: <b>${esc(c.nombre)}</b> · saldo a favor actual ${fmt(+c.saldoFavor || 0)}</div>` : '';
     $('#cbt-saldo-form').hidden = !c;
