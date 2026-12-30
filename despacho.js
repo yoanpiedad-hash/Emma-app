@@ -183,11 +183,28 @@ function armarCobraTodo(f, ps, sel) {
   return { total: base + tar + ex, base, tar, ex };
 }
 const cobraTodoCad = p => !!(p && p.cadeteCobraTodo && !pagado(p));
+/** 30/12 (Auditoría, Yoan "Sí a las dos"): la marca 💳 se saca sola si pagó a tiempo en los 2 últimos vivos en los que compró desde que se activó.
+ *  A tiempo = todos sus pedidos de ese vivo pagos antes de las 16 del día siguiente a la fecha de pago, ninguno liberado. Un vivo sin compra no cuenta ni corta.
+ *  Mismo criterio que revisarMarcaSola de Mabel (liberar.ts). Queda como "Sacar marca" (pagoMomentoQuitado) con por: 'solo'. */
+function marcaSolaApp(cid) {
+  const c = cliById(cid); if (!c) return false;
+  const m = marcaPago(c); if (!m.activa || !m.desde) return false;
+  const vivos = DB.lives.filter(l => l && !l.borrado && l.tipo !== 'ventas' && String(l.fecha || '').slice(0, 10) >= m.desde)
+    .map(l => ({ l, ps: (l.pedidos || []).filter(q => q && q.clienteId === cid && !q.cambio && !q.borrado && !q.web) }))
+    .filter(x => x.ps.length).sort((a, b) => String(b.l.fecha).localeCompare(String(a.l.fecha)));
+  if (vivos.length < 2) return false;
+  const aTiempo = x => { const f0 = x.l.fechaPagoISO ? sumarDias(x.l.fechaPagoISO, 1) : sumarDias(String(x.l.fecha).slice(0, 10), 2); const lim = new Date(f0 + 'T16:00:00-03:00').getTime(); return x.ps.every(q => q.pago && q.estado !== 'liberado' && Date.parse(q.pago.fecha || '') <= lim); };
+  if (!(aTiempo(vivos[0]) && aTiempo(vivos[1]))) return false;
+  c.pagoMomentoQuitado = { ts: new Date().toISOString(), por: 'solo', motivo: 'pagó a tiempo en 2 vivos seguidos (' + String(vivos[1].l.fecha).slice(0, 10) + ' y ' + String(vivos[0].l.fecha).slice(0, 10) + ')' };
+  if (typeof saveClientes === 'function') saveClientes();
+  return true;
+}
 function marcarPago(p, cuenta, origen) {
   const g = { id: uid('g'), pedidoId: p.id, clienteId: p.clienteId, cuenta, medio: medioDe(cuenta), monto: p.cambio ? (p.cambio.cobrar || 0) : calc(p).total, fecha: ahoraISO(), origen: origen || 'despacho', antes: p.estado };
   DB.pagos.push(g);
   p.pago = { id: g.id, cuenta, fecha: g.fecha };
   if (p.cadeteCobraTodo) recalcCobraTodo(p.clienteId); // 30/12
+  try { marcaSolaApp(p.clienteId); } catch (_) { /* no frena el pago */ } // 30/12: marca 💳 sola también cuando el equipo carga el pago
   delete p.salioSinCobrar; // 10/12 (PLA-04)
   if (p.estado === 'pendiente') setEstado(p, 'listo');
   return g;
