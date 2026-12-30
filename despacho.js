@@ -160,20 +160,23 @@ function recalcCobraTodo(cid) {
   if (!fl.length) return null;
   const pedido = fl.filter(q => !pagado(q) && !q.cambio).reduce((t, q) => t + Math.max(0, calc(q).total - parcialP(q)), 0);
   const ref = fl.map(q => q.cadeteCobraTodo).find(c => +c.envio > 0) || fl[0].cadeteCobraTodo;
-  const envio = +ref.envio > 0 ? +ref.envio : +cfg('tarifaEnvio') || 0, extra = ref.extra != null ? Math.max(0, +ref.extra || 0) : extraCobroCadete();
+  const envio0 = +ref.envio > 0 ? +ref.envio : +cfg('tarifaEnvio') || 0, extra = ref.extra != null ? Math.max(0, +ref.extra || 0) : extraCobroCadete();
+  const envio = fl.some(q => pagado(q) && q.pago && q.pago.conEnvio) ? 0 : envio0; // ya pagó el envío con otro pedido del viaje
   for (const q of fl) {
     const c = q.cadeteCobraTodo; c.pedido = pedido; c.envio = envio; c.extra = extra; c.monto = pedido > 0 ? pedido + envio + extra : 0;
     const partes = String(q.avisoDespacho || '').split(' · ').map(t => t.trim()).filter(t => t && !t.startsWith('🛵 Cadetería cobra todo'));
-    if (pedido > 0) { q.cobroEnvio = 'monto'; q.cobroMonto = c.monto; partes.unshift('🛵 Cadetería cobra todo $' + c.monto + ' (pedido $' + pedido + ' + envío $' + envio + ' + cobro $' + extra + ')'); }
+    // el monto va solo en los que faltan pagar: uno pago que sale solo no cobra lo de otro (si salen juntos, Despacho toma el mayor)
+    if (pagado(q)) { if (q.cobroEnvio === 'monto') { q.cobroEnvio = q.pago && q.pago.conEnvio ? 'pago' : 'cobrar'; q.cobroMonto = 0; } }
+    else if (pedido > 0) { q.cobroEnvio = 'monto'; q.cobroMonto = c.monto; partes.unshift('🛵 Cadetería cobra todo $' + c.monto + ' (pedido $' + pedido + ' + envío $' + envio + ' + cobro $' + extra + ')'); }
     else if (q.cobroEnvio === 'monto') { q.cobroEnvio = q.pago && q.pago.conEnvio ? 'pago' : 'cobrar'; q.cobroMonto = 0; }
     const av = partes.join(' · ').slice(0, 200); if (av) q.avisoDespacho = av; else delete q.avisoDespacho;
   }
   return pedido > 0 ? pedido + envio + extra : 0;
 }
 // 30/12: arma el formulario de Despacho con el cobro completo (pedido sin lo pagado a cuenta + envío + extra). Lo usan el botón y elegirSalida.
-function armarCobraTodo(f, ps) {
+function armarCobraTodo(f, ps, envioPago) {
   const ct = ps.map(p => p.cadeteCobraTodo).find(Boolean);
-  const base = baseCobro(ps), tar = ct && +ct.envio > 0 ? +ct.envio : +cfg('tarifaEnvio') || 0, ex = ct && ct.extra != null ? +ct.extra || 0 : extraCobroCadete();
+  const base = baseCobro(ps), tar = envioPago ? 0 : ct && +ct.envio > 0 ? +ct.envio : +cfg('tarifaEnvio') || 0, ex = ct && ct.extra != null ? +ct.extra || 0 : extraCobroCadete();
   f.cobro = 'monto'; f.monto = String(base + tar + ex); f.conEnvio = false; f.cuenta = 'sin'; f.transfEdit = false; f.ct = true;
   return { total: base + tar + ex, base, tar, ex };
 }
@@ -487,9 +490,10 @@ function elegirSalida(t) {
 /** 30/12: en cadetería con un pedido de cobra todo, el formulario siempre queda coherente: sin cuenta marcada arma el cobro completo;
  *  con una cuenta marcada (pagó), el cadete cobra solo el envío. Se llama cada vez que cambian la salida, la selección o la cuenta. */
 function ajustarCobraTodoForm() {
-  const D = UI.desp, f = D.f || {}, ps = [...D.sel].map(pedById).filter(p => p && porCobrar(p));
+  const D = UI.desp, f = D.f || {}, sel = [...D.sel].map(pedById).filter(Boolean), ps = sel.filter(p => porCobrar(p));
   const hay = D.salida === 'cadeteria' && ps.some(cobraTodoCad), pagaAca = !!(f.cuenta && f.cuenta !== 'sin');
-  if (hay && !pagaAca) { armarCobraTodo(f, ps); return; }
+  const envioPago = sel.some(p => pagado(p) && p.pago && p.pago.conEnvio); // otro pedido de esta salida ya pagó el envío
+  if (hay && !pagaAca) { armarCobraTodo(f, ps, envioPago); return; }
   if ((f.ct || ps.some(cobraTodoCad)) && pagaAca && f.cobro === 'monto') { f.cobro = 'cobrar'; f.monto = ''; }
   if (!hay && f.ct && !pagaAca) { f.ct = false; f.cobro = 'cobrar'; f.monto = ''; } // 30/12: destildó el acordado
   if (pagaAca) f.ct = false;
