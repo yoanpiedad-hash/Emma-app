@@ -470,7 +470,11 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
         // Si ninguno aparece, se deja en espera el último dicho con "soy / me llamo / mi usuario" (o el último nombre).
         let r: any = null;
         if (cands.length > 1) {
-          for (const n of cands.slice().reverse()) {
+          // 30/12 (chats reales, #7 del 14/12: "soy Gimena" y después "Agustina"): primero los que vinieron con "soy / me llamo / mi usuario / @",
+          // del más nuevo al más viejo, y después los sueltos. Antes iba primero el suelto más nuevo, coincidía con 2 fichas y se pasaba al equipo.
+          const marcados = new Set(ctx.textos.filter((x) => /(?:^|[\s,.!¡])(?:soy|me llamo|mi nombre es|mi usuari[oa]|mi user|estoy (?:x|por))\s|@/i.test(String(x || ''))).map((x) => nombreCandidato(x, { suelto })).filter(Boolean) as string[]);
+          const orden = [...cands.slice().reverse().filter((n) => marcados.has(n)), ...cands.slice().reverse().filter((n) => !marcados.has(n))];
+          for (const n of orden) {
             const rr: any = await vincularPedido(ctx, { nombre: n, confirmar: true, ts, reintento: true });
             tr.herr.push({ nombre: 'vincular_pedido', datos: { nombre: n, antes_del_modelo: true, sin_espera: true }, resultado: corto(rr) });
             if (rr?.ok || rr?.derivado || rr?.varios_genericos) { r = rr; nom = n; break; }

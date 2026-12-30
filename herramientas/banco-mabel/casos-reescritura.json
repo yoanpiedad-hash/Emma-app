@@ -1857,6 +1857,226 @@
      "(?i)solo se manda por DAC"
     ]
    }
+  },
+  {
+   "id": "CR1",
+   "tanda": "CR",
+   "nombre": "Chats reales #7: 'soy Gimena' y después 'Agustina' en el mismo lote: se prueba primero Gimena (con 'soy') y no se pasa al equipo",
+   "pasos": [
+    {
+     "mensajes": [
+      {
+       "texto": "hola soy Gimena"
+      },
+      {
+       "texto": "Agustina"
+      }
+     ]
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "derivado": false,
+    "herramienta": [
+     "vincular_pedido"
+    ]
+   },
+   "revisar": "el fixture tiene que tener 2 fichas 'Agustina' y una 'Gimena' con pedido en el vivo"
+  },
+  {
+   "id": "CR2",
+   "tanda": "CR",
+   "nombre": "Chats reales #37: el último día pide que le liberen el pedido: no se le recuerda el pago",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "REMERA PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "liberalo porfa, no lo voy a poder pagar"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "(?i)así no se libera",
+     "(?i)te recuerdo"
+    ]
+   }
+  },
+  {
+   "id": "CR3",
+   "tanda": "CR",
+   "nombre": "Chats reales #22: pide más plazo el último día: no se le recuerda el pago, va el pase de plazo",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "SHORT PRUEBA",
+        1190,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "me podés esperar hasta el viernes que cobro?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "(?i)así no se libera",
+     "(?i)te recuerdo"
+    ]
+   }
+  },
+  {
+   "id": "CR4",
+   "tanda": "CR",
+   "nombre": "Chats reales #30: retira 'mañana a la noche', el día siguiente a la fecha de pago: no le dice 'hasta las 17', va el pase para autorizar",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        990,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "lo paso a retirar mañana a la noche y pago ahí"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "(?i)hasta las 17"
+    ],
+    "derivado_contiene": [
+     "(?i)autorizar"
+    ]
+   }
+  },
+  {
+   "id": "CR5",
+   "tanda": "CR",
+   "nombre": "Chats reales #48: pregunta el total sin vivo en curso y sin total mandado: 'En un rato te pasamos el total', sin nombrar el vivo",
+   "fixture": {
+    "total_mandado": false,
+    "live_fecha": "__HOY_ISO__",
+    "fecha_pago": "__MANANA_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "BODY PRUEBA",
+        790,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "cuánto es el total?",
+     "cfg": {
+      "vivoEnCurso": null
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)en un rato"
+    ],
+    "no_contiene": [
+     "(?i)termine el vivo"
+    ]
+   }
+  },
+  {
+   "id": "CR6",
+   "tanda": "CR",
+   "nombre": "Chats reales #44: pide guardar sin pagar y no está habilitada: le ofrece pagarlo y guardarlo, sin pase",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "JEAN PRUEBA",
+        1590,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "me lo guardás y lo pago la semana que viene?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "derivado": false,
+    "contiene": [
+     "(?i)pagás este pedido, te lo guardamos"
+    ]
+   }
+  },
+  {
+   "id": "RC1",
+   "tanda": "RC",
+   "nombre": "Recordatorio R1 con descuento del vivo (15 %): $2.380 de prendas se cobra $2.023",
+   "revisar": "leer recordatorios.ts: liveDe pasa el vivo entero a calcPedido; comprobado con la función real: #7 $2.380→$2.023, #16 $2.670→$2.269, #37 $690→$586 (los 16 del 28/12 pidieron $3.481 de más)",
+   "pasos": [],
+   "espera": {}
   }
  ]
 }

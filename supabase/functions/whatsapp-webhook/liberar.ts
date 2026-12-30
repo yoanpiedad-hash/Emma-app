@@ -14,7 +14,7 @@
 import { ultimoVivoDe, esViejo } from './retiros.ts';
 import { alertarEquipo } from './alertas.ts';
 import { recalcCobraTodo } from './tools.ts';
-import { sb, hoyUY, leerConfig, registrarDerivado, pagado, parcialDe, calcTotal, cargarModelos, cargarClienta, guardarPedido, guardarClienta, conReintento, antesDelTotal, moverUno, horaPlazoTxt, pruebaDe, type Ctx } from './tools.ts';
+import { sb, hoyUY, leerConfig, registrarDerivado, pagado, parcialDe, calcTotal, cargarModelos, cargarClienta, guardarPedido, guardarClienta, conReintento, antesDelTotal, moverUno, horaPlazoTxt, pruebaDe, RE_PLAZO, type Ctx } from './tools.ts';
 import { leerAjustes, mandar } from './envios.ts';
 import { proximoVivoTxt } from './vivo.ts';
 import { PLANTILLAS_ENVIOS as PL } from '../whatsapp-plantillas.ts';
@@ -116,6 +116,7 @@ export const HERR_LIBERAR = {
 const RE_SI = /^\s*(s[ií]+|dale|confirmo|ok(ey|a)?|okk*|de una|claro|s[ií],? (dale|confirmo|por favor|liberalo|libéralo|gracias)|confirmado|bueno|perfecto|liberalo|libéralo)(?![\p{L}\d])/iu; // sin \b: con tilde ("sí") \b no corta
 // 10/12: "voy a buscar", "paso mañana", "llevo efectivo", "te transfiero"…: ya dice que viene, retira o paga
 const RE_VIENE = /(?<![\p{L}\d])(voy|vengo|paso|pasar[eé]|ir[eé]|retiro|retirar[eé]?|lo busco|la busco|a buscar|buscarlo|buscarla|llevo|pago|pagar[eé]|abono|abonar[eé]|transfiero|transferir[eé]|te transfiero|efectivo|ya pagu[eé]|ya transfer[ií]|estoy afuera|estoy en la puerta|ya llegu[eé]|estoy llegando)(?![\p{L}\d])/iu; // 30/12: "estoy afuera" también es que viene
+const RE_PIDE_LIBERAR = /(?<![\p{L}\d])(liber[aá](lo|la|r)?|cancel[aá](lo|la|r)?|no lo (quiero|voy a (pagar|poder))|no la (quiero|voy a (pagar|poder))|no (voy|puedo) (a )?pagar(lo|la)?|sac[aá](lo|la|me)|ya no lo quiero|d[eé]jalo)(?![\p{L}\d])/iu; // 30/12
 const RE_NO = /(?<![\p{L}\d])(no|nop|espera|esperá|mejor no|todav[ií]a no|pens[aá]ndolo|ma[nñ]ana te)(?![\p{L}\d])/iu;
 
 export async function liberarPedido(ctx: Ctx, a: any = {}) {
@@ -312,9 +313,11 @@ export async function liberacionContexto(ctx: Ctx, cfg: Record<string, any>, liv
     }
     // Si ya dice que viene, retira o paga, no se le recuerda nada: se le confirma.
     const viene = (ctx.textos || []).some((t) => RE_VIENE.test(String(t || '')));
+    // 30/12 (chats reales #37 del 28/12 y #22 del 19/12): si pide liberar/cancelar o más plazo, no se le recuerda el pago (se atiende lo que pide).
+    const pideOtra = (ctx.textos || []).some((t) => RE_PIDE_LIBERAR.test(String(t || '')) || RE_PLAZO.test(String(t || '')));
     if (limpieza) {
       if (deben.length || viejos.length || ultimos.length) out.lineas.push(`MODO LIMPIEZA (el equipo está revisando pedidos viejos que pueden haber salido sin marcarse): no le recuerdes ningún pago, plazo ni deuda, ni de este vivo ni de otros. Si ella pregunta cuánto debe o por un pago, contestale lo justo (${ultDet.length ? 'solo lo del último vivo: ' + ultDet.join(', ') : 'que lo revisa el equipo'}; nunca pedidos de vivos anteriores${viejos.length ? ' como ' + viejos.map((x) => '#' + x.num).join(', ') : ''}), sin reclamarle nada, y pasala a Yanaina para que lo confirme. Si dice o se ve que ya vino, ya lo retiró o ya lo tiene, no menciones el pago.`);
-    } else if (deben.length && !viene && !dijo(/antes que nada: ten[eé]s pendiente|te recuerdo que tu pedido|te recuerdo que tus pedidos|te recuerdo que el plazo de tus? pedidos?/i, desdeHoy)) {
+    } else if (deben.length && !viene && !pideOtra && !dijo(/antes que nada: ten[eé]s pendiente|te recuerdo que tu pedido|te recuerdo que tus pedidos|te recuerdo que el plazo de tus? pedidos?/i, desdeHoy)) {
       deben.sort((x, y) => x.num - y.num);
       const lista = deben.map((x) => '#' + x.num + ' de ' + pesos(x.falta)), varios = deben.length > 1;
       const ped = varios ? 'tus pedidos ' + lista.slice(0, -1).join(', ') + ' y ' + lista[lista.length - 1] : 'tu pedido ' + lista[0];

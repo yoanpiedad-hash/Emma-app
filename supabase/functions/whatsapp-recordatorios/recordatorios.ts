@@ -110,6 +110,12 @@ export async function colaRecordatorio(t: number, A: Record<string, string>, hoy
   const eqNums = ((await leerConfig()).equipoNumeros || []).map((x: any) => String(x?.tel || '')).filter(Boolean);
   const A2 = { ...A, MABEL_EQUIPO: [A.MABEL_EQUIPO, Deno.env.get('MABEL_EQUIPO'), ...eqNums].filter(Boolean).join(',') };
   const ex = await excluidos(sb, A2, [...porTel.keys()], new Set([...porTel].filter(([, g]) => (g.parcial || 0) > 0).map(([tk]) => tk)));
+  // 30/12 (chats reales #37): si Mabel le preguntó hace menos de 2 h si libera el pedido y espera su sí, la plantilla no sale.
+  if (porTel.size) {
+    const { data: cv } = await sb.from('conversaciones').select('id,datos').in('id', [...porTel.keys()]);
+    const hace2h = new Date(Date.now() - 2 * 3600e3).toISOString();
+    for (const c of cv || []) if (c?.datos?.liberarPend?.ts && String(c.datos.liberarPend.ts) >= hace2h && !ex.get(c.id)) ex.set(c.id, 'liberando');
+  }
   for (const [tk, g] of porTel) {
     const m = ex.get(tk);
     if (m) { afuera[m] = (afuera[m] || 0) + g.pedidos.length; continue; }
