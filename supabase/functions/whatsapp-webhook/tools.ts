@@ -231,7 +231,7 @@ export async function buscarPedido(ctx: Ctx) {
       ...(p.web ? { pedido_web: true, pagar_hasta: horaPlazoTxt(p.web.pagarHasta), ...(p.web.junto && !p.web.vencido ? { sale_junto_con: p.web.junto.nums, ...(p.web.junto.modo === 'guardado' ? { se_suma_al_guardado: true } : {}) } : {}),...(!pagado(p) && p.estado === 'pendiente' && Date.parse(p.web.pagarHasta) < ahoraMs() ? { plazo_vencido: true, que_hacer_plazo: 'Pedido del catálogo web con el plazo vencido. Si manda el comprobante, registralo normal con marcar_pagado (la ropa sigue apartada hasta que el equipo la libere). Si pregunta si todavía puede pagar o pide más tiempo, no lo prometas: "Bella, el plazo para pagarlo ya venció, lo consulto con Yanaina y te confirma 🫶" y pasá a Yanaina (pago, con_frase_propia).' } : {}) } : {}), ...(pagado(p) && p.estado !== 'enviado' && p.pago?.fecha ? { pagado_el: p.pago.fecha, salida_prevista: salidaDelPedido(p, entregaEf(p, c), c?.datos?.agencia || '', cfg), ...(p.franjaDicha && entregaEf(p, c) === 'cadeteria' && !(salidaDelPedido(p, 'cadeteria', '', cfg) as any)?.vencida ? { franja_ya_dicha: true, si_pregunta_cuando_sale: (() => { const t = saleCuandoTxt(salidaDelPedido(p, 'cadeteria', '', cfg)); return t ? 'Sí bella, sale ' + t + ' 🫶 (corto, sin repetir la franja ni el horario)' : 'Contestá corto, sin repetir la franja ni el horario'; })() } : {}) } : {}), total, detalle_del_total: detalle, estado: p.estado, estado_pago: estadoPago(p, c),
       entrega: (p.entrega && p.entrega !== 'sin_definir') ? p.entrega : 'sin_definir', confirmado: !!p.confirmado, guardado_sin_pagar_hasta: libre ? null : (p.guardadoSinPagar?.hasta || null), paga_al_retirar: !!p.pagaAlRetirar, ...(p.horarioEnvio ? { horario_de_este_envio: p.horarioEnvio } : {}), // 26/11 (caso #17): sin suponer agencia por la ficha
       cadeteria_cobra_el_cadete: p.entrega === 'cadeteria' ? (p.cobroEnvio === 'pago' ? 0 : p.cobroEnvio === 'monto' ? (+p.cobroMonto || 0) : tar) : null,
-      ...(p.cadeteCobraTodo && !pagado(p) ? { paga_todo_al_cadete: p.cadeteCobraTodo.monto, que_decir_del_pago: 'Quedó acordado que le paga todo al cadete al recibir ($' + p.cadeteCobraTodo.monto + ' con envío y cobro): NO le pidas comprobante ni le recuerdes plazo de pago. Si quiere transferir igual, registralo normal con marcar_pagado.', ...(p.entrega === 'cadeteria' && !libre ? { salida_prevista: salidaPrevista('cadeteria', '', String(p.cadeteCobraTodo.ts), cfg) } : {}) } : {}),
+      ...(p.cadeteCobraTodo && !pagado(p) ? { paga_todo_al_cadete: p.cadeteCobraTodo.monto, que_decir_del_pago: 'Quedó acordado que le paga todo al cadete al recibir ($' + p.cadeteCobraTodo.monto + ' con envío y cobro): NO le pidas comprobante ni le recuerdes plazo de pago. Si quiere transferir igual, registralo normal con marcar_pagado.', ...(p.entrega === 'cadeteria' && !libre ? { salida_prevista: salidaDelPedido({ ...p, entregaDesde: [p.entregaDesde, p.cadeteCobraTodo.ts].filter(Boolean).map(String).sort().pop() }, 'cadeteria', '', cfg) } : {}) } : {}),
       en_cobro_agrupado: cobros.find((k) => (k.datos.pedidos || []).includes(r.id))?.id || null,
     };
   });
@@ -944,6 +944,18 @@ export function soltarCobraTodo(p: any) {
   const av = String(p.avisoDespacho || '').split(' · ').map((t: string) => t.trim()).filter((t: string) => t && !t.startsWith(AVISO_COBRA_TODO)).join(' · ');
   if (av) p.avisoDespacho = av; else delete p.avisoDespacho;
 }
+/** 30/12: pago parcial con cobra todo acordado: el cadete cobra lo que falta (pedido − parcial) + envío + cobro. Devuelve el monto nuevo (0 = ya no cobra todo). */
+export function bajarCobraTodo(p: any, monto: number): number | null {
+  const c = p?.cadeteCobraTodo; if (!c || !(monto > 0)) return null;
+  c.pedido = Math.max(0, (+c.pedido || 0) - monto);
+  if (c.pedido <= 0) { soltarCobraTodo(p); return 0; }
+  c.monto = c.pedido + (+c.envio || 0) + (+c.extra || 0); c.aCuenta = (+c.aCuenta || 0) + monto;
+  if (p.cobroEnvio === 'monto') p.cobroMonto = c.monto;
+  const partes = String(p.avisoDespacho || '').split(' · ').map((t: string) => t.trim()).filter((t: string) => t && !t.startsWith(AVISO_COBRA_TODO));
+  partes.unshift(AVISO_COBRA_TODO + ' $' + c.monto + ' (falta del pedido $' + c.pedido + ' + envío $' + c.envio + ' + cobro $' + c.extra + ')');
+  p.avisoDespacho = partes.join(' · ').slice(0, 200);
+  return c.monto;
+}
 export const parcialDe = (p: any) => (Array.isArray(p?.pagosParciales) ? p.pagosParciales : []).reduce((s: number, x: any) => s + (+x?.monto || 0), 0);
 /** Con varios comprobantes en el mismo turno, cada marcar_pagado usa el que corresponde a su monto (lectura al llegar) y no repite. */
 function elegirComprobante(ctx: Ctx, monto: number) {
@@ -1149,9 +1161,15 @@ async function registrarParcial(ctx: Ctx, objetivo: any[], o: { cuenta: string; 
     g.pedidoId = p.id; g.clienteId = p.clienteId; g.antes = p.estado;
     p.pagosParciales = [...(Array.isArray(p.pagosParciales) ? p.pagosParciales : []), { id: g.id, monto: o.monto, cuenta: o.cuenta, fecha: ahora, ...(o.aCuenta ? { aCuenta: true } : {}) }];
     delete p.parcialDerivado;
+    const ct = bajarCobraTodo(p, o.monto); // 30/12
     await guardarPedido(r, p);
-    return p.num;
+    return { num: p.num, ct, cid: r.clienta_id };
   });
+  const ctNuevo = num0.ct;
+  if (ctNuevo != null && num0.cid) { // los otros pedidos del mismo viaje llevan el mismo monto
+    const { data: otros } = await sb.from('pedidos').select('*').eq('borrado', false).eq('clienta_id', num0.cid).not('datos->cadeteCobraTodo', 'is', null).neq('id', r0.id).limit(20);
+    for (const ro of (otros || []).filter((x: any) => !pagado(x.datos))) await conReintento(async () => { const { data: f } = await sb.from('pedidos').select('*').eq('id', ro.id).single(); const q = JSON.parse(JSON.stringify(f.datos)); bajarCobraTodo(q, o.monto); await guardarPedido(f, q); });
+  }
   const { error } = await sb.from('pagos').insert([{ id: g.id, pedido_id: g.pedidoId, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g, borrado: false }]);
   if (error) throw new Error('No se pudo guardar el pago parcial: ' + error.message);
   if (ctx.media) (ctx.usados = ctx.usados || []).push(ctx.media.path);
@@ -1159,7 +1177,9 @@ async function registrarParcial(ctx: Ctx, objetivo: any[], o: { cuenta: string; 
   const tot = await totalEnviadoEn(ctx.telKey);
   const sinTotal = !!o.aCuenta || (!!ctx.vivo && !tot);
   const f$ = (n: number) => '$' + n.toLocaleString('es-UY');
-  return { ok: true, pago_parcial_registrado: true, pedido: num0, recibido: o.monto, pagado_hasta_ahora: pagadoYa, total: o.esperado, faltan,
+  if (ctNuevo) return { ok: true, pago_parcial_registrado: true, pedido: num0.num, recibido: o.monto, cadete_cobra: ctNuevo,
+    que_hacer: `Quedó registrado como pago a cuenta y sigue acordado que le paga el resto al cadete. Decile "Recibido ${'$' + o.monto.toLocaleString('es-UY')} ✅ El cadete te cobra ${'$' + ctNuevo.toLocaleString('es-UY')} al recibir (lo que falta, el envío y el cobro)". No le pidas otro comprobante y no la pases a Yanaina.` };
+  return { ok: true, pago_parcial_registrado: true, pedido: num0.num, recibido: o.monto, pagado_hasta_ahora: pagadoYa, total: o.esperado, faltan,
     ...(o.aCuenta ? { a_cuenta: true } : {}),
     que_hacer: sinTotal ? `Quedó anotado como pago a cuenta (todavía no salió el total: se pueden sumar prendas). Decile "Recibido ${f$(o.monto)} ✅ Cuando termine el vivo te pasamos el total con esto ya descontado". No le digas que quedó pago ni que falta plata, y no la pases a Yanaina.`
       : `Quedó registrado como pago parcial (el pedido todavía no está pago). Decile "Recibido ${f$(o.monto)} ✅ Te faltan ${f$(faltan)}" y esperá el resto. Si manda otro comprobante, registralo igual con marcar_pagado (se suma). No la pases a Yanaina por esto. Solo si dice que ya pagó todo y no te figura otro comprobante, pasala a Yanaina (pago).` };
@@ -1224,7 +1244,7 @@ export async function revisarParciales(soloClienta = ''): Promise<any[]> {
   if (soloClienta) q = q.eq('clienta_id', soloClienta); // modo prueba
   const { data: ps } = await q.limit(200);
   const out: any[] = [];
-  for (const r of (ps || []).filter((r: any) => !pagado(r.datos) && parcialDe(r.datos) > 0 && !r.datos.parcialDerivado)) {
+  for (const r of (ps || []).filter((r: any) => !pagado(r.datos) && parcialDe(r.datos) > 0 && !r.datos.parcialDerivado && !r.datos.cadeteCobraTodo)) { // 30/12: con cobra todo el resto lo cobra el cadete
     try {
       const { data: c } = await sb.from('clientas').select('*').eq('id', r.clienta_id).maybeSingle();
       const tk = String(c?.tel_key || ''); if (!tk) continue;
@@ -1862,7 +1882,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
     ...(salenDeGuardado.size ? { salen_de_guardado: objetivo.filter((r) => salenDeGuardado.has(r.id)).map((r) => r.datos.num) } : {}),
     ...(retenidos.length ? { siguen_guardados: retenidos.map(({ r }) => r.datos.num), que_hacer_guardados: 'Esos pedidos siguen guardados esperando a propósito (a otro pedido o al próximo vivo): NO le digas que salen; si pregunta, "lo reviso con el equipo y te confirmo". El equipo ya quedó avisado.' } : {}),
     ...(cadete !== null ? { el_cadete_cobra: cobraTodo ? montoCT : cadete } : {}),
-    ...(cobraTodo ? { cobra_todo: { total: montoCT, pedido: deudaCT, envio: tarE, cobro: extraCT }, que_hacer_cobro: `Queda acordado: le paga TODO al cadete al recibir, $${montoCT} (pedido $${deudaCT} + envío $${tarE} + $${extraCT} del cobro). Decile el total con ese desglose después del mensaje_de_cierre, y cómo pagarle: efectivo justo o transferencia mostrándole el comprobante al cadete. NO le pidas comprobante, no le recuerdes plazo de pago y no la pases a Yanaina.` } : {}),
+    ...(cobraTodo ? { cobra_todo: { total: montoCT, pedido: deudaCT, envio: tarE, cobro: extraCT }, que_hacer_cobro: `Queda acordado: le paga TODO al cadete al recibir, $${montoCT} (pedido $${deudaCT} + envío $${tarE} + $${extraCT} del cobro). Decile el total con ese desglose después del mensaje_de_cierre, y cómo pagarle: efectivo justo o transferencia, mostrándosela al cadete. NO le pidas comprobante, no le recuerdes plazo de pago y no la pases a Yanaina.` } : {}),
     ...(sobraChico ? { sobra_del_pago: sobraChico, que_hacer_sobra: `De su pago le sobraron $${sobraChico}. Ofrecele usarlos para la cadetería y pagar solo $${tarE - sobraChico} del envío. Si dice que sí, volvé a guardar la entrega igual pero con envio_transferido=${sobraChico}. Si no, le quedan a favor.` } : {}),
     ...(envioNoFigura && !cobraTodo ? { envio_no_figura_en_el_pago: true, que_hacer_envio: vaATransferir && sinPagarObj.length ? `Va a transferir el envío junto con el pedido: queda pendiente de transferencia. NO le digas que el cadete cobra. Decile que transfiera $${totalSinPagar + (cadete || 0)} en total (pedido + envío) y que mande el comprobante.` : !vaATransferir ? `En lo que ya pagó hay solo $${Math.max(x, xa)} para el envío: el cadete cobra $${cadete}. Decile cuánto le cobra el cadete, sin discutir.` : `Dijo que el envío lo transfiere y todavía no llegó ese comprobante: queda pendiente de transferencia. NO le digas que el cadete cobra. Decile "Dale bella, cuando transfieras los $${cadete} mandame el comprobante" (si dice que ya lo transfirió, pedile la captura). Cuando llegue el comprobante, registralo con marcar_pagado: queda pago el envío. No la pases a Yanaina.` } : {}),
     ...(tipo === 'retiro' ? { paga_al_retirar: objetivo.some((r) => !pagado(r.datos)) } : {}),

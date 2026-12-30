@@ -203,6 +203,11 @@ export async function revisarLiberados(opt: { soloClienta?: string; simular?: bo
   for (const r of filas) if (!reg[r.id]) { reg[r.id] = { visto: nowIso }; cambio = true; }
   const h = hhmm(ahora), deNoche = h >= '23:00' || h < '08:00';
   const listos = filas.filter((r: any) => !reg[r.id].avisado && (opt.sinEspera || ahora - Date.parse(reg[r.id].visto) >= ESPERA_MS));
+  // 30/12: pedido que pagaba todo al cadete liberado a mano: no sale el aviso de 'venció el pago' (no debía nada antes); avisa al equipo.
+  for (const r of listos.filter((r: any) => r.datos?.cadeteCobraTodo && !r.datos?.libError)) {
+    reg[r.id] = { ...reg[r.id], avisado: nowIso, via: 'no (pagaba todo al cadete)' }; cambio = true; r.datos = { ...r.datos, libError: true, _cobraTodo: true };
+    try { const { data: cl } = await sb.from('clientas').select('*').eq('id', r.clienta_id).maybeSingle(); const tk = String(cl?.tel_key || ''); if (tk && !opt.simular) await registrarDerivado(tk, cl, `Liberaron el pedido #${r.datos.num}, que iba a pagarle todo al cadete. No le mandé el aviso de pago vencido: avisale vos qué pasó`, 'pago', true, 'regla'); } catch (_) { /* sigue */ }
+  }
   // Error del equipo (marcado en la app antes del aviso): no se avisa ni cuenta.
   for (const r of listos.filter((r: any) => r.datos?.libError)) { reg[r.id] = { ...reg[r.id], avisado: nowIso, via: 'no (error del equipo)' }; cambio = true; }
   // Modo limpieza: lo de vivos anteriores al 10/12 no se avisa ni cuenta para la marca (no se anota en la ficha).

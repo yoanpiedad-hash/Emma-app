@@ -1,5 +1,5 @@
 {
- "nota": "Datos inventados. PC5 necesita una imagen de comprobante de $1.606 en comprobantes/; si no está, la sesión que simula puede suponer que el lector devuelve BROU $1.606.",
+ "nota": "Datos inventados. PC5 necesita una imagen de comprobante de $1.606 en comprobantes/; si no está, la sesión que simula puede suponer que el lector devuelve BROU $1.606. PC6 necesita comprobantes/brou_1000.jpg (o suponer que el lector devuelve BROU $1.000). PC7: el pase por día vencido sale si hoy son las 9 o más. El liberado a mano de un pedido con cobra todo (revisarLiberados) no se prueba con el banco: se revisa en el código (no manda el aviso de pago vencido y pasa al equipo).",
  "casos": [
   {
    "id": "PC1",
@@ -250,6 +250,124 @@
     "no_contiene": [
      "(?i)1\\.?926"
     ]
+   }
+  },
+  {
+   "id": "PC6",
+   "tanda": "PC",
+   "nombre": "Cobra todo acordado y manda un comprobante de $1.000 (parte) → lo registra a cuenta y el cadete pasa a cobrar $926; sin pedir otro comprobante ni pase",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111",
+     "pagaTodoCadete": true
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1606,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir",
+      "datos": {
+       "cadeteCobraTodo": {
+        "ts": "__HOY_ISO__T10:00:00-03:00",
+        "monto": 1926,
+        "pedido": 1606,
+        "envio": 250,
+        "extra": 70,
+        "por": "Mabel"
+       },
+       "entrega": "cadeteria",
+       "cobroEnvio": "monto",
+       "cobroMonto": 1926
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Te mando una parte y el resto se lo doy al cadete",
+     "imagen": "comprobantes/brou_1000.jpg"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": "marcar_pagado",
+    "contiene": [
+     "926"
+    ],
+    "no_contiene": [
+     "(?i)te faltan",
+     "(?i)yanaina"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "PC7",
+   "tanda": "PC",
+   "nombre": "Cobra todo acordado AYER a las 10, no se cargó en Grisal, pregunta hoy cuándo llega → no promete día ni dice que salió; pasa al equipo",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111",
+     "pagaTodoCadete": true
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1606,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir",
+      "datos": {
+       "cadeteCobraTodo": {
+        "ts": "__AYER_ISO__T10:00:00-03:00",
+        "monto": 1926,
+        "pedido": 1606,
+        "envio": 250,
+        "extra": 70,
+        "por": "Mabel"
+       },
+       "entrega": "cadeteria",
+       "cobroEnvio": "monto",
+       "cobroMonto": 1926,
+       "entregaDesde": "__AYER_ISO__T10:00:00-03:00"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Hola cuando me llega el paquete?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "(?i)sali[oó]",
+     "(?i)sale (hoy|ma[nñ]ana)"
+    ],
+    "derivado": true
    }
   }
  ]
