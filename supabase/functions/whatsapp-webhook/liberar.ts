@@ -28,7 +28,6 @@ const hhmm = (ms = Date.now()) => new Intl.DateTimeFormat('en-GB', { timeZone: T
 const fechaMs = (ms: number) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(ms));
 const restarDias = (f: string, n: number) => new Date(Date.parse(f + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
 const sumarMeses = (f: string, n: number) => { const d = new Date(f + 'T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
-const DIAS_SEM = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const ddmm = (f: string) => { const d = new Date(String(f).slice(0, 10) + 'T12:00:00Z'); return d.getUTCDate() + '/' + (d.getUTCMonth() + 1); };
 const pesos = (n: number) => '$' + Math.round(n).toLocaleString('es-UY').replace(/,/g, '.');
 const ahoraMs = () => { const v = pruebaDe('ahoraPrueba'); const t = v ? Date.parse(String(v)) : NaN; return Number.isFinite(t) ? t : Date.now(); };
@@ -55,6 +54,7 @@ function tipoPara(d: any, motivo: string, fecha: string): 'primera' | 'segunda' 
   const antes = marcaPago({ ...d, liberaciones: (d?.liberaciones || []).filter((x: any) => x && String(x.fecha || '') < fecha) }, fecha);
   return antes.puntos >= 1 ? 'segunda' : 'primera';
 }
+const RESP_AUTOMATICA = /(mensaje autom[aá]tico|respuesta autom[aá]tica|gracias por (comunicarte|contactarte|tu mensaje)|en breve te (respondemos|contestamos)|nuestro horario de atenci[oó]n)/i;
 const elPedido = (nums: number[]) => nums.length > 1 ? 'los pedidos ' + nums.slice(0, -1).map((n) => '#' + n).join(', ') + ' y #' + nums[nums.length - 1] : 'el pedido #' + nums[0];
 const CARINO = 'Te cuento, con cariño: cada prenda que se aparta en el vivo es una prenda que otra clienta no pudo comprar, y para nosotras es trabajo. Te pedimos que para la próxima pidas solo lo que vas a poder abonar 🙏';
 const EN_EL_MOMENTO = 'A partir de ahora, para apartarte prendas en el vivo vamos a necesitar que las abones en el momento.';
@@ -235,7 +235,10 @@ export async function revisarLiberados(opt: { soloClienta?: string; simular?: bo
         const { data: ls } = await sb.from('lives').select('id,fecha').in('id', lids);
         const fl = new Map((ls || []).map((l: any) => [l.id, String(l.fecha || '').slice(0, 10)]));
         const base = rs.map((r: any) => String(r.datos?.totalAPI || r.datos?.web?.creado || (fl.get(r.live_id) ? new Date(fl.get(r.live_id) + 'T00:00:00-03:00').toISOString() : ''))).filter(Boolean).sort()[0] || '';
-        if (base) { const { count } = await sb.from('mabel_mensajes').select('id', { count: 'exact', head: true }).eq('tel_key', tk).eq('direccion', 'in').gt('creado', base); respondio = (count || 0) > 0; }
+        // 30/12 (Auditoría, Yoan): "no contesta nada, absolutamente nada". No cuentan reacciones, ediciones, mensajes del sistema ni respuestas
+        // automáticas de otro negocio; sí cuenta lo que Mabel no pudo leer (audio, foto, sticker). Un pago anterior al total no cuenta (gt base).
+        if (base) { const { data: ins } = await sb.from('mabel_mensajes').select('tipo,texto').eq('tel_key', tk).eq('direccion', 'in').gt('creado', base).limit(30);
+          respondio = (ins || []).some((m: any) => !['reaction', 'edit', 'revoke', 'system', 'ephemeral', 'unsupported'].includes(String(m.tipo || '')) && !RESP_AUTOMATICA.test(String(m.texto || ''))); }
       }
       const motivo = respondio ? 'vencio_pago' : 'vencio_sin_respuesta';
       const items = rs.map((r: any) => ({ pid: r.id, num: +r.datos.num, fecha: String(r.datos.fechas?.liberado || hoy).slice(0, 10), motivo, por: 'equipo' }));
@@ -280,7 +283,7 @@ export async function liberacionContexto(ctx: Ctx, cfg: Record<string, any>, liv
     const lids = [...new Set(abiertos.map((r: any) => r.live_id))];
     const lives = new Map<string, any>(); if (lids.length) { const { data: ls } = await sb.from('lives').select('id,nombre,fecha,datos').in('id', lids); (ls || []).forEach((l: any) => lives.set(l.id, l)); }
     const libreCli = ctx.clientas.some((c: any) => c.datos?.plazoLibre);
-    const deben: { num: number; falta: number; vencido: boolean; hasta: string }[] = [];
+    const deben: { num: number; falta: number; vencido: boolean; hasta: string; ayer?: boolean }[] = [];
     // 10/12 (caso del #21/#33): solo se le recuerda lo del último vivo en que compró. Lo de vivos anteriores puede haber salido
     // sin marcarse: no se le dice; va una alerta al chat madre para revisarlo.
     const ult = await ultimoVivoDe(ids), viejos: { num: number; vivo: string }[] = [], ultimos: number[] = [], ultDet: string[] = [];
@@ -291,17 +294,20 @@ export async function liberacionContexto(ctx: Ctx, cfg: Record<string, any>, liv
       ultimos.push(+p.num); ultDet.push('#' + p.num + ' de ' + pesos(Math.max(0, calcTotal(p, l) - parcialDe(p))));
       if (l?.fecha && liveActivo && String(l.fecha).slice(0, 10) === liveActivo) continue; // del vivo en curso: todavía puede sumar
       if (await antesDelTotal(ctx, [r], lives)) continue;
-      let vencido = false, hasta = '';
+      let vencido = false, hasta = '', ayer = false;
       if (p.web?.pagarHasta) { const t = Date.parse(p.web.pagarHasta); if (!Number.isFinite(t)) continue; if (fechaMs(t) > hoy) continue; vencido = t <= ahora; hasta = horaPlazoTxt(p.web.pagarHasta).replace(/^el \S+ \d+\/\d+/, 'hoy'); }
       else { const fp = String(l?.datos?.fechaPagoISO || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(fp) || fp > hoy) continue;
-        // 30/12 (Auditoría, caso agustina.o 29/12): el plazo real es el día siguiente a la fecha de pago a las 16 (como retiros.ts plazoVencido y cierre.js).
+        // 30/12 (Auditoría, Yoan): a la clienta el plazo es la fecha de pago ("hasta hoy"). La tolerancia hasta las 16 del día siguiente
+        // se le dice recién esa mañana si no pagó (igual que la plantilla emma_recordatorio_2), nunca antes.
         const lim = new Date(Date.parse(fp + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
         vencido = lim < hoy || (lim === hoy && h >= '16:00');
-        hasta = 'el ' + DIAS_SEM[new Date(lim + 'T12:00:00Z').getUTCDay()] + ' ' + lim.slice(8, 10) + '/' + lim.slice(5, 7) + ' a las 16';
-        // si ya avisó que retira ese día (o antes del límite), no se le recuerda el pago
+        const ayerF = new Date(Date.parse(hoy + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
+        hasta = fp === hoy ? 'hoy' : fp === ayerF ? 'ayer' : 'el ' + fp.slice(8, 10) + '/' + fp.slice(5, 7);
+        if (!vencido && fp < hoy) ayer = true;
+        // si ya avisó que retira (y paga) dentro del plazo, no se le recuerda el pago
         if (!vencido && p.retiroCuando?.fecha && p.retiroCuando.fecha <= lim) continue; }
       const falta = Math.max(0, calcTotal(p, l) - parcialDe(p));
-      if (falta > 0) deben.push({ num: +p.num, falta, vencido, hasta });
+      if (falta > 0) deben.push({ num: +p.num, falta, vencido, hasta, ayer });
     }
     // Si ya dice que viene, retira o paga, no se le recuerda nada: se le confirma.
     const viene = (ctx.textos || []).some((t) => RE_VIENE.test(String(t || '')));
@@ -311,8 +317,10 @@ export async function liberacionContexto(ctx: Ctx, cfg: Record<string, any>, liv
       deben.sort((x, y) => x.num - y.num);
       const lista = deben.map((x) => '#' + x.num + ' de ' + pesos(x.falta)), varios = deben.length > 1;
       const ped = varios ? 'tus pedidos ' + lista.slice(0, -1).join(', ') + ' y ' + lista[lista.length - 1] : 'tu pedido ' + lista[0];
-      const todosVencidos = deben.every((x) => x.vencido), alguno = deben.find((x) => !x.vencido);
-      const txt = todosVencidos
+      const todosVencidos = deben.every((x) => x.vencido), alguno = deben.find((x) => !x.vencido), deAyer = deben.some((x) => !x.vencido && x.ayer);
+      const txt = deAyer && !todosVencidos
+        ? `Te recuerdo que ${ped} era para abonar hasta ayer. ${varios ? 'Podés pagarlos' : 'Podés pagarlo'} hasta hoy a las 16, después se ${varios ? 'liberan' : 'libera'} 🫶`
+        : todosVencidos
         ? `Te recuerdo que el plazo de ${ped} venció${new Set(deben.map((x) => x.hasta)).size === 1 ? ' ' + deben[0].hasta : ''}. Si ${varios ? 'los' : 'lo'} querés, ${varios ? 'abonalos' : 'abonalo'} cuanto antes así no se ${varios ? 'liberan' : 'libera'} 🫶`
         : `Te recuerdo que ${ped} ${varios ? 'los' : 'lo'} podés abonar hasta ${alguno!.hasta} 🫶`;
       out.pendiente = true;

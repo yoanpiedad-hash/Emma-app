@@ -2208,7 +2208,11 @@ function montarComponentes() {
       if (!ya && !puedoAgregar()) return;
       const p = ya || crearPedido(live, c);
       if (ya) toast(`${c.nombre} ya tiene el #${ya.num} en este live`);
-      else { const m = marcaPago(c); if (m.activa) toast(avisoPagoMomento(m), 6000); }
+      else { const m = marcaPago(c); if (m.activa) { // 30/12 (Auditoría, Yoan): alerta clara al cargarla, no solo un aviso que se va
+        const ul = (c.liberaciones || []).filter(x => x && x.motivo !== 'error').sort((a, b) => String(b.ts || b.fecha).localeCompare(String(a.ts || a.fecha)))[0];
+        const porque = m.motivo === 'liberó sin responder' ? `se le liberó ${ul ? 'el #' + ul.num + ' del ' + fechaUY(ul.fecha) : 'un pedido'} y no contestó nada` : 'se le liberaron pedidos 2 veces';
+        showModal(`<h3>💳 ${esc(c.nombre)}: paga en el momento</h3><p>${esc(porque.charAt(0).toUpperCase() + porque.slice(1))}. Apartale solo con el pago hecho.</p><div class="row mt"><button class="b pri" data-act="closeModal">Entendido</button></div>`);
+      } }
       abrirCarga(p.id);
     }
   });
