@@ -2064,7 +2064,11 @@ const CORTE_NOMBRE = / (?:les|la del|el del|la de la|encargu[eé]|ped[ií]|compr
 // 18/12 (tanda 2): el usuario dicho explícito: "@lokita", "@ lokita", "estoy x 444", "estoy por 444", "usuario 444", "mi usuario es 444"
 const USUARIO_EXPL = /(?:^|[\s,.!¡(])(?:@\s?|estoy (?:x|por)\s+|(?:mi )?usuari[oa](?: de tik ?tok| en tik ?tok)?(?: es)?:?\s+)@?([\p{L}\p{N}._]{2,30})/iu;
 const sinEmoji = (v: string) => String(v || '').replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u200d\uFE0F]/gu, ' ').replace(/\s+/g, ' ').trim();
-export function nombreCandidato(texto: string): string | null {
+// 30/12 (Auditoría, sección 17): sin "soy", "me llamo", @usuario o "estoy x", una frase suelta solo cuenta como nombre si suelto=true
+// (primer mensaje de la charla o respuesta a la pregunta del usuario). Nunca palabras comunes ni nombres del equipo.
+const NO_NOMBRE_SUELTO = /^(ahora|llegar|llego|tipo( asi)?|estilo|barrio|villa|de (los|las|la|el|otro|otra)|qe|que|re|sisis?|yo|hola+|buenas|lindo|linda|hermos[oa]|divin[oa]|precios[oa])\b/;
+const NOMBRES_EQUIPO = /\b(yana|yanaina|janaina|yharol|emma|mabel)\b/;
+export function nombreCandidato(texto: string, op: { suelto?: boolean } = {}): string | null {
   let t = String(texto || '').replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u200d\uFE0F]/gu, ' ').replace(/\s+/g, ' ').trim();
   if (!t || t.length > 160) return null;
   if (/^\[[^\]]*\]$/.test(t)) return null; // 18/12: "[sticker]", "[video]", "[audio]" solos nunca son un nombre
@@ -2075,7 +2079,9 @@ export function nombreCandidato(texto: string): string | null {
   let nom = '';
   if (m) nom = m[1];
   else {
+    if (op.suelto === false) return null;
     if (/[?¿]/.test(t)) return null;
+    if (NO_NOMBRE_SUELTO.test(sinTildes(t).toLowerCase().trim())) return null;
     let r = sinTildes(t), prev = '';
     while (r && r !== prev) { prev = r; r = r.replace(SALUDO_RE, '').trim(); }
     const n0 = r.split(' ').filter(Boolean).length;
@@ -2090,6 +2096,7 @@ export function nombreCandidato(texto: string): string | null {
   nom = nom.replace(/\s+(de )?tik ?tok$/i, '').replace(/^[\s"'“”-]+|[\s"'“”-]+$/g, '').trim();
   const pal = nom.split(/\s+/).filter(Boolean).slice(0, 5);
   nom = pal.join(' ');
+  if (NOMBRES_EQUIPO.test(sinTildes(nom).toLowerCase())) return null;
   if (nom.length < 2 || NO_NOMBRE.has(sinTildes(nom)) || sinTildes(nom).split(' ').every((x) => NO_NOMBRE.has(x)) || /^(yo|ella|la clienta|nueva|nuevo|(la|el|una|un) (de|que|del)\b|((la|una|el|un) )?client[ae]s?\b)/.test(sinTildes(nom))) return null;
   return nom;
 }
@@ -2180,8 +2187,14 @@ export async function vincularPedido(ctx: Ctx, a: any) {
     });
     await conReintento(async () => {
       const { data: c } = await sb.from('clientas').select('*').eq('id', ctx.clienta.id).single();
-      const alias = [...new Set([...(c.datos.alias || []), nombreGenerico(elegido.c.datos.nombre) ? '' : elegido.c.datos.nombre].filter(Boolean))];
-      await guardarClienta(c, { ...c.datos, alias });
+      // 30/12 (Auditoría, Yoan 29/12, caso martii/111): al unir queda el nombre del vivo (el nuevo) y el viejo pasa a "antes".
+      // Si el del vivo es genérico, queda el viejo (sí de Yoan 30/12). Sin alias repetidos ni el nombre actual como alias.
+      const nuevo = String(elegido.c.datos.nombre || '').trim(), viejo = String(c.datos.nombre || '').trim();
+      const cambia = !!nuevo && !nombreGenerico(nuevo) && normD(nuevo) !== normD(viejo);
+      const nombre = cambia ? nuevo : viejo;
+      const alias = [...new Set([...(c.datos.alias || []), cambia ? viejo : (nombreGenerico(nuevo) ? '' : nuevo)].filter((x: any) => !!x && normD(x) !== normD(nombre)))];
+      await guardarClienta(c, { ...c.datos, nombre, alias });
+      if (cambia) await sb.from('clientas').update({ nombre }).eq('id', c.id);
     });
     // 11/12: la ficha que se creó en el vivo (sin teléfono) queda vacía → se marca borrada, si no tiene otros pedidos ni plata a favor
     try {

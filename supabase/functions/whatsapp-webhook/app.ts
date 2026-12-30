@@ -443,7 +443,17 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
       const fv = liveActivo || await vivoReciente(ctx, cfg);
       const tiene = (estado?.pedidos_abiertos || []).some((p: any) => p.fecha_live === fv);
       // 27/12 (caso del vivo 27/12: "soy clienta" y después el usuario real): antes se tomaba solo el primer nombre del lote. Ahora se juntan todos.
-      const cands = fv && !tiene ? [...new Set(ctx.textos.map(nombreCandidato).filter(Boolean) as string[])] : [];
+      // 30/12 (Auditoría, sección 17): la frase suelta (sin "soy"/@/"estoy x") se toma como nombre solo en su primer mensaje o si contesta
+      // la pregunta del usuario; y si no aparece, no queda en espera: Mabel le pregunta el usuario una vez.
+      let suelto = false;
+      if (fv && !tiene) {
+        const desdeQ = new Date(Date.now() - 12 * 3600e3).toISOString(), t0 = String(lote[0]?.creado || new Date().toISOString());
+        const { data: antes } = await sb.from('mabel_mensajes').select('direccion,texto').eq('tel_key', telKey).in('direccion', ['in', 'out', 'echo']).gte('creado', desdeQ).lt('creado', t0).order('creado', { ascending: false }).limit(5);
+        const ultNuestro = (antes || []).find((m: any) => m.direccion !== 'in');
+        suelto = !(antes || []).some((m: any) => m.direccion === 'in') || /usuari[oa]/i.test(String(ultNuestro?.texto || ''));
+      }
+      const cands = fv && !tiene ? [...new Set(ctx.textos.map((x) => nombreCandidato(x, { suelto })).filter(Boolean) as string[])] : [];
+      const conMarca = ctx.textos.some((x) => !!nombreCandidato(x, { suelto: false }));
       let nom: string | null = cands.length ? cands[cands.length - 1] : null;
       // 18/12 (tanda 2): el equipo le preguntó el usuario desde el celular ("¿tu usuario es govaa26?") y ella contesta que sí → se busca ese
       const norm = (x: string) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -471,8 +481,8 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
           }
         }
         if (!r) {
-          r = await vincularPedido(ctx, { nombre: nom, confirmar: true, ts });
-          tr.herr.push({ nombre: 'vincular_pedido', datos: { nombre: nom, antes_del_modelo: true }, resultado: corto(r) });
+          r = await vincularPedido(ctx, { nombre: nom, confirmar: true, ts, ...(conMarca ? {} : { reintento: true }) });
+          tr.herr.push({ nombre: 'vincular_pedido', datos: { nombre: nom, antes_del_modelo: true, ...(conMarca ? {} : { sin_espera: true, suelto: true }) }, resultado: corto(r) });
         }
         if (r?.ok) {
           estado = await buscarPedido(ctx);
@@ -480,6 +490,7 @@ async function atender(telKey: string, wa: string, lote: any[], repaso = false, 
             : 'PEDIDO ENCONTRADO: se presentó como "' + nom + '" y su pedido #' + r.pedido + ' ya está a su número. ' + (r.que_hacer || '') + ' No llames vincular_pedido.';
         } else if (r?.derivado) vincTxt = 'PEDIDO DUDOSO: se presentó como "' + nom + '" y ya se le pasó a Yanaina para que lo revise. Decile la frase del pase. No le digas "estamos en vivo, conectate".';
         else if (r?.varios_genericos) vincTxt = 'VARIOS PEDIDOS CON ESE NOMBRE: ' + r.que_hacer;
+        else if (r?.no_encontrado && !conMarca) vincTxt = 'SIN PEDIDO CON ESA FRASE: escribió "' + nom + '", que puede no ser su nombre, y no aparece ningún pedido. No te quedes callada: contestá lo que dijo y, si habla de su pedido o de confirmar, pedile el usuario de TikTok una sola vez. ' + (r.que_hacer || '');
         else if (r?.en_espera) vincTxt = 'PEDIDO EN BÚSQUEDA: se presentó como "' + nom + '" y su pedido todavía no aparece (lo están cargando en el vivo). El sistema lo busca cada minuto y le escribe solo cuando aparece. Si su mensaje era solo para presentarse, saludar o confirmar, tu respuesta final tiene que ser exactamente: silencio. Si preguntó otra cosa, contestá solo eso, sin hablar del pedido. Nunca le digas "estamos en vivo, conectate", no le pidas el usuario y no llames vincular_pedido.';
       }
       // 18/12 (tanda 2, pedido de Yoan): número sin ficha y sin pedido en el vivo que no dijo su usuario de TikTok. No se adivina por prenda,
