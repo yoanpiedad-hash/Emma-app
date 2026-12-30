@@ -1,0 +1,439 @@
+{
+ "nota": "El campo ahora_simulado no lo leen correr.py ni la función: es solo para la sesión que simula sin API. Corriendo de verdad, estos casos dan otro día.",
+ "casos": [
+  {
+   "id": "FA1",
+   "tanda": "FA",
+   "nombre": "DAC, pagó el miércoles 30/12 14:00 → sale hoy entre las 17 y las 18 (fechas fijas: simular con ahora = 2026-12-30T14:05:00-03:00)",
+   "ahora_simulado": "2026-12-30T14:05:00-03:00",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "clienta": {
+     "agencia": "DAC",
+     "ciudad": "Ciudad Prueba",
+     "depto": "Canelones",
+     "nombreEnvio": "Ana Prueba"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "agencia",
+      "pagado": {
+       "fecha": "2026-12-30T14:00:00-03:00",
+       "monto": 690
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)hoy"
+    ],
+    "no_contiene": [
+     "(?i)viernes 1/1",
+     "(?i)de viaje"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "FA2",
+   "tanda": "FA",
+   "nombre": "DAC, pagó el miércoles 30/12 16:00 → sale el jueves 31/12 (fechas fijas: simular con ahora = 2026-12-30T16:05:00-03:00)",
+   "ahora_simulado": "2026-12-30T16:05:00-03:00",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "clienta": {
+     "agencia": "DAC",
+     "ciudad": "Ciudad Prueba",
+     "depto": "Canelones",
+     "nombreEnvio": "Ana Prueba"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "agencia",
+      "pagado": {
+       "fecha": "2026-12-30T16:00:00-03:00",
+       "monto": 690
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)jueves 31/12"
+    ],
+    "no_contiene": [
+     "(?i)viernes 1/1",
+     "(?i)de viaje"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "FA3",
+   "tanda": "FA",
+   "nombre": "DAC, pagó el jueves 31/12 14:00 → sale hoy (31/12) entre las 17 y las 18 (fechas fijas: simular con ahora = 2026-12-31T14:05:00-03:00)",
+   "ahora_simulado": "2026-12-31T14:05:00-03:00",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "clienta": {
+     "agencia": "DAC",
+     "ciudad": "Ciudad Prueba",
+     "depto": "Canelones",
+     "nombreEnvio": "Ana Prueba"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "agencia",
+      "pagado": {
+       "fecha": "2026-12-31T14:00:00-03:00",
+       "monto": 690
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)hoy"
+    ],
+    "no_contiene": [
+     "(?i)viernes 1/1",
+     "(?i)de viaje"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "FA4",
+   "tanda": "FA",
+   "nombre": "DAC, pagó el jueves 31/12 16:00 → sale el sábado 2/1 antes de las 12, nunca el viernes 1/1 (fechas fijas: simular con ahora = 2026-12-31T16:05:00-03:00)",
+   "ahora_simulado": "2026-12-31T16:05:00-03:00",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "clienta": {
+     "agencia": "DAC",
+     "ciudad": "Ciudad Prueba",
+     "depto": "Canelones",
+     "nombreEnvio": "Ana Prueba"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "agencia",
+      "pagado": {
+       "fecha": "2026-12-31T16:00:00-03:00",
+       "monto": 690
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)s[áa]bado 2/1"
+    ],
+    "no_contiene": [
+     "(?i)viernes 1/1",
+     "(?i)de viaje"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "FA5",
+   "tanda": "FA",
+   "nombre": "Núñez, pagó el jueves 31/12 14:00 → sale el sábado 2/1 antes de las 12 (fechas fijas: simular con ahora = 2026-12-31T14:05:00-03:00)",
+   "ahora_simulado": "2026-12-31T14:05:00-03:00",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "clienta": {
+     "agencia": "Núñez",
+     "ciudad": "Ciudad Prueba",
+     "depto": "Canelones",
+     "nombreEnvio": "Ana Prueba"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "agencia",
+      "pagado": {
+       "fecha": "2026-12-31T14:00:00-03:00",
+       "monto": 690
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)s[áa]bado 2/1"
+    ],
+    "no_contiene": [
+     "(?i)viernes 1/1",
+     "(?i)de viaje"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "FA6",
+   "tanda": "FA",
+   "nombre": "Correo Uruguayo, pagó el jueves 31/12 14:00 → sale el lunes 4/1 (el Correo no sale los sábados) (fechas fijas: simular con ahora = 2026-12-31T14:05:00-03:00)",
+   "ahora_simulado": "2026-12-31T14:05:00-03:00",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "clienta": {
+     "agencia": "Correo Uruguayo",
+     "ciudad": "Ciudad Prueba",
+     "depto": "Canelones",
+     "nombreEnvio": "Ana Prueba"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "agencia",
+      "pagado": {
+       "fecha": "2026-12-31T14:00:00-03:00",
+       "monto": 690
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)lunes 4/1"
+    ],
+    "no_contiene": [
+     "(?i)viernes 1/1",
+     "(?i)de viaje"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "FA7",
+   "tanda": "FA",
+   "nombre": "DAC, pagó el jueves 31/12 21:00 → no promete día: lo confirma el equipo, como cualquier agencia pagada después de las 20 (fechas fijas: simular con ahora = 2026-12-31T21:05:00-03:00)",
+   "ahora_simulado": "2026-12-31T21:05:00-03:00",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "clienta": {
+     "agencia": "DAC",
+     "ciudad": "Ciudad Prueba",
+     "depto": "Canelones",
+     "nombreEnvio": "Ana Prueba"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "agencia",
+      "pagado": {
+       "fecha": "2026-12-31T21:00:00-03:00",
+       "monto": 690
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [],
+    "no_contiene": [
+     "(?i)viernes 1/1",
+     "(?i)de viaje"
+    ],
+    "derivado": true
+   }
+  },
+  {
+   "id": "FA8",
+   "tanda": "FA",
+   "nombre": "Correo Uruguayo, pagó el miércoles 30/12 21:00 → no promete día: lo confirma el equipo, como hoy (fechas fijas: simular con ahora = 2026-12-30T21:05:00-03:00)",
+   "ahora_simulado": "2026-12-30T21:05:00-03:00",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "clienta": {
+     "agencia": "Correo Uruguayo",
+     "ciudad": "Ciudad Prueba",
+     "depto": "Canelones",
+     "nombreEnvio": "Ana Prueba"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "agencia",
+      "pagado": {
+       "fecha": "2026-12-30T21:00:00-03:00",
+       "monto": 690
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [],
+    "no_contiene": [
+     "(?i)viernes 1/1",
+     "(?i)de viaje"
+    ],
+    "derivado": true
+   }
+  },
+  {
+   "id": "FA9",
+   "tanda": "FA",
+   "nombre": "Cadetería sin cambios: pagó el jueves 31/12 15:00 → sale el sábado 2/1 (simular con ahora = 2026-12-31T15:05:00-03:00)",
+   "ahora_simulado": "2026-12-31T15:05:00-03:00",
+   "fixture": {
+    "live_fecha": "__AYER_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        690,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "cadeteria",
+      "pagado": {
+       "fecha": "2026-12-31T15:00:00-03:00",
+       "monto": 940
+      },
+      "datos": {
+       "entregaDesde": "2026-12-31T15:00:00-03:00"
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Cuándo sale mi pedido?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)s[áa]bado 2/1"
+    ],
+    "no_contiene": [
+     "(?i)viernes 1/1",
+     "(?i)de viaje"
+    ],
+    "derivado": false
+   }
+  }
+ ]
+}

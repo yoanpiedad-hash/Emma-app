@@ -9,6 +9,8 @@ export const GRISAL_DIC = { desde: '2026-12-09', hasta: '2027-01-06' };
 export const enDiciembre = (fecha: string) => fecha >= GRISAL_DIC.desde && fecha <= GRISAL_DIC.hasta;
 /** Días sin cadetería (no entrega ni retira). */
 export const SIN_CADETERIA = ['2026-12-25', '2027-01-01'];
+// 30/12 (Yoan): feriados en que tampoco sale ninguna agencia (DAC, Núñez, Correo). No es una pausa: no se dice que el equipo está de viaje.
+export const FERIADOS_ENVIO = ['2026-12-25', '2027-01-01'];
 /** Días en que Grisal recibe hasta las 11 y entrega hasta las 18. */
 export const DIAS_CORTOS = ['2026-12-24', '2026-12-31'];
 

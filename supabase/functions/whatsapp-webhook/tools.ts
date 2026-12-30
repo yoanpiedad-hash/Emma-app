@@ -6,7 +6,7 @@ import { anotarCambio } from './cambios.ts';
 import { BARRIOS_GRISAL } from './barrios.ts';
 import { fechaVivo } from './vivo.ts';
 import { buscarLocalidad, sucursalDe, deptoCanon, agenciaPideCasa, localidadDeSucursal, DEPARTAMENTOS } from './localidades.ts';
-import { enDiciembre, zonaDe, franjaTxt, finFranja, revisarDireccion, telValido, SIN_CADETERIA, horarioEnFranja, entregaCadete, sumarDias, diaTxt } from './grisal.ts';
+import { enDiciembre, zonaDe, franjaTxt, finFranja, revisarDireccion, telValido, SIN_CADETERIA, FERIADOS_ENVIO, horarioEnFranja, entregaCadete, sumarDias, diaTxt } from './grisal.ts';
 
 export const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 
@@ -653,7 +653,7 @@ export function salidaPrevista(tipo: string, agencia: string, pagoISO: string | 
   if (tipo !== 'cadeteria' && tipo !== 'agencia') return { texto: 'Todavía no está definido cómo lo recibe: no lo pases a Yanaina por esto. Si pidió que se lo manden (cadete), cargá la cadetería con guardar_entrega (si hay una dirección guardada, confirmala primero); si no dijo cómo, preguntale. Con la entrega cargada, salida_prevista dice el día.', sin_entrega: true };
   if (!kind) return { texto: 'No hay salida calculable para esta agencia: que lo confirme Yanaina.', confirmar_yanaina: true };
   const sab = kind !== 'correo';
-  const sigue = (desde: Date, pausa = true) => { let d = new Date(desde.getTime() + 864e5); while (d.getUTCDay() === 0 || (d.getUTCDay() === 6 && !sab) || (kind === 'cadeteria' && !entregaCadete(iso(d))) || (pausa && sinSalida(cfg, iso(d), kind))) d = new Date(d.getTime() + 864e5); return d; }; // 29/12: cadetería tampoco sale el 25/12 ni el 1/1
+  const sigue = (desde: Date, pausa = true) => { let d = new Date(desde.getTime() + 864e5); while (d.getUTCDay() === 0 || (d.getUTCDay() === 6 && !sab) || (kind === 'cadeteria' && !entregaCadete(iso(d))) || FERIADOS_ENVIO.includes(iso(d)) || (pausa && sinSalida(cfg, iso(d), kind))) d = new Date(d.getTime() + 864e5); return d; }; // 29/12: cadetería tampoco sale el 25/12 ni el 1/1
   const cuando = (d: Date) => kind === 'cadeteria' ? '' : (kind === 'dac' ? (d.getUTCDay() === 6 ? ' antes de las 12' : ' entre las 17 y las 18') : (d.getUTCDay() === 6 ? ' antes de las 12' : ' al mediodía'));
   if (h >= 20) {
     // Pasadas las 20 entra al corte del día siguiente. Sin pausa lo confirma Yanaina; si una pausa corre la salida, el día ya es seguro.
@@ -663,7 +663,7 @@ export function salidaPrevista(tipo: string, agencia: string, pagoISO: string | 
     if (kind === 'cadeteria') return { texto: 'sale el ' + fmt(dP), dia: fmt(dP), iso: iso(dP) };
     return { texto: 'Pagó pasadas las 20 hs: no le prometas día, Yanaina le confirma el día de salida.', confirmar_yanaina: true };
   }
-  if (kind === 'dac' && h < 15 && d0.getUTCDay() >= 1 && d0.getUTCDay() <= 5 && !sinSalida(cfg, iso(d0), 'dac')) return { texto: 'sale hoy (' + fmt(d0) + ') entre las 17 y las 18', dia: fmt(d0), iso: iso(d0) };
+  if (kind === 'dac' && h < 15 && d0.getUTCDay() >= 1 && d0.getUTCDay() <= 5 && !FERIADOS_ENVIO.includes(iso(d0)) && !sinSalida(cfg, iso(d0), 'dac')) return { texto: 'sale hoy (' + fmt(d0) + ') entre las 17 y las 18', dia: fmt(d0), iso: iso(d0) };
   const d = sigue(d0);
   return { texto: 'sale el ' + fmt(d) + cuando(d), dia: fmt(d), iso: iso(d) };
 }
