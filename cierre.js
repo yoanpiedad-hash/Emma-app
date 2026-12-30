@@ -47,7 +47,7 @@ const esPlazoLibre = p => !!(p.plazoLibre || (p.guardadoSinPagar && p.guardadoSi
 /** ¿Al vivo de este pedido ya se le venció el plazo de pago? (vivo: día siguiente a la fecha de pago, 16:00 · web: su hora) */
 function vivoVencido(p) {
   if (webPendiente(p)) return webVencido(p);
-  return limiteVencido(limitePagoNormal(p));
+  return limiteVencido(limitePagoNormal(p)) && !retiroHasta17(p); // 30/12: retiro avisado ese día → a las 17
 }
 /** 17/12: el cierre por vivo va desde el vivo del 8/12 (los anteriores siguen en 🧹 Revisión). */
 const CIERRE_DESDE = '2026-12-08';

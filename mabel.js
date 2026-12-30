@@ -366,6 +366,8 @@ const plazoPagoDias = () => Math.max(1, +cfgN('plazoPagoDias', 2) || 2);   // el
 function limitePagoNormal(p) { const l = liveById(p.liveId); return l && l.fechaPagoISO ? sumarDias(l.fechaPagoISO, 1) : sumarDias(p.fechas.creado || hoyISO(), plazoPagoDias()); }
 const limiteDe = p => p.estado === 'guardado' ? (p.guardadoSinPagar && p.guardadoSinPagar.hasta) : limitePagoNormal(p);
 const limiteVencido = f => !!f && (f < hoyISO() || (f === hoyISO() && new Date().getHours() >= HORA_LIBERAR));
+// 30/12 (Auditoría, Yoan 29/12): si Mabel le guardó el retiro para el día siguiente a la fecha de pago, se libera recién a las 17 de ese día.
+const retiroHasta17 = p => p.estado === 'pendiente' && p.entrega === 'retiro' && !!(p.retiroCuando && p.retiroCuando.fecha) && p.retiroCuando.fecha === limitePagoNormal(p) && p.retiroCuando.fecha === hoyISO() && new Date().getHours() < 17;
 // Pedido del catálogo web (24/11): tiene su propio plazo con hora (p.web.pagarHasta: 2 h, o hasta las 11 si se hizo desde las 21).
 // Mientras esté pendiente vence a esa hora exacta; si se aplaza, pasa a Guardado sin pagar como cualquier otro.
 /** "lun 23/11 15:40" */
@@ -377,7 +379,7 @@ const webPendiente = p => !!(p.web && p.web.pagarHasta && p.estado === 'pendient
 const webVencido = p => webPendiente(p) && Date.now() >= Date.parse(p.web.pagarHasta);
 function paraLiberar() {
   return todosPedidos().filter(p => !p.cambio && !pagado(p) && !pagoAlRetirar(p)
-    && (p.estado === 'pendiente' || (p.estado === 'guardado' && p.guardadoSinPagar)) && (webPendiente(p) ? webVencido(p) : limiteVencido(limiteDe(p))));
+    && (p.estado === 'pendiente' || (p.estado === 'guardado' && p.guardadoSinPagar)) && (webPendiente(p) ? webVencido(p) : limiteVencido(limiteDe(p)) && !retiroHasta17(p)));
 }
 const vencioTxt = p => webPendiente(p) ? '🛒 web, venció el ' + horaWebTxt(p.web.pagarHasta) : 'venció el ' + fechaUY(limiteDe(p), 1) + (p.guardadoSinPagar ? ', con plazo extra' : '');
 function liberadosRecientes() {
