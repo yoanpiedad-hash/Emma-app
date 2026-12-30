@@ -575,10 +575,13 @@ function sumarDireccion(d: any, dir: string, barrio: string, etiqueta: string) {
   if (i >= 0) l[i] = nueva; else l.push(nueva);
   return l.slice(-5);
 }
-export async function guardarPedido(row: any, datos: any) {
+export async function guardarPedido(row: any, datos: any, op: { sinCT?: boolean } = {}) {
   const { data, error } = await sb.from('pedidos').update({ estado: datos.estado || 'pendiente', entrega: datos.entrega || 'sin_definir', datos, actualizado: new Date().toISOString() }).eq('id', row.id).eq('actualizado', row.actualizado).select('id');
   if (error) throw new Error('No se pudo guardar el pedido: ' + error.message);
   if (!data?.length) throw new Error('conflicto: el pedido cambió mientras se guardaba');
+  // 30/12: si cambia el estado o el pago de un pedido con cobra todo (liberar, guardar, pagar…), el viaje se recalcula de cero
+  if (!op.sinCT && (datos?.cadeteCobraTodo || row?.datos?.cadeteCobraTodo) && row?.clienta_id && (row?.datos?.estado !== datos?.estado || !!row?.datos?.pago !== !!datos?.pago))
+    await recalcCobraTodo(row.clienta_id).catch(() => null);
 }
 export async function guardarClienta(row: any, datos: any) {
   const { data, error } = await sb.from('clientas').update({ datos, actualizado: new Date().toISOString() }).eq('id', row.id).eq('actualizado', row.actualizado).select('id');
@@ -949,11 +952,15 @@ export function soltarCobraTodo(p: any) {
  *  esos pedidos (total − pagos a cuenta) + envío + cobro. Si ya está todo pago, el cadete cobra solo el envío. El acuerdo queda en la
  *  ficha aunque pague (así un "Deshacer pago" lo devuelve); se saca solo si cambia a agencia o retiro, o si dice que ya no. */
 export const FUERA_VIAJE_CT = ['enviado', 'liberado', 'anulado'];
+// El monto va SOLO en los pedidos que faltan pagar: un pedido pago del viaje queda en "cobrar" (o "pago" si pagó el envío) con 0,
+// así si sale solo, el cadete no le cobra lo de otro. Si sale junto, Despacho toma el mayor. Si un pedido pago del viaje ya pagó
+// el envío, el monto no lo vuelve a sumar (si después sale solo y el otro queda, al salir ya no cuenta y vuelve el envío).
 export function aplicarCobraTodo(p: any, pedido: number, envio: number, extra: number) {
   const c = p.cadeteCobraTodo; if (!c) return;
   c.pedido = pedido; c.envio = envio; c.extra = extra; c.monto = pedido > 0 ? pedido + envio + extra : 0;
   const partes = String(p.avisoDespacho || '').split(' · ').map((t: string) => t.trim()).filter((t: string) => t && !t.startsWith(AVISO_COBRA_TODO));
-  if (pedido > 0) {
+  if (pagado(p)) { if (p.cobroEnvio === 'monto') { p.cobroEnvio = p.pago?.conEnvio ? 'pago' : 'cobrar'; p.cobroMonto = 0; } }
+  else if (pedido > 0) {
     p.cobroEnvio = 'monto'; p.cobroMonto = c.monto;
     partes.unshift(AVISO_COBRA_TODO + ' $' + c.monto + ' (pedido $' + pedido + ' + envío $' + envio + ' + cobro $' + extra + ')');
   } else if (p.cobroEnvio === 'monto') { p.cobroEnvio = p.pago?.conEnvio ? 'pago' : 'cobrar'; p.cobroMonto = 0; }
@@ -971,13 +978,14 @@ export async function recalcCobraTodo(cid: string): Promise<number | null> {
   const pedido = fl.filter((r: any) => !pagado(r.datos) && !r.datos.cambio).reduce((t: number, r: any) => t + Math.max(0, calcTotal(r.datos, lives.get(r.live_id)) - parcialDe(r.datos)), 0);
   const ref = fl.map((r: any) => r.datos.cadeteCobraTodo).find((c: any) => +c?.envio > 0) || fl[0].datos.cadeteCobraTodo;
   const cfg = await leerConfig();
-  const envio = +ref?.envio > 0 ? +ref.envio : +cfg.tarifaEnvio || 250, extra = ref?.extra != null ? Math.max(0, +ref.extra || 0) : extraCobroCadete(cfg);
+  const envio0 = +ref?.envio > 0 ? +ref.envio : +cfg.tarifaEnvio || 250, extra = ref?.extra != null ? Math.max(0, +ref.extra || 0) : extraCobroCadete(cfg);
+  const envio = fl.some((r: any) => pagado(r.datos) && r.datos.pago?.conEnvio) ? 0 : envio0; // ya pagó el envío con otro pedido del viaje
   for (const r0 of fl) await conReintento(async () => {
     const { data: r } = await sb.from('pedidos').select('*').eq('id', r0.id).single();
     if (!r?.datos?.cadeteCobraTodo) return;
     const q = JSON.parse(JSON.stringify(r.datos)), antes = JSON.stringify(q);
     aplicarCobraTodo(q, pedido, envio, extra);
-    if (JSON.stringify(q) !== antes) await guardarPedido(r, q);
+    if (JSON.stringify(q) !== antes) await guardarPedido(r, q, { sinCT: true });
   });
   return pedido > 0 ? pedido + envio + extra : 0;
 }
