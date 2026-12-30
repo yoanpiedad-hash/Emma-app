@@ -734,12 +734,17 @@ async function procesar(telKey: string, wa: string, opts: { dry?: boolean; esper
   if (opts.esperar !== false) {
     // 10/12 (caso #15): con fotos o PDF de por medio se espera a que pasen 10 s sin mensajes nuevos (hasta 45 s), así varios comprobantes
     // seguidos se leen y se registran juntos. Solo texto: 4 s, como antes.
-    await sleep(4000);
+    // 30/12 (Auditoría, Yoan: respuestas dobles cuando manda varios mensajes seguidos): espera de silencio configurable (Config
+    // mabelEsperaSeg, 20 s si no está; entre 4 y 30). Medido 7 días: 79% de los mensajes seguidos llegan antes de 20 s.
+    let espSeg = 20;
+    try { const cf: any = await leerConfig(); const v = +cf?.mabelEsperaSeg; if (Number.isFinite(v) && v > 0) espSeg = Math.min(30, Math.max(4, v)); } catch { /* 20 s */ }
+    const esp = espSeg * 1000;
+    await sleep(Math.min(esp, 4000));
     const t0 = Date.now();
     for (let i = 0; i < 14; i++) {
       const t = await pendienteMasNuevo(telKey);
       if (!t) break;
-      const quieto = (await pendienteConArchivo(telKey)) ? 10000 : 4000, edad = Date.now() - t;
+      const quieto = (await pendienteConArchivo(telKey)) ? Math.max(10000, esp) : esp, edad = Date.now() - t;
       if (edad >= quieto || Date.now() - t0 > 41000) break;
       await sleep(Math.min(quieto - edad + 300, 41000 - (Date.now() - t0) + 300));
     }
@@ -883,7 +888,10 @@ async function procesarUna(telKey: string, wa: string, opts: { dry?: boolean; re
   }
   if (!respuesta) respuesta = ausenteAtiende(cfg) ? FRASE_PASE_AUSENTE : FRASE_PASE;
   // 4/11: si mientras armaba la respuesta la clienta mandó más mensajes, no contesta por partes: vuelve a armar una sola respuesta con todo
-  if (!error && !opts.dry && !opts.reintento) {
+  // 30/12 (Auditoría): solo se rehace si en este turno no corrió ninguna herramienta que cambia algo (pago, entrega, pase, liberar...):
+  // en ese caso se manda esta respuesta (lo que había que decirle no se pierde) y lo nuevo se contesta en la ronda siguiente.
+  const cambioAlgo = (tr?.herr || []).some((h: any) => !['buscar_pedido'].includes(String(h?.nombre || '')) && !(h?.nombre === 'vincular_pedido' && !/"ok":true/.test(String(h?.resultado || ''))));
+  if (!error && !opts.dry && !opts.reintento && !cambioAlgo) {
     const { count: nuevos } = await sb.from('mabel_mensajes').select('id', { count: 'exact', head: true }).eq('tel_key', telKey).eq('direccion', 'in').eq('procesado', false);
     if ((nuevos || 0) > 0) {
       await sb.from('mabel_mensajes').update({ procesado: false }).in('id', lote.map((m: any) => m.id));
