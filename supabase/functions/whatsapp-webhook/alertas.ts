@@ -13,13 +13,16 @@ import { tareasRetiros, resumenRetiros } from './retiros.ts';
 
 const TZ = 'America/Montevideo';
 const VENTANA_MS = 23.5 * 3600e3;
-export const HORAS_RESUMEN = ['08:00', '13:00', '19:00'];  // 11/12: un solo resumen con todo lo no urgente (19:00 = una hora antes del corte de las 20)
+// 30/12 (Auditoría, 8.1 aprobada 16/12): un solo resumen por día, a las 19, con pagos a revisar y retiros. Los envíos los cubre el repaso de 13:51 y 20:51.
+export const HORAS_RESUMEN = ['19:00'];  // 11/12: un solo resumen con todo lo no urgente (19:00 = una hora antes del corte de las 20)
 // 11/12 (eran demasiadas): en el momento solo 📦 entrega de un pedido PAGO sin entrega cargada (y Mabel caída, que va por caida.ts).
 // Todo lo demás espera al resumen. Con vivo en curso no sale nada: al terminar el vivo, un resumen. Misma clienta y mismo tema: una vez por día.
 // Modo limpieza: sin alertas de pagos de pedidos de vivos anteriores al 09/12.
 export const LIMPIEZA_ALERTAS = '2026-12-09';
-const TITULOS: Record<string, string> = { entrega: '📦 Entregas', pago: '💳 Pagos para revisar', sin_aplicar: '💸 Pagos sin aplicar', retiros: '🏪 No vinieron ni pagaron', espera: '🔎 Escribieron por su pedido y no apareció en 3 h', cambio: '👗 Cambios de talle', viejos: '📋 Pedidos viejos para revisar', aviso: 'Otros' };
+const TITULOS: Record<string, string> = { entrega: '📦 Entregas', pago: '💳 Pagos para revisar', sin_aplicar: '💸 Pagos sin aplicar', retiros: '🏪 No vinieron ni pagaron', espera: '🔎 Escribieron por su pedido y no apareció en 3 h', cambio: '👗 Cambios de talle', viejos: '📋 Pedidos viejos para revisar', reclamo: '😠 Reclamos', aviso: 'Otros' };
 const REAVISO_MS = 60 * 60e3;
+/** 30/12: la diferencia que nombra el motivo de un pase de pago ("faltan $N", "sobran $N", "de más/menos $N"). */
+const difPago = (mot: string) => Math.max(0, ...[...String(mot).matchAll(/(?:faltan|sobran|de m[aá]s|de menos|diferencia)[^$\d]{0,12}\$\s?([\d.]+)/gi)].map((m) => +m[1].replace(/\./g, '') || 0));
 const esPruebaTk = (tk: string) => /^99000\d{3}$/.test(tk);
 const esIdPrueba = (id: string) => /^(cb|pb|pw)99000\d{3}/.test(id);
 const ahoraMs = () => { const v = pruebaDe('ahoraPrueba'); const t = v ? Date.parse(String(v)) : NaN; return Number.isFinite(t) ? t : Date.now(); };
@@ -156,12 +159,20 @@ async function soloViejos(filas: any[]): Promise<boolean> {
 /** Hook de registrarDerivado (tools.ts): 📦 en el momento para los de entrega; los de pago quedan anotados para el re-aviso. */
 export async function alertaDerivado(telKey: string, c: any, motivo: string, categoria: string, dvId: string, origen: string) {
   // 18/12 (tanda 3, auditoría punto 5 y 16): el cambio de talle avisa al equipo en el momento.
-  if (categoria === 'cambio' && /talle/i.test(String(motivo)) && dvId && telKey !== 'mabel-sistema') {
+  // 30/12 (Auditoría): el aviso inmediato de cambio de talle se sacó (19/12: los cambios vuelven a ser como antes).
+  // En el momento: clienta enojada o reclamo.
+  if (dvId && telKey !== 'mabel-sistema' && /enoj|indignad|harta|una verg[üu]enza|estafa|denunci|reclam|me mandaron otr|lleg[oó] (roto|rota|mal)|no me lleg[oó]/i.test(String(motivo))) {
+    const nomR = nombreDe(c), motR = String(motivo).replace(/\s+/g, ' ').trim().replace(/\.$/, '');
+    await alertarEquipo('reclamo|' + dvId + '|' + fechaMs(ahoraMs()), `😠 Reclamo: ${nomR}. ${motR}.`, { tk: telKey, tipo: 'reclamo', dv: dvId, categoria, inmediata: true, pl: [String(motR.match(/#(\d+)/)?.[1] || '-'), nomR, 'reclamo: ' + motR.slice(0, 200)] });
+    return;
+  }
+  if (false) {
     const nomC = nombreDe(c), motC = String(motivo).replace(/\s+/g, ' ').trim().replace(/\.$/, '');
     await alertarEquipo('cambio|' + dvId + '|' + fechaMs(ahoraMs()), `👗 Cambio de talle: ${nomC}. ${motC}.`, { tk: telKey, tipo: 'cambio', dv: dvId, categoria, inmediata: true, pl: [String(motC.match(/#(\d+)/)?.[1] || '-'), nomC, 'cambio de talle: ' + motC.slice(0, 200)] });
     return;
   }
-  if (!['entrega', 'pago'].includes(categoria) || origen === 'grisal' || !dvId || telKey === 'mabel-sistema') return;
+  // 30/12 (Auditoría, 8.1): las entregas ya no avisan (las cubre el repaso de envíos); solo los pagos.
+  if (categoria !== 'pago' || origen === 'grisal' || !dvId || telKey === 'mabel-sistema') return;
   const hoy = fechaMs(ahoraMs()), clave = 'dv|' + dvId + '|' + categoria + '|' + hoy;
   const { txt, filas } = await abiertosTxt(c?.id ? [c.id] : []);
   const nom = nombreDe(c), mot = String(motivo).replace(/\s+/g, ' ').trim().replace(/\.$/, '');
@@ -172,7 +183,7 @@ export async function alertaDerivado(telKey: string, c: any, motivo: string, cat
     await alertarEquipo(clave, texto, { tk: telKey, tipo: 'entrega', dv: dvId, categoria, inmediata, pl: nums ? [nums, nom, 'entrega para mañana: ' + mot.slice(0, 200) + '. Falta cargar'] : null });
   } else {
     if (await soloViejos(filas.filter((r: any) => !pagado(r.datos || {})))) return;
-    await alertarEquipo(clave, `💳 Pago para revisar: ${nom}${txt ? ' ' + txt : ''}. ${String(motivo).replace(/\s+/g, ' ').trim().replace(/\.$/, '')}.`, { tk: telKey, tipo: 'pago', dv: dvId, categoria, sinAviso: true, pl: nums ? [nums, nom, 'pago para revisar: ' + mot.slice(0, 200)] : null });
+    await alertarEquipo(clave, `💳 Pago para revisar: ${nom}${txt ? ' ' + txt : ''}. ${String(motivo).replace(/\s+/g, ' ').trim().replace(/\.$/, '')}.`, { tk: telKey, tipo: 'pago', dv: dvId, categoria, ...(difPago(mot) > 500 ? { inmediata: true } : { sinAviso: true }), pl: nums ? [nums, nom, 'pago para revisar: ' + mot.slice(0, 200)] : null }); // 30/12 (8.1): no cierra por más de $500 = en el momento
   }
 }
 
@@ -261,9 +272,8 @@ async function armarResumen(reg: Record<string, any>, cuando: string, ms: number
       for (const c of cs) { const k = 'espera|' + c.id + '|' + String(c.datos.buscar.ts || ''); if (!reg[k]) reg[k] = { ts: ahoraIso, tipo: 'espera', estado: 'enviado', enResumen: cuando, tk: String(c.id) }; }
     }
   }
-  const ps = await resumenParaSalir(prueba ? opt.soloClienta : undefined);
-  if (ps.texto) { partes.push(ps.texto); pl = [...pl, ...(ps.pl || [])]; n += ps.items.length; }
-  if (cuando === '08:00') { // retiros que no vinieron y siguen igual (los de hoy a las 07:50 ya están en la cola de abajo)
+  // 30/12 (Auditoría, 8.1): 🚚 Para salir mañana ya no va en el resumen (lo cubre el repaso de envíos de 13:51 y 20:51)
+  if (cuando === '19:00' || cuando === 'fin del vivo') { // 30/12: con un solo resumen, los retiros van a las 19 · retiros que no vinieron y siguen igual (los de hoy a las 07:50 ya están en la cola de abajo)
     const rr = await resumenRetiros(prueba ? opt.soloClienta : undefined, opt.tk).catch(() => ({ lineas: [] as string[], pl: [] as PL3[] }));
     if (rr.lineas.length) { partes.push('🏪 Retiros que no vinieron:\n' + rr.lineas.join('\n')); pl = [...pl, ...rr.pl]; n += rr.lineas.length; }
   }
