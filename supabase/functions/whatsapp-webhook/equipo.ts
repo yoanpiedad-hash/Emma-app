@@ -5,6 +5,7 @@
 // El motor (ordenEquipo) no depende de WhatsApp: después lo usa también la cajita "Indicación para Mabel" de Derivados.
 // Prueba: modo prueba de Mabel con números 099000xxx en equipoNumeros (cfg). En prueba (dry) solo actúa sobre clientas 099000xxx
 // y la novedad no se graba (devuelve lo que guardaría).
+import { recalcCobraTodo } from './tools.ts';
 import { sb, hoyUY, uid, telKeyDe, leerConfig, pagado, estadoPago, calcTotal, cargarModelos, parcialDe, totalEnviadoEn, guardarPedido, conReintento, notaMas, limpiarEntregaAnterior, marcarNotaMabel, motivosDe, RE_PLAZO, novedadesVigentes, moverUno } from './tools.ts';
 import { plazoVencido, ultimoVivoDe, esViejo, MARCA_VIEJO } from './retiros.ts';
 
@@ -410,9 +411,11 @@ export async function ejecutarOrden(pend: any, deps: Deps): Promise<string> {
       catch (e) {
         const err = String((e as Error).message || e).slice(0, 160);
         if (!listos.length) throw e; // no cambió nada
+        if (pend.clientaId) await recalcCobraTodo(pend.clientaId).catch(() => null); // 30/12
         return `Hice solo una parte: cambié ${numsTxt(listos)}, pero no pude con #${pd.num} (${err})${(pend.pedidos || []).length > listos.length + 1 ? ' ni con los que seguían' : ''}. No le escribí a ${pend.nombre}. Revisalo en la app.`;
       }
     }
+    if (pend.clientaId) await recalcCobraTodo(pend.clientaId).catch(() => null); // 30/12: liberar o guardar cambia el viaje del cobra todo
     if (pend.accion === 'plazo') {
       hechos.push(`plazo hasta el ${diaTxt(pend.hasta)} en ${numsTxt(pend.pedidos)}`);
       const plazoIds = (await derivadosDe(tk)).filter((r: any) => RE_PLAZO.test([r.datos.motivo, ...motivosDe(r.datos).map((m: any) => m.motivo)].join(' '))).map((r: any) => r.id);

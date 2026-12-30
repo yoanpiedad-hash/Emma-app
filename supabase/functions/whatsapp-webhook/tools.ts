@@ -231,7 +231,7 @@ export async function buscarPedido(ctx: Ctx) {
       ...(p.web ? { pedido_web: true, pagar_hasta: horaPlazoTxt(p.web.pagarHasta), ...(p.web.junto && !p.web.vencido ? { sale_junto_con: p.web.junto.nums, ...(p.web.junto.modo === 'guardado' ? { se_suma_al_guardado: true } : {}) } : {}),...(!pagado(p) && p.estado === 'pendiente' && Date.parse(p.web.pagarHasta) < ahoraMs() ? { plazo_vencido: true, que_hacer_plazo: 'Pedido del catálogo web con el plazo vencido. Si manda el comprobante, registralo normal con marcar_pagado (la ropa sigue apartada hasta que el equipo la libere). Si pregunta si todavía puede pagar o pide más tiempo, no lo prometas: "Bella, el plazo para pagarlo ya venció, lo consulto con Yanaina y te confirma 🫶" y pasá a Yanaina (pago, con_frase_propia).' } : {}) } : {}), ...(pagado(p) && p.estado !== 'enviado' && p.pago?.fecha ? { pagado_el: p.pago.fecha, salida_prevista: salidaDelPedido(p, entregaEf(p, c), c?.datos?.agencia || '', cfg), ...(p.franjaDicha && entregaEf(p, c) === 'cadeteria' && !(salidaDelPedido(p, 'cadeteria', '', cfg) as any)?.vencida ? { franja_ya_dicha: true, si_pregunta_cuando_sale: (() => { const t = saleCuandoTxt(salidaDelPedido(p, 'cadeteria', '', cfg)); return t ? 'Sí bella, sale ' + t + ' 🫶 (corto, sin repetir la franja ni el horario)' : 'Contestá corto, sin repetir la franja ni el horario'; })() } : {}) } : {}), total, detalle_del_total: detalle, estado: p.estado, estado_pago: estadoPago(p, c),
       entrega: (p.entrega && p.entrega !== 'sin_definir') ? p.entrega : 'sin_definir', confirmado: !!p.confirmado, guardado_sin_pagar_hasta: libre ? null : (p.guardadoSinPagar?.hasta || null), paga_al_retirar: !!p.pagaAlRetirar, ...(p.horarioEnvio ? { horario_de_este_envio: p.horarioEnvio } : {}), // 26/11 (caso #17): sin suponer agencia por la ficha
       cadeteria_cobra_el_cadete: p.entrega === 'cadeteria' ? (p.cobroEnvio === 'pago' ? 0 : p.cobroEnvio === 'monto' ? (+p.cobroMonto || 0) : tar) : null,
-      ...(p.cadeteCobraTodo && !pagado(p) ? { paga_todo_al_cadete: p.cadeteCobraTodo.monto, que_decir_del_pago: 'Quedó acordado que le paga todo al cadete al recibir ($' + p.cadeteCobraTodo.monto + ' con envío y cobro): NO le pidas comprobante ni le recuerdes plazo de pago. Si quiere transferir igual, registralo normal con marcar_pagado.', ...(p.entrega === 'cadeteria' && !libre ? { salida_prevista: salidaDelPedido({ ...p, entregaDesde: [p.entregaDesde, p.cadeteCobraTodo.ts].filter(Boolean).map(String).sort().pop() }, 'cadeteria', '', cfg) } : {}) } : {}),
+      ...(p.cadeteCobraTodo && !pagado(p) ? { paga_todo_al_cadete: p.cadeteCobraTodo.monto, que_decir_del_pago: 'Quedó acordado que le paga todo al cadete al recibir: $' + p.cadeteCobraTodo.monto + ' es lo que cobra el cadete por TODO el viaje (todos los pedidos que van juntos, con envío y cobro), el mismo número en cada pedido: NO lo sumes por pedido. NO le pidas comprobante ni le recuerdes plazo de pago. Si quiere transferir igual, registralo normal con marcar_pagado.', ...(p.entrega === 'cadeteria' && !libre ? { salida_prevista: salidaDelPedido({ ...p, entregaDesde: [p.entregaDesde, p.cadeteCobraTodo.ts].filter(Boolean).map(String).sort().pop() }, 'cadeteria', '', cfg) } : {}) } : {}),
       en_cobro_agrupado: cobros.find((k) => (k.datos.pedidos || []).includes(r.id))?.id || null,
     };
   });
@@ -579,9 +579,7 @@ export async function guardarPedido(row: any, datos: any, op: { sinCT?: boolean 
   const { data, error } = await sb.from('pedidos').update({ estado: datos.estado || 'pendiente', entrega: datos.entrega || 'sin_definir', datos, actualizado: new Date().toISOString() }).eq('id', row.id).eq('actualizado', row.actualizado).select('id');
   if (error) throw new Error('No se pudo guardar el pedido: ' + error.message);
   if (!data?.length) throw new Error('conflicto: el pedido cambió mientras se guardaba');
-  // 30/12: si cambia el estado o el pago de un pedido con cobra todo (liberar, guardar, pagar…), el viaje se recalcula de cero
-  if (!op.sinCT && (datos?.cadeteCobraTodo || row?.datos?.cadeteCobraTodo) && row?.clienta_id && (row?.datos?.estado !== datos?.estado || !!row?.datos?.pago !== !!datos?.pago))
-    await recalcCobraTodo(row.clienta_id).catch(() => null);
+  void op; // 30/12: el recálculo del cobra todo NO va acá (daba conflicto al guardar varios pedidos en un bucle): cada camino llama a recalcCobraTodo al terminar
 }
 export async function guardarClienta(row: any, datos: any) {
   const { data, error } = await sb.from('clientas').update({ datos, actualizado: new Date().toISOString() }).eq('id', row.id).eq('actualizado', row.actualizado).select('id');
@@ -966,8 +964,12 @@ export function aplicarCobraTodo(p: any, pedido: number, envio: number, extra: n
   } else if (p.cobroEnvio === 'monto') { p.cobroEnvio = p.pago?.conEnvio ? 'pago' : 'cobrar'; p.cobroMonto = 0; }
   const av = partes.join(' · ').slice(0, 200); if (av) p.avisoDespacho = av; else delete p.avisoDespacho;
 }
-/** Recalcula y guarda el cobra todo de toda la clienta. Devuelve lo que cobra ahora el cadete (0 = solo el envío; null = no hay acuerdo). */
-export async function recalcCobraTodo(cid: string): Promise<number | null> {
+/** Envío ya pagado en el viaje: con el pago (conEnvio), aparte (pagoEnvio) o antes del acuerdo (cadeteCobraTodo.envioPagado). */
+export function envioPagadoCT(fl: any[], envio: number) {
+  return Math.min(envio, Math.max(0, ...fl.map((d: any) => Math.max(d?.pago?.conEnvio ? envio : 0, Math.round(+d?.pagoEnvio?.envio || 0), Math.round(+d?.cadeteCobraTodo?.envioPagado || 0)))));
+}
+/** Recalcula y guarda el cobra todo de toda la clienta. Devuelve { monto, pedido, envio, extra } de TODO el viaje (monto 0 = el cadete cobra solo el envío; null = no hay acuerdo). */
+export async function recalcCobraTodo(cid: string): Promise<{ monto: number; pedido: number; envio: number; extra: number } | null> {
   if (!cid) return null;
   const { data } = await sb.from('pedidos').select('*').eq('borrado', false).eq('clienta_id', cid).not('datos->cadeteCobraTodo', 'is', null).limit(30);
   const fl = (data || []).filter((r: any) => !FUERA_VIAJE_CT.includes(String(r.datos?.estado || r.estado)));
@@ -979,7 +981,7 @@ export async function recalcCobraTodo(cid: string): Promise<number | null> {
   const ref = fl.map((r: any) => r.datos.cadeteCobraTodo).find((c: any) => +c?.envio > 0) || fl[0].datos.cadeteCobraTodo;
   const cfg = await leerConfig();
   const envio0 = +ref?.envio > 0 ? +ref.envio : +cfg.tarifaEnvio || 250, extra = ref?.extra != null ? Math.max(0, +ref.extra || 0) : extraCobroCadete(cfg);
-  const envio = fl.some((r: any) => pagado(r.datos) && r.datos.pago?.conEnvio) ? 0 : envio0; // ya pagó el envío con otro pedido del viaje
+  const envio = Math.max(0, envio0 - envioPagadoCT(fl.map((r: any) => r.datos), envio0)); // lo que falta del envío (ya pagado con otro pedido, aparte o antes)
   for (const r0 of fl) await conReintento(async () => {
     const { data: r } = await sb.from('pedidos').select('*').eq('id', r0.id).single();
     if (!r?.datos?.cadeteCobraTodo) return;
@@ -987,7 +989,7 @@ export async function recalcCobraTodo(cid: string): Promise<number | null> {
     aplicarCobraTodo(q, pedido, envio, extra);
     if (JSON.stringify(q) !== antes) await guardarPedido(r, q, { sinCT: true });
   });
-  return pedido > 0 ? pedido + envio + extra : 0;
+  return { monto: pedido > 0 ? pedido + envio + extra : 0, pedido, envio, extra };
 }
 export const parcialDe = (p: any) => (Array.isArray(p?.pagosParciales) ? p.pagosParciales : []).reduce((s: number, x: any) => s + (+x?.monto || 0), 0);
 /** Con varios comprobantes en el mismo turno, cada marcar_pagado usa el que corresponde a su monto (lectura al llegar) y no repite. */
@@ -1200,7 +1202,7 @@ async function registrarParcial(ctx: Ctx, objetivo: any[], o: { cuenta: string; 
   const { error } = await sb.from('pagos').insert([{ id: g.id, pedido_id: g.pedidoId, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g, borrado: false }]);
   if (error) throw new Error('No se pudo guardar el pago parcial: ' + error.message);
   if (ctx.media) (ctx.usados = ctx.usados || []).push(ctx.media.path);
-  const ctNuevo = num0.ct ? await recalcCobraTodo(num0.cid) : null; // 30/12
+  const ctNuevo = num0.ct ? (await recalcCobraTodo(num0.cid))?.monto ?? null : null; // 30/12
   const pagadoYa = o.ya + o.monto, faltan = Math.max(0, o.esperado - pagadoYa);
   const tot = await totalEnviadoEn(ctx.telKey);
   const sinTotal = !!o.aCuenta || (!!ctx.vivo && !tot);
@@ -1525,9 +1527,20 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     if (ctx.media) { g0.comprobante = ctx.media.path; g0.sha256 = ctx.media.sha256; (ctx.usados = ctx.usados || []).push(ctx.media.path); }
     if (cobro) gs.forEach(({ g }) => { g.cobroId = cobro.id; });
     if (cobro && envCobro > 0) gs.forEach(({ p }) => { p.pago.conEnvio = true; p.entrega = 'cadeteria'; p.cobroEnvio = 'pago'; p.cobroMonto = 0; });
-    for (const { p, r } of gs) await guardarPedido(r, p);
+    // 30/12: primero las filas de pagos y después los pedidos; si un pedido falla a mitad (conflicto), se deshace lo ya guardado y se
+    // borran esas filas, así nunca queda un pedido marcado pago sin su fila (ni una fila sin pedido) y el reintento arranca limpio.
     const { error } = await sb.from('pagos').insert(gs.map(({ g }) => ({ id: g.id, pedido_id: g.pedidoId, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g, borrado: false })));
     if (error) throw new Error('No se pudo guardar el pago: ' + error.message);
+    const hechos: any[] = [];
+    try { for (const { p, r } of gs) { await guardarPedido(r, p, { sinCT: true }); hechos.push(r); } }
+    catch (e) {
+      const ids = gs.map(({ g }) => g.id);
+      for (const r of hechos) {
+        try { const { data: f2 } = await sb.from('pedidos').select('*').eq('id', r.id).single(); if (f2 && ids.includes(String(f2.datos?.pago?.id || ''))) await guardarPedido(f2, r.datos, { sinCT: true }); } catch (_) { /* sigue */ }
+      }
+      await sb.from('pagos').update({ borrado: true }).in('id', ids);
+      throw e;
+    }
     if (cobro && parcial) {
       // Pagó solo lo del catálogo: el cobro sigue con lo del vivo (o se anula si queda un solo pedido)
       const quedan = (cobro.datos.pedidos || []).filter((id: string) => !gs.some(({ p }) => p.id === id));
@@ -1869,7 +1882,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
         // 30/12: cobra todo → el mismo monto en todos los pedidos del viaje (la app toma el mayor) y aviso de Despacho
         if (cobraTodo) {
           p.cobroEnvio = 'monto'; p.cobroMonto = montoCT;
-          p.cadeteCobraTodo = { ts: p.cadeteCobraTodo?.ts || new Date().toISOString(), monto: montoCT, pedido: deudaCT, envio: tarE, extra: extraCT, por: 'Mabel' };
+          p.cadeteCobraTodo = { ts: p.cadeteCobraTodo?.ts || new Date().toISOString(), monto: montoCT, pedido: deudaCT, envio: tarE, extra: extraCT, por: 'Mabel', ...(Math.max(x, xa) > 0 ? { envioPagado: Math.min(tarE, Math.max(x, xa)) } : {}) };
           const partes = String(p.avisoDespacho || '').split(' · ').map((t: string) => t.trim()).filter((t: string) => t && !t.startsWith(AVISO_COBRA_TODO));
           partes.unshift(AVISO_COBRA_TODO + ' $' + montoCT + ' (pedido $' + deudaCT + ' + envío $' + tarE + ' + cobro $' + extraCT + ')');
           p.avisoDespacho = partes.join(' · ').slice(0, 200);
@@ -1894,8 +1907,8 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
     }
   });
   // 30/12: el monto final sale del cálculo de cero sobre todo el viaje de la clienta (también los pedidos que no estaban en esta entrega)
-  let montoFin = montoCT;
-  if (ctx.clienta?.id && (cobraTodo || objetivo.some((r) => r.datos?.cadeteCobraTodo))) { const m = await recalcCobraTodo(ctx.clienta.id); if (cobraTodo && m) montoFin = m; }
+  let montoFin = montoCT, pedFin = deudaCT, envFin = tarE, exFin = extraCT;
+  if (ctx.clienta?.id && (cobraTodo || objetivo.some((r) => r.datos?.cadeteCobraTodo))) { const m = await recalcCobraTodo(ctx.clienta.id); if (cobraTodo && m?.monto) { montoFin = m.monto; pedFin = m.pedido; envFin = m.envio; exFin = m.extra; } }
   const cadete = tipo === 'cadeteria' ? (Math.max(x, xa) >= tarE ? 0 : tarE - Math.max(x, xa)) : null;
   // 9/12: del 9/12 al 6/1 no se dice "te manda un WhatsApp para confirmar": se dice la franja de la zona (sin horario puntual).
   const zonaC = tipo === 'cadeteria' ? zonaDe(s(a.barrio) || s(ctx.clienta?.datos?.barrio), s(a.direccion)) : '';
@@ -1922,7 +1935,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
     ...(salenDeGuardado.size ? { salen_de_guardado: objetivo.filter((r) => salenDeGuardado.has(r.id)).map((r) => r.datos.num) } : {}),
     ...(retenidos.length ? { siguen_guardados: retenidos.map(({ r }) => r.datos.num), que_hacer_guardados: 'Esos pedidos siguen guardados esperando a propósito (a otro pedido o al próximo vivo): NO le digas que salen; si pregunta, "lo reviso con el equipo y te confirmo". El equipo ya quedó avisado.' } : {}),
     ...(cadete !== null ? { el_cadete_cobra: cobraTodo ? montoFin : cadete } : {}),
-    ...(cobraTodo ? { cobra_todo: { total: montoFin, pedido: montoFin - tarE - extraCT, envio: tarE, cobro: extraCT }, que_hacer_cobro: `Queda acordado: le paga TODO al cadete al recibir, $${montoFin} (pedido $${montoFin - tarE - extraCT} + envío $${tarE} + $${extraCT} del cobro). Decile el total con ese desglose después del mensaje_de_cierre, y cómo pagarle: efectivo justo o transferencia, mostrándosela al cadete. NO le pidas comprobante, no le recuerdes plazo de pago y no la pases a Yanaina.` } : {}),
+    ...(cobraTodo ? { cobra_todo: { total: montoFin, pedido: pedFin, envio: envFin, cobro: exFin }, que_hacer_cobro: `Queda acordado: le paga TODO al cadete al recibir, $${montoFin} (pedido $${pedFin}${envFin ? ' + envío $' + envFin : ' (el envío ya está pago)'} + $${exFin} del cobro). Decile el total con ese desglose después del mensaje_de_cierre, y cómo pagarle: efectivo justo o transferencia, mostrándosela al cadete. NO le pidas comprobante, no le recuerdes plazo de pago y no la pases a Yanaina.` } : {}),
     ...(sobraChico ? { sobra_del_pago: sobraChico, que_hacer_sobra: `De su pago le sobraron $${sobraChico}. Ofrecele usarlos para la cadetería y pagar solo $${tarE - sobraChico} del envío. Si dice que sí, volvé a guardar la entrega igual pero con envio_transferido=${sobraChico}. Si no, le quedan a favor.` } : {}),
     ...(envioNoFigura && !cobraTodo ? { envio_no_figura_en_el_pago: true, que_hacer_envio: vaATransferir && sinPagarObj.length ? `Va a transferir el envío junto con el pedido: queda pendiente de transferencia. NO le digas que el cadete cobra. Decile que transfiera $${totalSinPagar + (cadete || 0)} en total (pedido + envío) y que mande el comprobante.` : !vaATransferir ? `En lo que ya pagó hay solo $${Math.max(x, xa)} para el envío: el cadete cobra $${cadete}. Decile cuánto le cobra el cadete, sin discutir.` : `Dijo que el envío lo transfiere y todavía no llegó ese comprobante: queda pendiente de transferencia. NO le digas que el cadete cobra. Decile "Dale bella, cuando transfieras los $${cadete} mandame el comprobante" (si dice que ya lo transfirió, pedile la captura). Cuando llegue el comprobante, registralo con marcar_pagado: queda pago el envío. No la pases a Yanaina.` } : {}),
     ...(tipo === 'retiro' ? { paga_al_retirar: objetivo.some((r) => !pagado(r.datos)) } : {}),

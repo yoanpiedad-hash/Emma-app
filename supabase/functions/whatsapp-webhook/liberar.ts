@@ -13,6 +13,7 @@
 // · Registro de avisos (solo el servidor): config 'liberacionesAvisos' (en prueba 'liberacionesAvisosPrueba') = { pid: { visto, avisado, via, tipo, motivo, tk } }.
 import { ultimoVivoDe, esViejo } from './retiros.ts';
 import { alertarEquipo } from './alertas.ts';
+import { recalcCobraTodo } from './tools.ts';
 import { sb, hoyUY, leerConfig, registrarDerivado, pagado, parcialDe, calcTotal, cargarModelos, cargarClienta, guardarPedido, guardarClienta, conReintento, antesDelTotal, moverUno, horaPlazoTxt, pruebaDe, type Ctx } from './tools.ts';
 import { leerAjustes, mandar } from './envios.ts';
 import { proximoVivoTxt } from './vivo.ts';
@@ -168,6 +169,7 @@ export async function liberarPedido(ctx: Ctx, a: any = {}) {
     });
   }
   if (!hechos.length) return aYanaina('el pedido cambió mientras se liberaba');
+  for (const cid of new Set(objetivo.map((r: any) => r.clienta_id).filter(Boolean))) await recalcCobraTodo(cid as string).catch(() => null); // 30/12
   const cid = objetivo[0].clienta_id;
   const { tipo } = await anotarEnFicha(cid, objetivo.filter((r: any) => hechos.includes(+r.datos.num)).map((r: any) => ({ pid: r.id, num: +r.datos.num, fecha: hoy, motivo: 'pidio', detalle: a.motivo || '', por: 'Mabel' })));
   const prueba = esPrueba(ctx.telKey), reg = await leerReg(prueba);

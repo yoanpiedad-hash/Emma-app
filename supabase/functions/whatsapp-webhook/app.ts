@@ -1431,6 +1431,7 @@ Deno.serve(async (req) => {
             fechas: { creado: String(q.live?.fecha || lf), ...(estado === 'enviado' ? { listo: hace(q.enviado_hace_dias || 2), enviado: hace(q.enviado_hace_dias || 2) } : {}) },
             promoCalc: { fecha: lf, promos: [], vipPct: 0 }, ...(q.datos || {}) };
           if (q.pagado) pd.pago = { id: 'gb' + telKey + '-' + (i + 1), cuenta: q.pagado.cuenta || 'BROU', fecha: q.pagado.fecha || new Date(new Date(Date.now() - 864e5).toISOString().slice(0, 10) + 'T17:00:00Z').toISOString() }; // ayer 14:00 de Uruguay
+          if (q.pagado?.conEnvio) pd.pago.conEnvio = true; // 30/12 (banco): pagó con el envío incluido
           if (q.creado_hace_min !== undefined) pd.creadoTs = new Date(Date.now() - (+q.creado_hace_min) * 60e3).toISOString();
           const { error: ePd } = await sb.from('pedidos').upsert({ id: pid, live_id: lidQ, clienta_id: cidQ, num, codigo: pd.codigo, estado, entrega, datos: pd, borrado: false, actualizado: ahoraIso });
           if (ePd) return Response.json({ error: 'fixture pedido: ' + ePd.message }, { status: 500 });
