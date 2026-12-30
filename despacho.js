@@ -423,7 +423,7 @@ function salidaHTML(c, ps) {
   if (t === 'retiro') form = '<div class="small muted mt">Se entrega en mano: los pedidos quedan como entregados.</div>';
   if (t === 'agencia') {
     const dom = f.agenciaModo === 'domicilio', bm = (v, txt) => `<button class="b sm seg${(f.agenciaModo || '') === v ? ' on' : ''}" data-act="despFv" data-f="agenciaModo" data-v="${v}">${txt}</button>`;
-    form = `<div class="row mt">${bm('', 'Agencia')}${bm('domicilio', 'A domicilio (DAC)')}</div><div class="grid2 mt">${campoD('agencia', 'Agencia *', dom ? 'DAC' : 'DAC, Mirtrans…')}${campoD('nombreEnvio', dom ? 'Quién recibe *' : 'Nombre real', c.nombre)}${campoD('ci', 'C.I.', '', 'inputmode="numeric"')}${campoD('ciudad', 'Ciudad *')}${campoD('depto', 'Departamento' + (dom ? ' *' : ''))}${campoD('direccion', dom ? 'Dirección * (calle y número, o manzana y solar)' : 'Dirección (opcional)')}</div>${dom ? `<div class="mt">${campoD('refEnvio', 'Referencia (opcional)', 'Cómo llegar: frente a…, color de la casa')}</div>` : ''}`;
+    form = `<div class="row mt">${bm('', 'Agencia')}${bm('domicilio', 'A domicilio (DAC o Correo)')}</div><div class="grid2 mt">${campoD('agencia', 'Agencia *', dom ? 'DAC' : 'DAC, Mirtrans…')}${campoD('nombreEnvio', dom ? 'Quién recibe *' : 'Nombre real', c.nombre)}${campoD('ci', 'C.I.', '', 'inputmode="numeric"')}${campoD('ciudad', 'Ciudad *')}${campoD('depto', 'Departamento' + (dom ? ' *' : ''))}${campoD('direccion', dom ? 'Dirección * (calle y número, o manzana y solar)' : 'Dirección (opcional)')}</div>${dom ? `<div class="mt">${campoD('refEnvio', 'Referencia (opcional)', 'Cómo llegar: frente a…, color de la casa')}</div>` : ''}`;
   }
   if (t === 'cadeteria') {
     const b = (fk, v, txt) => `<button class="b sm seg${f[fk] === v ? ' on' : ''}" data-act="despFv" data-f="${fk}" data-v="${v}">${txt}</button>`;
@@ -605,7 +605,9 @@ function despGo() {
   if (t === 'agencia') {
     const falta = []; if (!String(f.agencia || '').trim()) falta.push('la agencia'); if (!String(f.ciudad || '').trim()) falta.push('la ciudad');
     if (f.agenciaModo === 'domicilio') { if (!String(f.direccion || '').trim()) falta.push('la dirección'); if (!String(f.depto || '').trim()) falta.push('el departamento'); }
-    if (f.agenciaModo === 'domicilio' && !/\bdac\b/i.test(f.agencia || '')) return alert('⚠️ No salió.\n\nA domicilio solo se manda por DAC.');
+    // 30/12 (Auditoría): a domicilio también por Correo Uruguayo, con el envío prepago ($210)
+    if (f.agenciaModo === 'domicilio' && !/\b(dac|correo)\b/i.test(f.agencia || '')) return alert('⚠️ No salió.\n\nA domicilio solo se manda por DAC o por Correo Uruguayo.');
+    if (f.agenciaModo === 'domicilio' && /\bcorreo\b/i.test(f.agencia || '') && porCob.length === 0 && ps.some(p => !p.envioCorreoPago) && !confirm('Correo a domicilio sale con el envío pago desde acá ($210) y no figura pago en ' + ps.filter(p => !p.envioCorreoPago).map(p => '#' + p.num).join(', ') + '. ¿Sale igual?')) return;
     if (falta.length) return alert('⚠️ No salió.\n\nFalta cargar ' + falta.join(' y ') + '.');
     editarClienta(c, { agencia: f.agencia, nombreEnvio: f.nombreEnvio, ci: f.ci, ciudad: f.ciudad, depto: f.depto, direccion: f.direccion, agenciaModo: f.agenciaModo === 'domicilio' ? 'domicilio' : '', refEnvio: f.agenciaModo === 'domicilio' ? (f.refEnvio || '') : '' });
   }
