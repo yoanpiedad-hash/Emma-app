@@ -329,7 +329,7 @@ export async function liberacionContexto(ctx: Ctx, cfg: Record<string, any>, liv
     const fl = new Map((ls || []).map((l: any) => [l.id, String(l.fecha || '').slice(0, 10)]));
     lb = lb.filter((r: any) => (fl.get(r.live_id) || '') >= LIMPIEZA_CORTE);
   }
-  const libs = lb.filter((r: any) => { const p = r.datos || {}; return !p.cambio && !pagado(p) && parcialDe(p) === 0 && !p.deudaSaldada && !p.libError && p.libInfo?.motivo !== 'pidio'; })
+  const libs = lb.filter((r: any) => { const p = r.datos || {}; return !p.cambio && !pagado(p) && parcialDe(p) === 0 && !p.deudaSaldada && !p.libError && !p.cadeteCobraTodo && p.libInfo?.motivo !== 'pidio'; }) // 30/12: no se liberó por no pagar
     .sort((x: any, y: any) => String(y.datos.fechas?.liberado || '').localeCompare(String(x.datos.fechas?.liberado || '')));
   if (libs.length) {
     const fl = String(libs[0].datos.fechas?.liberado || '').slice(0, 10);

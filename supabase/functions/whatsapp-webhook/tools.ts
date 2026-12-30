@@ -956,6 +956,13 @@ export function bajarCobraTodo(p: any, monto: number): number | null {
   p.avisoDespacho = partes.join(' · ').slice(0, 200);
   return c.monto;
 }
+/** 30/12: pagó entero uno de los pedidos de un viaje con cobra todo: los otros bajan lo que ya no cobra el cadete. */
+async function bajarCobraTodoViaje(o: { cid: string; ids: string[]; monto: number }) {
+  if (!o.cid || !(o.monto > 0)) return;
+  const { data: otros } = await sb.from('pedidos').select('*').eq('borrado', false).eq('clienta_id', o.cid).not('datos->cadeteCobraTodo', 'is', null).limit(20);
+  for (const ro of (otros || []).filter((x: any) => !o.ids.includes(x.id) && !pagado(x.datos)))
+    await conReintento(async () => { const { data: f } = await sb.from('pedidos').select('*').eq('id', ro.id).single(); const q = JSON.parse(JSON.stringify(f.datos)); if (!bajarCobraTodo(q, o.monto) && q.cadeteCobraTodo) return; await guardarPedido(f, q); });
+}
 export const parcialDe = (p: any) => (Array.isArray(p?.pagosParciales) ? p.pagosParciales : []).reduce((s: number, x: any) => s + (+x?.monto || 0), 0);
 /** Con varios comprobantes en el mismo turno, cada marcar_pagado usa el que corresponde a su monto (lectura al llegar) y no repite. */
 function elegirComprobante(ctx: Ctx, monto: number) {
@@ -1457,7 +1464,9 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
   const cadePend = objetivo.some((r) => !['retiro', 'agencia'].includes(String(r.entrega || r.datos?.entrega || '')) && String(r.datos?.cobroEnvio || '') !== 'pago');
   const aFavor = !envioSobra && ajuste > 30 ? ajuste : 0;
   let pagoAFavor = '';
+  let ctPagado = null as { cid: string; ids: string[]; monto: number } | null; // 30/12: lo que pagó de un viaje con cobra todo
   const res = await conReintento(async () => {
+    ctPagado = null;
     const frescas: any[] = [];
     for (const r of objetivo) { const { data } = await sb.from('pedidos').select('*').eq('id', r.id).single(); frescas.push(data); }
     await cargarModelos(frescas);
@@ -1467,6 +1476,7 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     const gs: any[] = [];
     for (const r of orden) {
       const p = JSON.parse(JSON.stringify(r.datos)); const g: any = { id: uid('g'), pedidoId: p.id, clienteId: p.clienteId, cuenta, medio: medioDe(cuenta), monto: calcTotal(p, lives.get(r.live_id)), fecha: ahora, origen: cobro ? 'cobro' : 'mabel', antes: p.estado };
+      if (p.cadeteCobraTodo) { const deb = Math.max(0, calcTotal(p, lives.get(r.live_id)) - parcialDe(p)); { const prev = ctPagado as any; ctPagado = { cid: r.clienta_id, ids: [...(prev?.ids || []), r.id], monto: (prev?.monto || 0) + deb }; } }
       p.pago = { id: g.id, cuenta, fecha: ahora }; soltarCobraTodo(p);
       if (p.estado === 'pendiente') {
         p.fechas = p.fechas || {};
@@ -1503,6 +1513,7 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     }
     return gs.map(({ p }) => p.num);
   });
+  if (ctPagado) await bajarCobraTodoViaje(ctPagado as any);
   // 23/11: lo del catálogo que sale junto con un pedido del vivo: la entrega ya está cargada (la del vivo)
   const wj = objetivo.find((r) => r.datos?.web?.junto)?.datos;
   const webJunto = wj ? { con: wj.web.junto.nums, entrega_cargada: !!(wj.entrega && wj.entrega !== 'sin_definir'),

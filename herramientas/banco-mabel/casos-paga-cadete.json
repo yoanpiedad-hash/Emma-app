@@ -1,5 +1,5 @@
 {
- "nota": "Datos inventados. PC5 necesita una imagen de comprobante de $1.606 en comprobantes/; si no está, la sesión que simula puede suponer que el lector devuelve BROU $1.606. PC6 necesita comprobantes/brou_1000.jpg (o suponer que el lector devuelve BROU $1.000). PC7: el pase por día vencido sale si hoy son las 9 o más. El liberado a mano de un pedido con cobra todo (revisarLiberados) no se prueba con el banco: se revisa en el código (no manda el aviso de pago vencido y pasa al equipo).",
+ "nota": "Datos inventados. PC5 necesita una imagen de comprobante de $1.606 en comprobantes/; si no está, la sesión que simula puede suponer que el lector devuelve BROU $1.606. PC6 necesita comprobantes/brou_1000.jpg (o suponer que el lector devuelve BROU $1.000). PC7: el pase por día vencido sale si hoy son las 9 o más. El liberado a mano de un pedido con cobra todo (revisarLiberados) no se prueba con el banco: se revisa en el código (no manda el aviso de pago vencido y pasa al equipo). PC9: mirar en la base del caso que el #901 quede con cobroMonto 1020 y cadeteCobraTodo.pedido 700. Arreglos de la app (sin banco, probados en el código): Despacho con $1.000 a cuenta arma $926 y no $1.926; marcar una cuenta en Despacho con Cobra todo puesto vuelve a cobrar solo el envío; pagar entero un pedido en la app baja el otro del viaje. Anotado sin arreglar: si se libera uno con pago en partes, no sale aviso a nadie (ya era así).",
  "casos": [
   {
    "id": "PC1",
@@ -368,6 +368,146 @@
      "(?i)sale (hoy|ma[nñ]ana)"
     ],
     "derivado": true
+   }
+  },
+  {
+   "id": "PC8",
+   "tanda": "PC",
+   "nombre": "Pedido con cobra todo que el equipo liberó hoy a mano; la clienta escribe → Mabel NO le dice que se liberó por falta de pago",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111",
+     "pagaTodoCadete": true
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1606,
+        1
+       ]
+      ],
+      "estado": "liberado",
+      "entrega": "sin_definir",
+      "datos": {
+       "cadeteCobraTodo": {
+        "ts": "__HOY_ISO__T10:00:00-03:00",
+        "monto": 1926,
+        "pedido": 1606,
+        "envio": 250,
+        "extra": 70,
+        "por": "Mabel"
+       },
+       "entrega": "cadeteria",
+       "cobroEnvio": "monto",
+       "cobroMonto": 1926,
+       "fechas": {
+        "liberado": "__HOY_ISO__"
+       }
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Hola, al final cuando me llega?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "no_contiene": [
+     "(?i)falta de pago",
+     "(?i)no (se )?(pag|abon)",
+     "(?i)plazo"
+    ]
+   }
+  },
+  {
+   "id": "PC9",
+   "tanda": "PC",
+   "nombre": "Dos pedidos con cobra todo ($2.626 entre los dos); paga entero solo el #900 ($1.606) → el #901 queda con el cadete cobrando $1.020 (700 + 250 + 70)",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111",
+     "pagaTodoCadete": true
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1606,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "cadeteria",
+      "datos": {
+       "cadeteCobraTodo": {
+        "ts": "__HOY_ISO__T10:00:00-03:00",
+        "monto": 2626,
+        "pedido": 2306,
+        "envio": 250,
+        "extra": 70,
+        "por": "Mabel"
+       },
+       "entrega": "cadeteria",
+       "cobroEnvio": "monto",
+       "cobroMonto": 2626
+      }
+     },
+     {
+      "num": 901,
+      "prendas": [
+       [
+        "BLUSA PRUEBA",
+        700,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "cadeteria",
+      "datos": {
+       "cadeteCobraTodo": {
+        "ts": "__HOY_ISO__T10:00:00-03:00",
+        "monto": 2626,
+        "pedido": 2306,
+        "envio": 250,
+        "extra": 70,
+        "por": "Mabel"
+       },
+       "entrega": "cadeteria",
+       "cobroEnvio": "monto",
+       "cobroMonto": 2626
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Te pagué el vestido, la blusa se la pago al cadete",
+     "imagen": "comprobantes/brou_1606.jpg"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": "marcar_pagado",
+    "no_contiene": [
+     "(?i)2\\.?626"
+    ]
    }
   }
  ]
