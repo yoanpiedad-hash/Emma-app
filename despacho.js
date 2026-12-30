@@ -909,7 +909,8 @@ Object.assign(ACT, {
     const f = UI.desp.f, ps = [...UI.desp.sel].map(pedById).filter(p => p && porCobrar(p));
     if (!ps.length) return toast('Estos pedidos ya tienen el pago marcado');
     // 30/12: lo ya pagado a cuenta se resta (baseCobro); envío y extra, los que acordó Mabel si los hay (con cambio el envío es 1,5)
-    const { base, tar, ex } = armarCobraTodo(f, ps);
+    // 30/12 (revisión de plata): se pasan todos los tildados, así el envío ya pago de uno de ellos no se vuelve a cobrar ($870 y no $1.120)
+    const { base, tar, ex } = armarCobraTodo(f, ps, [...UI.desp.sel].map(pedById).filter(Boolean));
     toast('Cobra la cadetería ' + fmt(base + tar + ex) + ' (pedido ' + fmt(base) + ' + envío ' + fmt(tar) + ' + extra ' + fmt(ex) + ')'); render();
   },
   despFv: d => { UI.desp.f[d.f] = d.v; if (d.f === 'cobro' && d.v !== 'monto') UI.desp.f.ct = false; if (d.f === 'cobro' && d.v !== 'pago') UI.desp.f.conEnvio = false; render(); if (d.f === 'cobro' && d.v === 'monto') setTimeout(() => { const el = $('#dsf-monto'); if (el) el.focus(); }, 20); },
