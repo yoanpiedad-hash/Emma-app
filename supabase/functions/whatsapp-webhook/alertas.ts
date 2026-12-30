@@ -273,7 +273,7 @@ async function armarResumen(reg: Record<string, any>, cuando: string, ms: number
     }
   }
   // 30/12 (Auditoría, 8.1): 🚚 Para salir mañana ya no va en el resumen (lo cubre el repaso de envíos de 13:51 y 20:51)
-  if (cuando === '19:00' || cuando === 'fin del vivo') { // 30/12: con un solo resumen, los retiros van a las 19 · retiros que no vinieron y siguen igual (los de hoy a las 07:50 ya están en la cola de abajo)
+  if (cuando === '19:00') { // 30/12: con un solo resumen, los retiros van a las 19 · retiros que no vinieron y siguen igual (los de hoy a las 07:50 ya están en la cola de abajo)
     const rr = await resumenRetiros(prueba ? opt.soloClienta : undefined, opt.tk).catch(() => ({ lineas: [] as string[], pl: [] as PL3[] }));
     if (rr.lineas.length) { partes.push('🏪 Retiros que no vinieron:\n' + rr.lineas.join('\n')); pl = [...pl, ...rr.pl]; n += rr.lineas.length; }
   }
