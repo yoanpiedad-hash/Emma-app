@@ -1556,6 +1556,51 @@
    "espera": {
     "marca_pago_momento": true
    }
+  },
+  {
+   "id": "PC15",
+   "tanda": "PC",
+   "nombre": "App, Despacho: dos pedidos tildados, uno ya pago con el envío incluido; 'Cobra todo' cobra el otro pedido + extra, sin volver a cobrar el envío ($870 y no $1.120)",
+   "fixture": {
+    "clienta": {
+     "pagaTodoCadete": true
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "BLUSA PRUEBA",
+        800,
+        1
+       ]
+      ],
+      "estado": "listo",
+      "entrega": "cadeteria",
+      "pagado": {
+       "monto": 1050,
+       "conEnvio": true
+      }
+     },
+     {
+      "num": 901,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        800,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "cadeteria"
+     }
+    ]
+   },
+   "pasos": [],
+   "espera": {
+    "app_cobra_todo": 870
+   },
+   "revisar": "App (despacho.js despCobraTodo → armarCobraTodo con los tildados), rama prueba/texto-nuevo-app."
   }
  ]
 }
