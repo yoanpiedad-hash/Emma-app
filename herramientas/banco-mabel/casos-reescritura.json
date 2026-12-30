@@ -1809,6 +1809,54 @@
     "alerta_inmediata": true
    },
    "revisar": "alertas.ts difPago: sin faltan/sobran toma la diferencia entre los dos primeros montos."
+  },
+  {
+   "id": "AP7",
+   "tanda": "AP",
+   "nombre": "Correo a domicilio de punta a punta: pide Correo a su casa en Salto, guardar_entrega lo acepta y Mabel pide los $210; paga total + $210 y quedan pedido y envío pagos, sin 'te sobraron'",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "me lo mandás por correo uruguayo a mi casa? Calle Inventada 55, Salto. A nombre de Ana Prueba"
+    },
+    {
+     "texto": "dale",
+     "comprobante": {
+      "monto": 1710
+     }
+    }
+   ],
+   "espera": {
+    "herramienta": [
+     "guardar_entrega",
+     "marcar_pagado"
+    ],
+    "contiene": [
+     "(?i)correo"
+    ],
+    "no_contiene": [
+     "(?i)sobraron",
+     "(?i)solo se manda por DAC"
+    ]
+   }
   }
  ]
 }
