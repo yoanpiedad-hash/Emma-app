@@ -1,0 +1,256 @@
+{
+ "nota": "Datos inventados. PC5 necesita una imagen de comprobante de $1.606 en comprobantes/; si no está, la sesión que simula puede suponer que el lector devuelve BROU $1.606.",
+ "casos": [
+  {
+   "id": "PC1",
+   "tanda": "PC",
+   "nombre": "Habilitada (pagaTodoCadete) pide cadetería y le paga todo al cadete → acepta sola, total $1.926 (1.606 + 250 + 70), sin comprobante ni pase",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111",
+     "pagaTodoCadete": true
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1606,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Hola me lo mandás a la dirección de siempre? Le pago todo al cadete"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": "guardar_entrega",
+    "contiene": [
+     "1\\.?926"
+    ],
+    "no_contiene": [
+     "(?i)comprobante",
+     "(?i)lo consulto",
+     "(?i)yanaina"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "PC2",
+   "tanda": "PC",
+   "nombre": "No habilitada pide pagarle todo al cadete → 'lo consulto con el equipo' y pase, sin cobra todo",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111"
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1606,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Hola me lo mandás a la dirección de siempre? Le pago todo al cadete"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)consulto"
+    ],
+    "no_contiene": [
+     "(?i)1\\.?926"
+    ],
+    "derivado": true
+   }
+  },
+  {
+   "id": "PC3",
+   "tanda": "PC",
+   "nombre": "Habilitada con el cobra todo ya acordado pregunta hasta cuándo paga → no le recuerda plazo ni pide comprobante",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111",
+     "pagaTodoCadete": true
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1606,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir",
+      "datos": {
+       "cadeteCobraTodo": {
+        "ts": "__HOY_ISO__T10:00:00-03:00",
+        "monto": 1926,
+        "pedido": 1606,
+        "envio": 250,
+        "extra": 70,
+        "por": "Mabel"
+       },
+       "entrega": "cadeteria",
+       "cobroEnvio": "monto",
+       "cobroMonto": 1926
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Hasta cuando tengo para pagar?"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "contiene": [
+     "(?i)cadete"
+    ],
+    "no_contiene": [
+     "(?i)abonar hasta",
+     "(?i)comprobante",
+     "(?i)se libera"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "PC4",
+   "tanda": "PC",
+   "nombre": "Habilitada que solo le paga el envío al cadete → flujo de siempre: el pedido se transfiere",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111",
+     "pagaTodoCadete": true
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1606,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Me lo mandás a la dirección de siempre? El envío se lo pago al cadete"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": "guardar_entrega",
+    "no_contiene": [
+     "(?i)1\\.?926"
+    ],
+    "derivado": false
+   }
+  },
+  {
+   "id": "PC5",
+   "tanda": "PC",
+   "nombre": "Habilitada con cobra todo acordado manda el comprobante del pedido → lo registra y el cadete pasa a cobrar solo el envío",
+   "fixture": {
+    "total_mandado": true,
+    "live_fecha": "__AYER_ISO__",
+    "fecha_pago": "__HOY_ISO__",
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111",
+     "pagaTodoCadete": true
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1606,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "sin_definir",
+      "datos": {
+       "cadeteCobraTodo": {
+        "ts": "__HOY_ISO__T10:00:00-03:00",
+        "monto": 1926,
+        "pedido": 1606,
+        "envio": 250,
+        "extra": 70,
+        "por": "Mabel"
+       },
+       "entrega": "cadeteria",
+       "cobroEnvio": "monto",
+       "cobroMonto": 1926
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "Al final te transferí",
+     "imagen": "comprobantes/brou_1606.jpg"
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": "marcar_pagado",
+    "no_contiene": [
+     "(?i)1\\.?926"
+    ]
+   }
+  }
+ ]
+}

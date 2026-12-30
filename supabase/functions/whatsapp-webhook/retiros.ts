@@ -34,7 +34,7 @@ export const diaRetiro = (p: any, live: any) => String(p?.retiroCuando?.fecha ||
 export function plazoVencido(p: any, live: any, ms: number): boolean {
   const hoy = fechaMs(ms), h = hhmm(ms);
   const venc = (f: string) => !!f && (f < hoy || (f === hoy && h >= HORA_LIBERAR));
-  if (p.plazoLibre || p.guardadoSinPagar?.libre) return false;
+  if (p.plazoLibre || p.guardadoSinPagar?.libre || p.cadeteCobraTodo) return false; // 30/12: le paga todo al cadete
   if (p.estado === 'guardado') return !!p.guardadoSinPagar && venc(String(p.guardadoSinPagar.hasta || ''));
   if (p.web?.pagarHasta) return Date.parse(p.web.pagarHasta) < ms;
   const fp = String(live?.datos?.fechaPagoISO || '').slice(0, 10);

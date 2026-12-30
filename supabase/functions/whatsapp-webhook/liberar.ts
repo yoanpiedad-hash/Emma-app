@@ -278,7 +278,7 @@ export async function liberacionContexto(ctx: Ctx, cfg: Record<string, any>, liv
     const ult = await ultimoVivoDe(ids), viejos: { num: number; vivo: string }[] = [], ultimos: number[] = [], ultDet: string[] = [];
     for (const r of abiertos) {
       const p = r.datos || {}, l = lives.get(r.live_id);
-      if (pagado(p) || p.guardadoSinPagar || p.plazoLibre || libreCli || p.esperaPedido) continue;
+      if (pagado(p) || p.guardadoSinPagar || p.plazoLibre || libreCli || p.esperaPedido || p.cadeteCobraTodo) continue; // 30/12: paga todo al cadete
       if (esViejo(l, ult.get(r.clienta_id))) { viejos.push({ num: +p.num, vivo: ddmm(String(l?.fecha || '').slice(0, 10)) }); continue; }
       ultimos.push(+p.num); ultDet.push('#' + p.num + ' de ' + pesos(Math.max(0, calcTotal(p, l) - parcialDe(p))));
       if (l?.fecha && liveActivo && String(l.fecha).slice(0, 10) === liveActivo) continue; // del vivo en curso: todavía puede sumar

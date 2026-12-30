@@ -231,6 +231,7 @@ export async function buscarPedido(ctx: Ctx) {
       ...(p.web ? { pedido_web: true, pagar_hasta: horaPlazoTxt(p.web.pagarHasta), ...(p.web.junto && !p.web.vencido ? { sale_junto_con: p.web.junto.nums, ...(p.web.junto.modo === 'guardado' ? { se_suma_al_guardado: true } : {}) } : {}),...(!pagado(p) && p.estado === 'pendiente' && Date.parse(p.web.pagarHasta) < ahoraMs() ? { plazo_vencido: true, que_hacer_plazo: 'Pedido del catálogo web con el plazo vencido. Si manda el comprobante, registralo normal con marcar_pagado (la ropa sigue apartada hasta que el equipo la libere). Si pregunta si todavía puede pagar o pide más tiempo, no lo prometas: "Bella, el plazo para pagarlo ya venció, lo consulto con Yanaina y te confirma 🫶" y pasá a Yanaina (pago, con_frase_propia).' } : {}) } : {}), ...(pagado(p) && p.estado !== 'enviado' && p.pago?.fecha ? { pagado_el: p.pago.fecha, salida_prevista: salidaDelPedido(p, entregaEf(p, c), c?.datos?.agencia || '', cfg), ...(p.franjaDicha && entregaEf(p, c) === 'cadeteria' && !(salidaDelPedido(p, 'cadeteria', '', cfg) as any)?.vencida ? { franja_ya_dicha: true, si_pregunta_cuando_sale: (() => { const t = saleCuandoTxt(salidaDelPedido(p, 'cadeteria', '', cfg)); return t ? 'Sí bella, sale ' + t + ' 🫶 (corto, sin repetir la franja ni el horario)' : 'Contestá corto, sin repetir la franja ni el horario'; })() } : {}) } : {}), total, detalle_del_total: detalle, estado: p.estado, estado_pago: estadoPago(p, c),
       entrega: (p.entrega && p.entrega !== 'sin_definir') ? p.entrega : 'sin_definir', confirmado: !!p.confirmado, guardado_sin_pagar_hasta: libre ? null : (p.guardadoSinPagar?.hasta || null), paga_al_retirar: !!p.pagaAlRetirar, ...(p.horarioEnvio ? { horario_de_este_envio: p.horarioEnvio } : {}), // 26/11 (caso #17): sin suponer agencia por la ficha
       cadeteria_cobra_el_cadete: p.entrega === 'cadeteria' ? (p.cobroEnvio === 'pago' ? 0 : p.cobroEnvio === 'monto' ? (+p.cobroMonto || 0) : tar) : null,
+      ...(p.cadeteCobraTodo && !pagado(p) ? { paga_todo_al_cadete: p.cadeteCobraTodo.monto, que_decir_del_pago: 'Quedó acordado que le paga todo al cadete al recibir ($' + p.cadeteCobraTodo.monto + ' con envío y cobro): NO le pidas comprobante ni le recuerdes plazo de pago. Si quiere transferir igual, registralo normal con marcar_pagado.', ...(p.entrega === 'cadeteria' && !libre ? { salida_prevista: salidaPrevista('cadeteria', '', String(p.cadeteCobraTodo.ts), cfg) } : {}) } : {}),
       en_cobro_agrupado: cobros.find((k) => (k.datos.pedidos || []).includes(r.id))?.id || null,
     };
   });
@@ -316,7 +317,7 @@ export async function buscarPedido(ctx: Ctx) {
     ...(como_la_otra_vez_no ? { como_la_otra_vez_no } : {}),
     clienta_encontrada: !!c,
     nota_de_la_clienta: c?.datos?.notaMabel || '',
-    datos_guardados: c ? { direccion: c.datos.direccion || '', barrio: c.datos.barrio || '', agencia: c.datos.agencia || '', ciudad: c.datos.ciudad || '', departamento: c.datos.depto || '', nombre_envio: c.datos.nombreEnvio || '', ci: c.datos.ci || '', nota_cadete: c.datos.notaCadete || '', horario_preferencia: c.datos.horarioPref || '', otras_direcciones: (c.datos.direcciones || []).filter((x: any) => normD(x.direccion) !== normD(c.datos.direccion)).map((x: any) => ({ direccion: x.direccion, barrio: x.barrio || '', etiqueta: x.etiqueta || '' })), puede_guardar_sin_pagar: !!c.datos.puedeGuardarSinPagar } : null,
+    datos_guardados: c ? { direccion: c.datos.direccion || '', barrio: c.datos.barrio || '', agencia: c.datos.agencia || '', ciudad: c.datos.ciudad || '', departamento: c.datos.depto || '', nombre_envio: c.datos.nombreEnvio || '', ci: c.datos.ci || '', nota_cadete: c.datos.notaCadete || '', horario_preferencia: c.datos.horarioPref || '', otras_direcciones: (c.datos.direcciones || []).filter((x: any) => normD(x.direccion) !== normD(c.datos.direccion)).map((x: any) => ({ direccion: x.direccion, barrio: x.barrio || '', etiqueta: x.etiqueta || '' })), puede_guardar_sin_pagar: !!c.datos.puedeGuardarSinPagar, ...(c.datos.pagaTodoCadete ? { paga_todo_al_cadete: true, cadete_cobra_extra: extraCobroCadete(cfg) } : {}) } : null,
     ...(c && num(c.datos.saldoFavor) > 0 ? { saldo_a_favor: num(c.datos.saldoFavor), ...(c.datos.saldoVence ? { saldo_vence: c.datos.saldoVence } : {}) } : {}), // 20/11 (D-10)
     pedidos_abiertos: pedidos,
     a_transferir,
@@ -365,7 +366,7 @@ const fechaNuevo = (r: any, live: any) => String(r.datos?.fechas?.creado || live
 export function nuevoVencido(r: any, live: any) {
   const p = r?.datos;
   if (!r || r.borrado || !p || p.estado === 'liberado') return true;
-  if (pagado(p) || p.estado !== 'pendiente') return false;
+  if (pagado(p) || p.estado !== 'pendiente' || p.cadeteCobraTodo) return false; // 30/12: paga todo al cadete
   if (p.web?.pagarHasta) return Date.now() >= Date.parse(p.web.pagarHasta);
   const fp = String(live?.datos?.fechaPagoISO || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(fp)) return false;
   const lim = sumar1(fp), hoy = hoyUY(), h = +new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).format(new Date());
@@ -931,6 +932,18 @@ export async function actualizarNota(ctx: Ctx, texto: string) {
 // ─── marcar_pagado ───────────────────────────────────────────────
 // ─── 10/12 (caso #15): comprobantes leídos al llegar, pagos en partes y pago en espera ───────────────
 /** Lo que ya pagó en partes este pedido (filas de pagos con parcial: true). */
+/** 30/12 (Yoan, Auditoría "paga al cadete = clientas habilitadas en ficha"): la clienta habilitada (ficha pagaTodoCadete) le paga
+ *  todo al cadete al recibir (pedido + envío + extra de cobro). p.cadeteCobraTodo = { ts, monto, pedido, envio, extra }. Si después
+ *  paga por transferencia, se suelta: el cadete vuelve a cobrar solo el envío. */
+export const AVISO_COBRA_TODO = '🛵 Cadetería cobra todo';
+export const extraCobroCadete = (cfg: any) => { const v = cfg?.extraCobroCadete; return v == null || v === '' ? 70 : Math.max(0, +v || 0); };
+export function soltarCobraTodo(p: any) {
+  if (!p?.cadeteCobraTodo) return;
+  delete p.cadeteCobraTodo;
+  if (p.cobroEnvio === 'monto') { p.cobroEnvio = 'cobrar'; p.cobroMonto = 0; }
+  const av = String(p.avisoDespacho || '').split(' · ').map((t: string) => t.trim()).filter((t: string) => t && !t.startsWith(AVISO_COBRA_TODO)).join(' · ');
+  if (av) p.avisoDespacho = av; else delete p.avisoDespacho;
+}
 export const parcialDe = (p: any) => (Array.isArray(p?.pagosParciales) ? p.pagosParciales : []).reduce((s: number, x: any) => s + (+x?.monto || 0), 0);
 /** Con varios comprobantes en el mismo turno, cada marcar_pagado usa el que corresponde a su monto (lectura al llegar) y no repite. */
 function elegirComprobante(ctx: Ctx, monto: number) {
@@ -1200,7 +1213,7 @@ async function completarParciales(r0: any) {
     if (!gs?.length) return;
     for (const g of gs) { const { error } = await sb.from('pagos').update({ datos: { ...g.datos, parcial: false } }).eq('id', g.id); if (error) throw new Error(error.message); }
     const u = [...gs].sort((a: any, b: any) => String(a.fecha).localeCompare(String(b.fecha))).pop();
-    p.pago = { id: u.id, cuenta: [...new Set(gs.map((g: any) => g.cuenta))].join(' + '), fecha: u.fecha };
+    p.pago = { id: u.id, cuenta: [...new Set(gs.map((g: any) => g.cuenta))].join(' + '), fecha: u.fecha }; soltarCobraTodo(p);
     delete p.pagosParciales;
     if (p.estado === 'pendiente') { p.estado = 'listo'; p.fechas = { ...(p.fechas || {}), listo: hoyUY() }; }
     await guardarPedido(r, p);
@@ -1434,7 +1447,7 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     const gs: any[] = [];
     for (const r of orden) {
       const p = JSON.parse(JSON.stringify(r.datos)); const g: any = { id: uid('g'), pedidoId: p.id, clienteId: p.clienteId, cuenta, medio: medioDe(cuenta), monto: calcTotal(p, lives.get(r.live_id)), fecha: ahora, origen: cobro ? 'cobro' : 'mabel', antes: p.estado };
-      p.pago = { id: g.id, cuenta, fecha: ahora };
+      p.pago = { id: g.id, cuenta, fecha: ahora }; soltarCobraTodo(p);
       if (p.estado === 'pendiente') {
         p.fechas = p.fechas || {};
         // 23/11: lo del catálogo que se sumó a un pedido guardado queda guardado con él (sale cuando lo levante)
@@ -1699,6 +1712,13 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
   let envioASaldo = 0;
   if (tipo !== 'cadeteria') for (const r of objetivo) { const p0 = r.datos; if (p0.entrega === 'cadeteria' && p0.cobroEnvio === 'pago' && p0.pago) { envioASaldo = tar; break; } }
   const cambio = !!a.con_cambio, tarE = cambio ? Math.round(tar * 1.5) : tar; // 4/11: si el cadete además lleva/retira un cambio, cobra un envío y medio
+  // 30/12: pagarle todo al cadete, solo clientas habilitadas en la ficha (pagaTodoCadete). Sigue si ya estaba acordado, salvo cobra_todo=false.
+  const habCadete = !!ctx.clienta?.datos?.pagaTodoCadete;
+  if (tipo === 'cadeteria' && a.cobra_todo === true && !habCadete) return { no_habilitada: true, que_hacer: 'Esta clienta NO está habilitada para pagarle todo al cadete y no se cargó nada. Decile "Dale bella, lo consulto con el equipo y te confirma 🫶" y pasá con derivar_a_yanaina (pago, con_frase_propia=true) con "Pide pagarle todo a la cadetería: autorizar".' };
+  const sinPagarCT = objetivo.filter((r) => !pagado(r.datos));
+  const deudaCT = sinPagarCT.reduce((t, r) => t + Math.max(0, calcTotal(r.datos, lives.get(r.live_id)) - parcialDe(r.datos)), 0);
+  const cobraTodo = tipo === 'cadeteria' && habCadete && deudaCT > 0 && a.cobra_todo !== false && (a.cobra_todo === true || sinPagarCT.some((r) => r.datos.cadeteCobraTodo));
+  const extraCT = extraCobroCadete(cfg), montoCT = cobraTodo ? deudaCT + tarE + extraCT : 0;
   const pedido_x = Math.max(0, Math.min(tarE, Math.round(num(a.envio_transferido))));
   // 21/11 (MAI-01): el envío cuenta como transferido solo si sobra en un pago ya registrado (lo de más del pago, o lo que ya se le había asignado al envío).
   // Sin pago registrado, o si el pago vino justo, el cadete cobra la tarifa: decirlo no alcanza.
@@ -1771,6 +1791,7 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
         p.notas = p.notas ? String(p.notas) + '\n' + n : n; marcarNotaMabel(p, n);
       }
       if (tipo !== 'cadeteria' && envioASaldo) { delete p.cobroEnvio; delete p.cobroMonto; if (p.pago) p.pago.conEnvio = false; }
+      if (tipo !== 'cadeteria') soltarCobraTodo(p); // 30/12
       { // aviso de Despacho por el barrio: se pone si falta y se saca cuando se completa o cambia la entrega
         const partes = String(p.avisoDespacho || '').split(' · ').map((t: string) => t.trim()).filter((t: string) => t && t !== AVISO_BARRIO && t !== AVISO_NOMBRE && !(t === AVISO_TRANSFIERE && (tipo !== 'cadeteria' || xa > 0 || x > 0 || (s(a.envio_transferido) !== '' && pedido_x === 0))));
         if (tipo === 'cadeteria' && vaATransferir && !partes.includes(AVISO_TRANSFIERE)) partes.push(AVISO_TRANSFIERE);
@@ -1788,6 +1809,14 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
         p.tipoEnvio = p.tipoEnvio || 'comun';
         const xp = Math.max(x, xa);
         if (xp >= tarE) { p.cobroEnvio = 'pago'; p.cobroMonto = 0; } else if (xp > 0 || cambio) { p.cobroEnvio = 'monto'; p.cobroMonto = tarE - xp; } else { p.cobroEnvio = 'cobrar'; p.cobroMonto = 0; }
+        // 30/12: cobra todo → el mismo monto en todos los pedidos del viaje (la app toma el mayor) y aviso de Despacho
+        if (cobraTodo) {
+          p.cobroEnvio = 'monto'; p.cobroMonto = montoCT;
+          p.cadeteCobraTodo = { ts: p.cadeteCobraTodo?.ts || new Date().toISOString(), monto: montoCT, pedido: deudaCT, envio: tarE, extra: extraCT, por: 'Mabel' };
+          const partes = String(p.avisoDespacho || '').split(' · ').map((t: string) => t.trim()).filter((t: string) => t && !t.startsWith(AVISO_COBRA_TODO));
+          partes.unshift(AVISO_COBRA_TODO + ' $' + montoCT + ' (pedido $' + deudaCT + ' + envío $' + tarE + ' + cobro $' + extraCT + ')');
+          p.avisoDespacho = partes.join(' · ').slice(0, 200);
+        } else if (p.cadeteCobraTodo) { const keep = { cobroEnvio: p.cobroEnvio, cobroMonto: p.cobroMonto }; soltarCobraTodo(p); p.cobroEnvio = keep.cobroEnvio; p.cobroMonto = keep.cobroMonto; }
         if (cambio) { const n = '🔄 Con cambio: el cadete cobra un envío y medio ($' + tarE + ')'; if (!String(p.notas || '').includes('Con cambio')) { p.notas = p.notas ? String(p.notas) + '\n' + n : n; marcarNotaMabel(p, n); } }
         if (p.pago && x > 0) p.pago.conEnvio = x >= tarE;
       }
@@ -1814,7 +1843,8 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
   const pagosF = objetivo.map((r) => r.datos).filter((p: any) => pagado(p) && p.pago?.fecha).map((p: any) => String(p.pago.fecha)).sort();
   // 11/12: lo que sale de Guardado (o un pago viejo) sale con el próximo corte desde ahora, no desde la fecha del pago.
   // 29/12: si la cadetería se cargó recién (después del pago), la salida cuenta desde ahora.
-  let salC: any = tipo === 'cadeteria' && pagosF.length === objetivo.length && pagosF.length ? salidaPrevista('cadeteria', '', salenDeGuardado.size || cargoCadeteAhora ? new Date().toISOString() : pagosF[pagosF.length - 1], cfg) : null;
+  // 30/12: cobra todo (sin pago): sale con el corte de las 20 contado desde ahora, cuando quedó acordado.
+  let salC: any = cobraTodo ? salidaPrevista('cadeteria', '', new Date().toISOString(), cfg) : tipo === 'cadeteria' && pagosF.length === objetivo.length && pagosF.length ? salidaPrevista('cadeteria', '', salenDeGuardado.size || cargoCadeteAhora ? new Date().toISOString() : pagosF[pagosF.length - 1], cfg) : null;
   if (salC?.iso && salC.iso < hoyUY()) salC = salidaPrevista('cadeteria', '', new Date().toISOString(), cfg);
   const saleTxt = saleCuandoTxt(salC);
   const frC = dic && tipo === 'cadeteria' ? (saleTxt ? 'Sale ' + saleTxt + ' y la cadetería' : 'La cadetería') + ' entrega de ' + franjaTxt(zonaC as any, (salC as any)?.iso || '') + ', sin horario puntual: fijate que haya alguien para recibir 🚚' : 'La cadetería te manda un WhatsApp para confirmar la entrega 🚚';
@@ -1831,9 +1861,10 @@ export async function guardarEntrega(ctx: Ctx, a: any) {
     ok: true, tipo, pedidos: objetivo.map((r) => r.datos.num), ...hint, ...(nombreEsUsuario ? { nombre_es_usuario: 'Eso es su usuario de TikTok, no un nombre: no lo uses como nombre de quien recibe.' } : {}),
     ...(salenDeGuardado.size ? { salen_de_guardado: objetivo.filter((r) => salenDeGuardado.has(r.id)).map((r) => r.datos.num) } : {}),
     ...(retenidos.length ? { siguen_guardados: retenidos.map(({ r }) => r.datos.num), que_hacer_guardados: 'Esos pedidos siguen guardados esperando a propósito (a otro pedido o al próximo vivo): NO le digas que salen; si pregunta, "lo reviso con el equipo y te confirmo". El equipo ya quedó avisado.' } : {}),
-    ...(cadete !== null ? { el_cadete_cobra: cadete } : {}),
+    ...(cadete !== null ? { el_cadete_cobra: cobraTodo ? montoCT : cadete } : {}),
+    ...(cobraTodo ? { cobra_todo: { total: montoCT, pedido: deudaCT, envio: tarE, cobro: extraCT }, que_hacer_cobro: `Queda acordado: le paga TODO al cadete al recibir, $${montoCT} (pedido $${deudaCT} + envío $${tarE} + $${extraCT} del cobro). Decile el total con ese desglose después del mensaje_de_cierre, y cómo pagarle: efectivo justo o transferencia mostrándole el comprobante al cadete. NO le pidas comprobante, no le recuerdes plazo de pago y no la pases a Yanaina.` } : {}),
     ...(sobraChico ? { sobra_del_pago: sobraChico, que_hacer_sobra: `De su pago le sobraron $${sobraChico}. Ofrecele usarlos para la cadetería y pagar solo $${tarE - sobraChico} del envío. Si dice que sí, volvé a guardar la entrega igual pero con envio_transferido=${sobraChico}. Si no, le quedan a favor.` } : {}),
-    ...(envioNoFigura ? { envio_no_figura_en_el_pago: true, que_hacer_envio: vaATransferir && sinPagarObj.length ? `Va a transferir el envío junto con el pedido: queda pendiente de transferencia. NO le digas que el cadete cobra. Decile que transfiera $${totalSinPagar + (cadete || 0)} en total (pedido + envío) y que mande el comprobante.` : !vaATransferir ? `En lo que ya pagó hay solo $${Math.max(x, xa)} para el envío: el cadete cobra $${cadete}. Decile cuánto le cobra el cadete, sin discutir.` : `Dijo que el envío lo transfiere y todavía no llegó ese comprobante: queda pendiente de transferencia. NO le digas que el cadete cobra. Decile "Dale bella, cuando transfieras los $${cadete} mandame el comprobante" (si dice que ya lo transfirió, pedile la captura). Cuando llegue el comprobante, registralo con marcar_pagado: queda pago el envío. No la pases a Yanaina.` } : {}),
+    ...(envioNoFigura && !cobraTodo ? { envio_no_figura_en_el_pago: true, que_hacer_envio: vaATransferir && sinPagarObj.length ? `Va a transferir el envío junto con el pedido: queda pendiente de transferencia. NO le digas que el cadete cobra. Decile que transfiera $${totalSinPagar + (cadete || 0)} en total (pedido + envío) y que mande el comprobante.` : !vaATransferir ? `En lo que ya pagó hay solo $${Math.max(x, xa)} para el envío: el cadete cobra $${cadete}. Decile cuánto le cobra el cadete, sin discutir.` : `Dijo que el envío lo transfiere y todavía no llegó ese comprobante: queda pendiente de transferencia. NO le digas que el cadete cobra. Decile "Dale bella, cuando transfieras los $${cadete} mandame el comprobante" (si dice que ya lo transfirió, pedile la captura). Cuando llegue el comprobante, registralo con marcar_pagado: queda pago el envío. No la pases a Yanaina.` } : {}),
     ...(tipo === 'retiro' ? { paga_al_retirar: objetivo.some((r) => !pagado(r.datos)) } : {}),
     ...(telMal ? { telefono_dudoso: true, que_hacer_telefono: 'El teléfono de la ficha no parece un celular válido y la cadetería lo necesita: preguntale a qué celular la llama el cadete y pasá a Yanaina (entrega) con el número.' } : {}),
     ...(dic && tipo === 'cadeteria' ? { franja_de_la_zona: franjaTxt(zonaC as any) } : {}),
@@ -2516,6 +2547,7 @@ export const HERRAMIENTAS = [
     tipo: { type: 'string', enum: ['retiro', 'cadeteria', 'agencia'] },
     direccion: { type: 'string', description: 'Calle y número, esquina o manzana y solar, siempre que la diga (cadetería y DAC a domicilio: obligatoria; agencia: si la dio). No la pongas solo en nota_interna' }, barrio: { type: 'string', description: 'Barrio tal como lo dijo' }, barrio_desconocido: { type: 'boolean', description: 'true si dijo que no sabe el barrio: no se le pregunta más (el barrio no es obligatorio)' },
     nota_cadete: { type: 'string', description: 'Cadetería: solo datos fijos para llegar (timbre, portón, apto) que dijo en esta charla. Nunca el horario ni lo que ya figura en datos_guardados' }, horario_envio: { type: 'string', description: 'Cadetería: horario para ESTE envío, solo si lo dijo o confirmó en esta charla (ej. "No hay quien reciba de 17 a 20"). Queda guardado como horario de preferencia' }, sin_horario: { type: 'boolean', description: 'Cadetería: true si dijo que ya no tiene restricción de horario (se borra el guardado)' }, sin_numero_de_puerta: { type: 'boolean', description: 'Cadetería: true solo si la casa no tiene número de puerta; entonces nota_cadete lleva cómo llegar (frente a qué, color de la casa…)' }, confirma_fuera_de_franja: { type: 'boolean', description: 'Cadetería: true solo si guardar_entrega devolvió horario_fuera_de_franja y la clienta insiste en esa dirección con ese horario igual' }, nota_interna: { type: 'string', description: 'Nota para el equipo sobre este pedido (no la ve el cadete)' }, etiqueta: { type: 'string', description: 'Cadetería: casa, trabajo, mamá… si lo dijo' }, con_cambio: { type: 'boolean', description: 'Cadetería: true si el cadete además lleva o retira un cambio' },
+    cobra_todo: { type: 'boolean', description: 'Cadetería: true si la clienta habilitada (datos_guardados.paga_todo_al_cadete de buscar_pedido) dice que le paga todo al cadete al recibir (pedido + envío). false si cambia y lo va a transferir. Si no está habilitada, no lo mandes' },
     envio_transferido: { type: 'number', description: 'Cadetería: el envío que transfirió o dice que va a transferir (la tarifa); 0 si elige pagárselo al cadete. Cuenta como pago si sobra en un pago registrado o si ya pagó el envío aparte; si no, queda pendiente de transferencia' },
     agencia: { type: 'string' }, ciudad: { type: 'string', description: 'Agencia: ciudad o localidad tal como la dijo' }, departamento: { type: 'string', description: 'Agencia: solo si la clienta lo dijo. Si no lo dijo, no lo pongas: la herramienta lo saca de la lista de localidades o te dice qué confirmar. Si lo cambia, se reemplaza toda la dirección anterior' }, modo: { type: 'string', enum: ['agencia', 'domicilio'], description: 'Agencia: domicilio si pide DAC a su casa ("a mi casa", "a domicilio", "a mi dirección") o da su dirección sin nombrar una agencia y confirma que es a su casa; agencia si la retira en la agencia. Sin decirlo, no lo pongas' }, referencia: { type: 'string', description: 'DAC a domicilio: cómo llegar ("atrás del aeropuerto", "casa verde"), si la dio. Opcional' }, confirma_departamento: { type: 'boolean', description: 'Solo true si guardar_entrega te pidió confirmar la localidad y la clienta dijo que sí (o insistió en lo suyo)' }, ci: { type: 'string', description: 'C.I. de quien retira en la agencia' },
     confirma_agencia: { type: 'boolean', description: 'Solo true si guardar_entrega devolvió no_cierra y la clienta confirmó que lo quiere por agencia' },

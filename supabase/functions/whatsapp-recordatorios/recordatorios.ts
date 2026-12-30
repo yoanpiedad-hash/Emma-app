@@ -90,6 +90,7 @@ export async function colaRecordatorio(t: number, A: Record<string, string>, hoy
     const ep = estadoPago(p, c);
     if (ep === 'guardado_sin_pagar' && (!p.guardadoSinPagar?.hasta || p.guardadoSinPagar.hasta >= hoy)) { afuera.guardados++; continue; }
     if (p.plazoLibre || c?.datos?.plazoLibre) { afuera.plazoLibre++; continue; }
+    if (p.cadeteCobraTodo) { afuera.plazoLibre++; continue; } // 30/12: le paga todo al cadete al recibir
     if (p[campo]) { afuera.yaMandado++; continue; }
     const tel = String(c?.datos?.tel || ''), tk = telKeyDe(tel);
     if (tk.length !== 8) { afuera.sinTel++; continue; }
