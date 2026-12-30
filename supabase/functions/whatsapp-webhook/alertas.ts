@@ -154,6 +154,22 @@ async function abiertosTxt(cids: string[]): Promise<{ txt: string; filas: any[] 
   return { txt, filas };
 }
 
+/** 30/12 (prueba final): la diferencia de un pase de pago con los datos de sus pedidos: lo que debe (total menos lo ya pagado a cuenta) contra el
+ *  monto que mandó (el primero que nombra el motivo). Si no debe nada o no hay monto, se usa lo que dice el motivo (faltan/sobran o dos montos). */
+async function difConPedidos(filas: any[], mot: string): Promise<number> {
+  const delTexto = difPago(mot);
+  try {
+    const m = String(mot).match(/\$\s?([\d.]+)/); const mandado = m ? +m[1].replace(/\./g, '') || 0 : 0;
+    const sinPagar = filas.filter((r: any) => !pagado(r.datos || {}));
+    if (!mandado || !sinPagar.length) return delTexto;
+    await cargarModelos(sinPagar);
+    const { data: ls } = await sb.from('lives').select('id,nombre,fecha,datos').in('id', [...new Set(sinPagar.map((r: any) => r.live_id))]);
+    const lv = new Map((ls || []).map((l: any) => [l.id, l]));
+    const debe = sinPagar.reduce((t: number, r: any) => t + Math.max(0, calcTotal(r.datos, lv.get(r.live_id)) - parcialDe(r.datos)), 0);
+    return debe > 0 ? Math.max(delTexto, Math.abs(debe - mandado)) : delTexto;
+  } catch (_) { return delTexto; }
+}
+
 /** Modo limpieza: ¿todos esos pedidos son de vivos anteriores al 09/12? (entonces no se alerta por pagos). */
 async function soloViejos(filas: any[]): Promise<boolean> {
   if (!filas.length || (await leerConfig()).modoLimpieza === false) return false;
@@ -189,7 +205,7 @@ export async function alertaDerivado(telKey: string, c: any, motivo: string, cat
     await alertarEquipo(clave, texto, { tk: telKey, tipo: 'entrega', dv: dvId, categoria, inmediata, pl: nums ? [nums, nom, 'entrega para mañana: ' + mot.slice(0, 200) + '. Falta cargar'] : null });
   } else {
     if (await soloViejos(filas.filter((r: any) => !pagado(r.datos || {})))) return;
-    await alertarEquipo(clave, `💳 Pago para revisar: ${nom}${txt ? ' ' + txt : ''}. ${String(motivo).replace(/\s+/g, ' ').trim().replace(/\.$/, '')}.`, { tk: telKey, tipo: 'pago', dv: dvId, categoria, ...(difPago(mot) > 500 ? { inmediata: true } : { sinAviso: true }), pl: nums ? [nums, nom, 'pago para revisar: ' + mot.slice(0, 200)] : null }); // 30/12 (8.1): no cierra por más de $500 = en el momento
+    await alertarEquipo(clave, `💳 Pago para revisar: ${nom}${txt ? ' ' + txt : ''}. ${String(motivo).replace(/\s+/g, ' ').trim().replace(/\.$/, '')}.`, { tk: telKey, tipo: 'pago', dv: dvId, categoria, ...((await difConPedidos(filas, mot)) > 500 ? { inmediata: true } : { sinAviso: true }), pl: nums ? [nums, nom, 'pago para revisar: ' + mot.slice(0, 200)] : null }); // 30/12 (8.1): no cierra por más de $500 = en el momento
   }
 }
 

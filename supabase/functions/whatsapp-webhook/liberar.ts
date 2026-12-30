@@ -306,7 +306,7 @@ export async function liberacionContexto(ctx: Ctx, cfg: Record<string, any>, liv
         hasta = fp === hoy ? 'hoy' : fp === ayerF ? 'ayer' : 'el ' + fp.slice(8, 10) + '/' + fp.slice(5, 7);
         if (!vencido && fp < hoy) ayer = true;
         // si ya avisó que retira (y paga) dentro del plazo, no se le recuerda el pago
-        if (!vencido && p.retiroCuando?.fecha && p.retiroCuando.fecha <= lim) continue; }
+        if (!vencido && p.retiroCuando?.fecha && p.retiroCuando.fecha >= hoy && p.retiroCuando.fecha <= lim) continue; } // 30/12: si el día de retiro ya pasó, se le recuerda
       const falta = Math.max(0, calcTotal(p, l) - parcialDe(p));
       if (falta > 0) deben.push({ num: +p.num, falta, vencido, hasta, ayer });
     }
