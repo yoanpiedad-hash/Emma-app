@@ -4,7 +4,8 @@
 // · Mabel lo anota al pasar el cambio a Yanaina ("Cambio: pedido #N, <prenda>, devuelve por <tienda|cadete|agencia>").
 // · Ticket del envío (interior): herramienta cambio_ticket_envio → "en camino" + aviso al equipo.
 // · La app (pestaña Cambios) marca "llegó" y "concretado" (suma el saldo a favor). El repaso avisa al equipo y a la clienta.
-import { sb, guardarClienta, conReintento, type Ctx } from './tools.ts';
+import { sb, guardarClienta, conReintento, leerConfig, tarifaDe, hoyUY, diaSalidaCadete, type Ctx } from './tools.ts';
+import { diaTxt } from './grisal.ts';
 import { alertarEquipo } from './alertas.ts';
 import { leerAjustes, api, ultimaEntrada } from './envios.ts';
 import { registrarDerivado } from './tools.ts';
@@ -69,28 +70,43 @@ export async function cambioTicket(ctx: Ctx, a: any = {}) {
   return { ok: true, en_camino: true, que_hacer: 'Decile corto: "Recibido bella 🫶 Cuando llegue la prenda, el equipo la revisa y te confirma." No le prometas saldo ni la pases a Yanaina.' };
 }
 
-// ─── 30/12 (Yoan): cambio por cadetería en Montevideo, como en el interior ───
-// La clienta confirma que quiere que la cadetería pase a buscar la prenda. Queda anotado en el cambio (retiroCadete) para que el equipo
-// lo cargue en la planilla de Grisal ("Emma Ind. envios": Enviotipo "Retiro" y "Retiro" en Detalles) desde la pestaña Cambios de la app.
-// Mabel NO escribe en la planilla: hoy los envíos se cargan a mano y así no se carga dos veces ni marca una salida de pedido.
-// Cobro: Config cambioRetiroCobro = { texto } (lo que Mabel le dice de cómo se paga). Sin valor: "el equipo te confirma cómo se paga".
+// ─── 30/12 (Yoan): cambio por cadetería en Montevideo, como en el interior y planificado como una cadetería común ───
+// La clienta confirma que quiere que la cadetería pase a buscar la prenda y elige cómo paga el envío (tarifa de la cadetería común):
+// se lo paga al cadete cuando pasa, o lo transfiere antes (marcar_pagado lo toma como envío del retiro, no como pago de un pedido).
+// Día previsto: confirmado antes de las 9, ese día; si no, el siguiente día con cadetería (sin domingos, 25/12, 1/1 ni días sin salida).
+// No corre el corte de las 20. Queda anotado en el cambio (retiroCadete) para que el equipo lo cargue en la planilla de Grisal
+// ("Emma Ind. envios": Enviotipo "Retiro", "Retiro" en Detalles) desde la pestaña Cambios. Mabel NO escribe en la planilla.
 export const HERR_CAMBIO_RETIRO = {
   name: 'cambio_retiro_cadete',
-  description: 'Montevideo: la clienta confirmó que quiere que la cadetería pase a buscar la prenda del cambio. Anota el retiro para que el equipo lo cargue en Grisal y devuelve la frase. Llamala solo con su sí y con la dirección (de datos_guardados o la que dio).',
+  description: 'Montevideo: la clienta confirmó que quiere que la cadetería pase a buscar la prenda del cambio y eligió cómo paga el envío. Anota el retiro con su día previsto para que el equipo lo cargue en Grisal y devuelve la frase. Llamala solo con su sí, la forma de pago y la dirección (de datos_guardados o la que dio).',
   input_schema: { type: 'object', properties: {
+    pago: { type: 'string', enum: ['cadete', 'transferencia'], description: 'cadete = le paga el envío al cadete cuando pasa · transferencia = lo transfiere antes' },
     numero: { type: 'number', description: 'Número del pedido del cambio, si lo sabés' },
     direccion: { type: 'string', description: 'Calle y número donde pasa la cadetería, si la dio en esta charla (si no, se usa la de su ficha)' },
     barrio: { type: 'string', description: 'Barrio, si lo dio' },
     nota_cadete: { type: 'string', description: 'Esquina, apto, cómo llegar, si lo dijo' },
-  } },
+  }, required: ['pago'] },
 };
 
 export async function cambioRetiroCadete(ctx: Ctx, a: any = {}) {
   const cid = ctx.clienta?.id;
   if (!cid) return { ok: false, que_hacer: 'No encontré su ficha: pasá a Yanaina (cambio) en silencio con "Quiere que la cadetería pase a buscar un cambio".' };
+  const cfg = await leerConfig(), tar = tarifaDe(cfg);
+  const pago = a.pago === 'transferencia' ? 'transferencia' : a.pago === 'cadete' ? 'cadete' : '';
+  if (pago === 'cadete' && (cfg.cambioRetiro || {}).cobraAlLevantar === false) return { ok: false, falta: 'pago', que_hacer: `Por ahora el envío del retiro se transfiere antes: decile "El envío del retiro ($${tar}) lo transferís antes, bella 🫶" y, cuando diga que sí, llamá cambio_retiro_cadete con pago transferencia.` };
+  if (!pago) return { ok: false, falta: 'pago', que_hacer: `Preguntale cómo paga el envío del retiro ($${tar}), como en una cadetería común: "¿Le pagás los $${tar} al cadete cuando pasa o los transferís antes?". Con su respuesta llamá cambio_retiro_cadete otra vez.` };
   const f0 = ctx.clienta?.datos || {};
   const dir = String(a.direccion || f0.direccion || '').trim(), barrio = String(a.barrio || f0.barrio || '').trim();
   if (!dir) return { ok: false, falta: 'direccion', que_hacer: 'Falta la dirección: pedile calle, número y barrio para que pase la cadetería, y después llamá cambio_retiro_cadete otra vez.' };
+  // Lo que falta confirmar con Grisal va en Config cambioRetiro (se ajusta sin tocar código):
+  //   corte ('09:00': confirmado antes, levantan ese día) · avisarGrisal (true: el aviso al equipo pide avisarle a Grisal cada retiro)
+  //   cobraAlLevantar (true: el cadete cobra el envío cuando levanta; false: solo transferencia) · traeMismoDia (true/false/null: si la prenda llega a Emma el mismo día)
+  const cr = (cfg.cambioRetiro && typeof cfg.cambioRetiro === 'object') ? cfg.cambioRetiro : {};
+  const corte = /^\d{2}:\d{2}$/.test(String(cr.corte || '')) ? String(cr.corte) : '09:00';
+  const ahora = new Date().toISOString(), hoy = hoyUY();
+  const horaUY = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Montevideo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+  // mismo cálculo que la cadetería común (diaSalidaCadete: días sin cadetería y sin salida), con el corte de Config
+  const dia = horaUY < corte ? diaSalidaCadete(new Date(hoy + 'T08:00:00-03:00').toISOString(), cfg) : diaSalidaCadete(new Date(hoy + 'T12:00:00-03:00').toISOString(), cfg);
   let hecho: any = null, ya = false;
   await conReintento(async () => {
     const { data: row } = await sb.from('clientas').select('*').eq('id', cid).single();
@@ -98,38 +114,41 @@ export async function cambioRetiroCadete(ctx: Ctx, a: any = {}) {
     const l: any[] = Array.isArray(d.cambiosPend) ? d.cambiosPend : [];
     const abiertos = l.filter((x) => x && x.estado === 'esperando');
     let c = (a.numero ? abiertos.find((x) => x.num === +a.numero) : null) || abiertos.filter((x) => x.via === 'cadete').pop() || abiertos.pop();
-    if (!c) { c = { id: 'cp' + Date.now().toString(36), ...(a.numero ? { num: +a.numero } : {}), prenda: '', via: 'cadete', estado: 'esperando', creado: new Date().toISOString() }; l.push(c); }
+    if (!c) { c = { id: 'cp' + Date.now().toString(36), ...(a.numero ? { num: +a.numero } : {}), prenda: '', via: 'cadete', estado: 'esperando', creado: ahora }; l.push(c); }
     if (c.retiroCadete?.confirmado) { ya = true; hecho = { ...c }; return; } // ya estaba anotado: no se duplica
     c.via = 'cadete';
-    c.retiroCadete = { confirmado: new Date().toISOString(), direccion: dir.slice(0, 120), ...(barrio ? { barrio: barrio.slice(0, 60) } : {}), ...(a.nota_cadete ? { nota: String(a.nota_cadete).slice(0, 160) } : {}), tel: String(f0.tel || '') };
+    c.retiroCadete = { confirmado: ahora, diaPrevisto: dia, pago, monto: tar, direccion: dir.slice(0, 120), ...(barrio ? { barrio: barrio.slice(0, 60) } : {}), ...(a.nota_cadete ? { nota: String(a.nota_cadete).slice(0, 160) } : {}), tel: String(f0.tel || '') };
     d.cambiosPend = l.slice(-30);
     await guardarClienta(row, d);
     if (ctx.clienta) ctx.clienta.datos = d;
     hecho = { ...c };
   });
-  const cobro = String((await leerConfigCambio()).texto || '').trim();
+  const r = hecho.retiroCadete || {};
   const bolsa = 'Dejala en una bolsa cerrada con tu nombre, tu teléfono y "Para Emma Indumentaria" 🫶';
-  const frase = 'Dale bella, queda anotado para que la cadetería pase a buscarla. ' + bolsa + ' ' + (cobro || 'El envío corre por tu cuenta: el equipo te confirma el día y cómo se paga.');
+  const cuando = `Queda para que la cadetería pase a buscarla el ${diaTxt(r.diaPrevisto || dia)}.`;
+  const cobro = r.pago === 'transferencia' ? (r.pagado ? 'El envío ya está pago.' : `Pasame el comprobante de los $${r.monto || tar} del envío cuando lo transfieras.`) : `Los $${r.monto || tar} del envío se los pagás al cadete cuando pasa (efectivo con el monto justo o transferencia mostrándole el comprobante).`;
+  const frase = `Dale bella. ${cuando} ${bolsa} ${cobro}`;
   if (!ya) {
     const det = (hecho.num ? '#' + hecho.num : 'sin número de pedido') + (hecho.prenda ? ', ' + hecho.prenda : '') + ', ' + dir + (barrio ? ' (' + barrio + ')' : '');
-    await alertarEquipo('cambioretiro|' + cid + '|' + hecho.id, `🛵 Retiro de cambio por cadete: ${nombreDe(ctx.clienta)} (${det}). Cargalo en Grisal como "Retiro" desde la pestaña Cambios.`, { tk: ctx.telKey, tipo: 'cambio', inmediata: true }).catch(() => null);
+    const hoyTxt = (r.diaPrevisto || dia) === hoy ? 'HOY ' : '';
+    await alertarEquipo('cambioretiro|' + cid + '|' + hecho.id, `🛵 ${hoyTxt}Retiro de cambio por cadete para el ${diaTxt(r.diaPrevisto || dia)}: ${nombreDe(ctx.clienta)} (${det}), ${r.pago === 'cadete' ? 'cobra $' + (r.monto || tar) + ' el cadete' : 'transfiere el envío'}. Cargalo en Grisal como "Retiro" desde la pestaña Cambios${cr.avisarGrisal ? ' y avisale a Grisal' : ''}.`, { tk: ctx.telKey, tipo: 'cambio', inmediata: true }).catch(() => null);
   }
-  return { ok: true, retiro_anotado: true, ...(ya ? { ya_estaba: true } : {}), mensaje: frase, que_hacer: 'Decile el mensaje tal cual. No prometas día. No la pases a Yanaina (el pase del cambio ya está).' };
-}
-async function leerConfigCambio(): Promise<any> {
-  try { const { data } = await sb.from('config').select('valor').eq('clave', 'cambioRetiroCobro').maybeSingle(); return (data?.valor && typeof data.valor === 'object') ? data.valor : {}; } catch (_) { return {}; }
+  return { ok: true, retiro_anotado: true, dia_previsto: r.diaPrevisto || dia, pago: r.pago, ...(ya ? { ya_estaba: true } : {}), mensaje: frase, que_hacer: 'Decile el mensaje tal cual. No la pases a Yanaina (el pase del cambio ya está).' };
 }
 
-/** Con el pase de un cambio por cadete abierto, si pregunta qué día pasa la cadetería: el día cargado por el equipo, o "el equipo te confirma". */
+/** Con el pase de un cambio por cadete abierto, si pregunta qué día pasa la cadetería. Cargado en Grisal: ese día. Previsto y sin cargar:
+ *  el día previsto mientras no llegó; si ya es ese día (o pasó) y nadie lo marcó cargado, no se afirma: "el equipo te confirma". */
 export const RE_DIA_CADETE = /(qu[eé] d[ií]a|cu[aá]ndo|hoy o ma[nñ]ana|ma[nñ]ana o hoy|a qu[eé] hora)[^?]{0,40}(pasa|pasan|viene|vienen|retira|retiran|buscar|levanta)|(pasa|pasan|viene|vienen)[^?]{0,20}(hoy|ma[nñ]ana)\s*\??/i;
 export function respuestaDiaCambio(cli: any): string | null {
   const l: any[] = Array.isArray(cli?.datos?.cambiosPend) ? cli.datos.cambiosPend : [];
   const c = l.filter((x) => x && x.estado === 'esperando' && x.via === 'cadete').pop();
   if (!c) return null;
-  const dia = String(c.retiroCadete?.dia || '');
-  return /^\d{4}-\d{2}-\d{2}$/.test(dia) ? `Sí bella, la cadetería pasa a buscarla el ${diaTxtC(dia)} 🫶` : 'Bella, el equipo te confirma el día en que pasa la cadetería 🫶';
+  const r = c.retiroCadete || {}, hoy = hoyUY();
+  const ok = (f: any) => /^\d{4}-\d{2}-\d{2}$/.test(String(f || ''));
+  if (r.cargado && ok(r.dia)) return `Sí bella, la cadetería pasa a buscarla el ${diaTxt(r.dia)} 🫶`;
+  if (ok(r.diaPrevisto) && String(r.diaPrevisto) > hoy) return `Está previsto que la cadetería pase a buscarla el ${diaTxt(r.diaPrevisto)}, bella 🫶`;
+  return 'Bella, el equipo te confirma el día en que pasa la cadetería 🫶';
 }
-const diaTxtC = (f: string) => { const d = new Date(f + 'T12:00:00Z'); return ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d.getUTCDay()] + ' ' + d.getUTCDate() + '/' + (d.getUTCMonth() + 1); };
 
 // ─── Repaso: cambios concretados en la app → aviso al equipo y a la clienta ───
 export async function revisarCambios(): Promise<any[]> {

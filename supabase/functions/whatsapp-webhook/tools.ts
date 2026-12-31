@@ -1438,6 +1438,8 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     // 09/12 (punto 11): el mismo comprobante leído dos veces (con otro n° de operación): si ya hay un envío aparte registrado por ese monto, no se registra otro ni se deriva
     const yaEnv = filas.map((r) => r.datos.pagoEnvio).find((pe: any) => pe && Math.abs(num(pe.monto) - monto) <= 2);
     if (!cand.length && yaEnv) return { ok: false, ya_registrado: true, que_hacer: 'Ese pago del envío ya quedó registrado (es el mismo comprobante): decile que ya lo tenemos y que el envío está pago. No lo registres de nuevo ni la pases a Yanaina.' };
+    // 30/12 (Yoan): envío del retiro de un cambio por cadete que eligió transferir: el comprobante es ese envío, no un pago de pedido ni sobrante.
+    if (!cand.length) { const rc = await registrarRetiroCambio(ctx, { cuenta, monto, mp, nota: a.nota, lectura: lecE() }); if (rc) return rc; }
     // 30/12 (prueba): pedido pago que va por Correo a domicilio y manda los $210 aparte: es el envío (decisión del 16/12), no "se paga en destino".
     { const fC = ctx.clienta?.datos || {};
       const corrA = /correo/i.test(String(fC.agencia || '')) && fC.agenciaModo === 'domicilio' ? pagos.filter((r) => r.datos.entrega === 'agencia' && !r.datos.envioCorreoPago) : [];
@@ -1656,6 +1658,33 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
 // 09/12 (Parte B): registra el envío de cadetería que pagó aparte (pedido ya pago). Queda como otro pago del pedido (envio = lo del envío)
 // y el envío pasa a transferido en todos los pedidos que salen juntos (el cadete cobra el mayor de ellos). Retiro → pasa a cadetería.
 /** 30/12 (prueba): el envío por Correo a domicilio ($210) pagado aparte de un pedido ya pago. Fila de pago primero; si un pedido no se guarda, vuelve atrás. */
+/** 30/12 (Yoan): el envío del retiro de un cambio por cadete, transferido antes (retiroCadete.pago = 'transferencia'). Fila de pago soloEnvio
+ *  con cambioRetiro; el retiro queda pago (cobro 0 en la fila de Grisal). Devuelve null si no corresponde (sigue el camino de siempre). */
+async function registrarRetiroCambio(ctx: Ctx, o: { cuenta: string; monto: number; mp: number; nota?: string; lectura: any }) {
+  const cid = ctx.clienta?.id; if (!cid) return null;
+  const l0: any[] = Array.isArray(ctx.clienta?.datos?.cambiosPend) ? ctx.clienta.datos.cambiosPend : [];
+  const c0 = l0.filter((x) => x && x.estado === 'esperando' && x.retiroCadete?.pago === 'transferencia' && !x.retiroCadete?.pagado).pop();
+  if (!c0) return null;
+  const tar = num(c0.retiroCadete.monto) || 250, conMp = esperadoDe(0, tar, o.cuenta, o.mp).total;
+  if (Math.abs(o.monto - tar) > 2 && Math.abs(o.monto - conMp) > 2) return null;
+  const ahora = new Date().toISOString();
+  const g: any = { id: uid('g'), cuenta: o.cuenta, medio: medioDe(o.cuenta), monto: o.monto, fecha: ahora, origen: 'mabel', soloEnvio: true, envio: tar, cambioRetiro: c0.id, esperado: Math.abs(o.monto - tar) <= 2 ? tar : conMp, ajuste: 0, lectura: o.lectura, clienteId: cid };
+  if (o.nota) g.nota = String(o.nota).slice(0, 200);
+  if (ctx.media) { g.comprobante = ctx.media.path; g.sha256 = ctx.media.sha256; (ctx.usados = ctx.usados || []).push(ctx.media.path); }
+  { const { error } = await sb.from('pagos').insert([{ id: g.id, pedido_id: c0.pid || null, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g, borrado: false }]);
+    if (error) throw new Error('No se pudo guardar el pago: ' + error.message); }
+  try {
+    await conReintento(async () => {
+      const { data: row } = await sb.from('clientas').select('*').eq('id', cid).single();
+      const d = JSON.parse(JSON.stringify(row!.datos || {}));
+      const c = (Array.isArray(d.cambiosPend) ? d.cambiosPend : []).find((x: any) => x && x.id === c0.id);
+      if (!c?.retiroCadete) throw new Error('El cambio ya no está');
+      c.retiroCadete.pagado = { id: g.id, cuenta: o.cuenta, fecha: ahora, monto: o.monto };
+      await guardarClienta(row, d); if (ctx.clienta) ctx.clienta.datos = d;
+    });
+  } catch (e) { await sb.from('pagos').update({ borrado: true }).eq('id', g.id); throw e; }
+  return { ok: true, envio_retiro_cambio_pago: true, transferido: o.monto, que_hacer: 'Quedó pago el envío del retiro del cambio: el cadete no le cobra nada. Decile "Recibido bella, el envío del retiro ya quedó pago 🫶". No la pases a Yanaina.' };
+}
 async function registrarCorreoAparte(ctx: Ctx, filas: any[], o: { cuenta: string; monto: number; nota?: string; lectura: any }) {
   const ahora = new Date().toISOString(), orden = [...filas].sort(porCreado);
   const g: any = { id: uid('g'), cuenta: o.cuenta, medio: medioDe(o.cuenta), monto: o.monto, fecha: ahora, origen: 'mabel', soloEnvio: true, envio: CORREO_DOM, envioCorreo: CORREO_DOM, esperado: CORREO_DOM, ajuste: o.monto - CORREO_DOM, lectura: o.lectura };
