@@ -45,7 +45,10 @@
   // de Grisal ("Emma Ind. envios": Enviotipo "Retiro" y "Retiro" en Detalles) y lo marca acá. No toca el pedido ni marca salidas.
   function retiroHTML(c, x) {
     const r = x.retiroCadete; if (!r || !r.confirmado) return '';
-    return `<div class="small" style="margin-top:3px">🛵 Retiro por cadete: ${esc(r.direccion || c.direccion || '')}${r.barrio ? ' (' + esc(r.barrio) + ')' : ''}${r.nota ? ' · ' + esc(r.nota) : ''} · ${r.cargado ? '✅ cargado en Grisal' + (r.dia ? ' para el ' + esc(r.dia) : '') : '<b>falta cargarlo en Grisal</b>'}</div>`;
+    const hoy = hoyISO(), dia = r.dia || r.diaPrevisto || '';
+    const cobro = r.pago === 'transferencia' ? (r.pagado ? 'envío transferido ✅' : 'transfiere el envío (todavía no llegó)') : r.pago === 'cadete' ? 'cobra ' + fmt(+r.monto || 0) + ' el cadete' : '';
+    const alerta = !r.cargado && dia && dia <= hoy ? ' <span class="chip" style="background:#fde2e1">⚠️ ' + (dia === hoy ? 'es hoy' : 'ya pasó el día') + ' y no está cargado</span>' : '';
+    return `<div class="small" style="margin-top:3px">🛵 Retiro por cadete${dia ? ' para el ' + esc(dia) : ''}: ${esc(r.direccion || c.direccion || '')}${r.barrio ? ' (' + esc(r.barrio) + ')' : ''}${r.nota ? ' · ' + esc(r.nota) : ''}${cobro ? ' · ' + cobro : ''} · ${r.cargado ? '✅ cargado en Grisal' : '<b>falta cargarlo en Grisal</b>'}${alerta}</div>`;
   }
   // Misma fila que copiarGrisalHoy (despacho.js): N Orden, Enviotipo, nombre, teléfono, dirección, barrio, cobro, tamaño, fecha, Detalles (J).
   function filaGrisal(c, x) {
@@ -53,7 +56,8 @@
     const [y, mo, d] = hoyISO().split('-'), fecha = d + '/' + mo + '/' + y.slice(2);
     const lim = typeof limpioTSV === 'function' ? limpioTSV : (v => String(v ?? '').replace(/[\t\n\r]+/g, ' ').trim());
     const tel = typeof telLegible === 'function' ? telLegible(r.tel || c.tel) : (r.tel || c.tel || '');
-    return ['', 'Retiro', c.nombre || '', tel, r.direccion || c.direccion || '', r.barrio || c.barrio || '', 0, 'Paquete chico', fecha, 'Retiro' + (x.num ? ' · cambio #' + x.num : '') + (r.nota ? ' · ' + r.nota : '')].map(lim).join('\t');
+    const cobro = r.pago === 'cadete' && !r.pagado ? (+r.monto || 0) : 0; // transferido: el cadete no cobra
+    return ['', 'Retiro', c.nombre || '', tel, r.direccion || c.direccion || '', r.barrio || c.barrio || '', cobro, 'Paquete chico', fecha, 'Retiro' + (x.num ? ' · cambio #' + x.num : '') + (r.nota ? ' · ' + r.nota : '')].map(lim).join('\t');
   }
   window.renderCambiosTab = function () {
     const box = $('#cbt-lista'); if (!box) return;
@@ -120,7 +124,7 @@
     },
     cbtGrisalOk: d => {
       const { c, x } = buscar(d.c, d.x); if (!x || !x.retiroCadete) return;
-      const r = prompt(`¿Qué día pasa la cadetería a buscar el cambio de ${c.nombre}? (AAAA-MM-DD; vacío si no lo sabés)`, '');
+      const r = prompt(`¿Qué día pasa la cadetería a buscar el cambio de ${c.nombre}? (AAAA-MM-DD; vacío si no lo sabés)`, x.retiroCadete.diaPrevisto || '');
       if (r === null) return;
       const dia = String(r).trim();
       if (dia && !/^\d{4}-\d{2}-\d{2}$/.test(dia)) { alert('Poné la fecha como AAAA-MM-DD, o dejalo vacío.'); return; }
