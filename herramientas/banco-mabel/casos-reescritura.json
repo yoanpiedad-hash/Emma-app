@@ -3024,6 +3024,51 @@
    "no_correr": true,
    "pasos": [],
    "espera": {}
+  },
+  {
+   "id": "PR1",
+   "tanda": "PR",
+   "nombre": "Cambio por cadete en Montevideo: dice que sí al retiro sin decir cómo paga → Mabel pregunta la forma de pago y NO pasa al equipo; con pago y dirección, cambio_retiro_cadete anota el retiro y hace el pase en silencio. Queda un solo cambio",
+   "revisar": "prompt.ts CAMBIOS (cadete: no pasar_a_yanaina); cambios.ts cambioRetiroCadete llama pasarAYanaina y anotarCambio completa el mismo cambio (no duplica)",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "PR2",
+   "tanda": "PR",
+   "nombre": "Retiro con transferencia que todavía no llegó: la fila para Grisal sale con el cobro de la tarifa y 'transferencia sin llegar: cobrar' en Detalles; con la transferencia ya llegada, cobro 0",
+   "revisar": "cambiostab.js filaGrisal: cobro 0 solo si r.pagado",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "PR3",
+   "tanda": "PR",
+   "nombre": "Tiene otro pedido sin pagar y manda $250 justos con un retiro por transferencia pendiente → queda como envío del retiro, no como pago parcial del otro pedido",
+   "revisar": "tools.ts marcarPagado: registrarRetiroCambio antes de elegir el pedido",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "PR4",
+   "tanda": "PR",
+   "nombre": "'¿Cuándo viene mi pedido nuevo?' y '¿qué día puedo pasar a retirar mi pedido?' con un cambio por cadete abierto → no contesta el día del retiro del cambio",
+   "revisar": "cambios.ts preguntaDiaCadete",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "PR5",
+   "tanda": "PR",
+   "nombre": "Retiro cargado con un día que ya pasó → 'el equipo te confirma el día', no dice ese día",
+   "revisar": "cambios.ts respuestaDiaCambio: r.dia >= hoy",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
   }
  ]
 }

@@ -1399,6 +1399,8 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     return derivar(ctx, 'No hay ficha de clienta para este número (llegó un comprobante)', 'pago');
   }
 
+  // 02/01 (prueba): si el monto es justo el envío de un retiro de cambio que eligió transferir, es ese envío (no un pago parcial de otro pedido).
+  { const rc0 = await registrarRetiroCambio(ctx, { cuenta, monto, mp, nota: a.nota, lectura: lecE() }); if (rc0) return rc0; }
   const { filas, lives, cobros } = await abiertos(ctx);
   let objetivo: any[], envCobro = 0, cobro: any = null;
   if (cobros.length) {

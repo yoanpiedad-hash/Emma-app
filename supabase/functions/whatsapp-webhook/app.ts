@@ -11,7 +11,7 @@ import { sb, cargarClienta, hoyUY, ahoraTxtUY, uid, telKeyDe, leerConfig, conCfg
 import { SYSTEM_BASE } from './prompt.ts';
 import { proximosVivosTexto, respuestaStockTexto } from './vivo.ts';
 import { HERR_LIBERAR, liberarPedido, revisarLiberados, liberacionContexto, limpiarRegPrueba } from './liberar.ts';
-import { HERR_CAMBIO_TICKET, cambioTicket, revisarCambios, HERR_CAMBIO_RETIRO, cambioRetiroCadete, RE_DIA_CADETE, respuestaDiaCambio } from './cambios.ts'; // 19/12: seguimiento de cambios · 30/12: retiro por cadete
+import { HERR_CAMBIO_TICKET, cambioTicket, revisarCambios, HERR_CAMBIO_RETIRO, cambioRetiroCadete, preguntaDiaCadete, respuestaDiaCambio } from './cambios.ts'; // 19/12: seguimiento de cambios · 30/12: retiro por cadete
 import { HERR_CITA, confirmarCita } from './cita.ts'; // 19/12: cita en la tienda dentro de horario
 import { casosTexto, HERR_NOVEDAD_ENVIO, novedadEnvio, grisalTk, mensajeDeGrisal } from './envios.ts';
 import { enDiciembre, SIN_CADETERIA, FERIADOS_ENVIO } from './grisal.ts';
@@ -811,7 +811,7 @@ async function procesarUna(telKey: string, wa: string, opts: { dry?: boolean; re
   // (el día que cargó el equipo, o "el equipo te confirma el día"). El pase sigue abierto y la pregunta queda anotada para el equipo.
   if (conv?.datos?.estado === 'yanaina' && conv.datos.hasta > new Date().toISOString() && !sinAviso && !lote.some((m: any) => m.media)) {
     const txtD = lote.map((m: any) => String(m.texto || '')).join(' ');
-    if (RE_DIA_CADETE.test(txtD)) {
+    if (preguntaDiaCadete(txtD)) {
       const { data: cD } = await sb.from('clientas').select('id,datos').eq('tel_key', telKey).eq('borrado', false).order('actualizado', { ascending: false }).limit(1);
       const resp = respuestaDiaCambio(cD?.[0]);
       if (resp) {

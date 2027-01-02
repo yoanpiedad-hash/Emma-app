@@ -8,7 +8,7 @@ import { sb, guardarClienta, conReintento, leerConfig, tarifaDe, hoyUY, diaSalid
 import { diaTxt } from './grisal.ts';
 import { alertarEquipo } from './alertas.ts';
 import { leerAjustes, api, ultimaEntrada } from './envios.ts';
-import { registrarDerivado } from './tools.ts';
+import { registrarDerivado, pasarAYanaina } from './tools.ts';
 
 const esPrueba = (tk: string) => /^99000\d{3}$/.test(tk);
 const VENTANA_MS = 23.5 * 3600e3;
@@ -27,6 +27,13 @@ export async function anotarCambio(ctx: Ctx, motivo: string) {
     const d = JSON.parse(JSON.stringify(row!.datos || {}));
     const l: any[] = Array.isArray(d.cambiosPend) ? d.cambiosPend : [];
     if (l.some((x) => x && x.num === num && x.estado !== 'concretado' && String(x.prenda).toLowerCase() === prenda.toLowerCase())) return;
+    // 02/01 (prueba): si ya hay un cambio abierto de ese pedido sin prenda (o un retiro por cadete sin número), se completa ese: no se duplica.
+    const mismo = l.find((x) => x && x.estado === 'esperando' && ((x.num === num && !x.prenda) || (!x.num && x.via === via && x.retiroCadete)));
+    if (mismo) {
+      if (!mismo.prenda) mismo.prenda = prenda; if (!mismo.num) mismo.num = num;
+      if (!mismo.pid) { const { data: pe0 } = await sb.from('pedidos').select('id').eq('clienta_id', cid).eq('num', num).eq('borrado', false).order('actualizado', { ascending: false }).limit(1); if (pe0?.[0]?.id) mismo.pid = pe0[0].id; }
+      d.cambiosPend = l.slice(-30); await guardarClienta(row, d); if (ctx.clienta) ctx.clienta.datos = d; return;
+    }
     const { data: pe } = await sb.from('pedidos').select('id').eq('clienta_id', cid).eq('num', num).eq('borrado', false).order('actualizado', { ascending: false }).limit(1);
     l.push({ id: 'cp' + Date.now().toString(36), num, ...(pe?.[0]?.id ? { pid: pe[0].id } : {}), prenda, via, estado: 'esperando', creado: new Date().toISOString() });
     d.cambiosPend = l.slice(-30);
@@ -82,6 +89,7 @@ export const HERR_CAMBIO_RETIRO = {
   input_schema: { type: 'object', properties: {
     pago: { type: 'string', enum: ['cadete', 'transferencia'], description: 'cadete = le paga el envío al cadete cuando pasa · transferencia = lo transfiere antes' },
     numero: { type: 'number', description: 'Número del pedido del cambio, si lo sabés' },
+    prenda: { type: 'string', description: 'Qué prenda devuelve, si la dijo' },
     direccion: { type: 'string', description: 'Calle y número donde pasa la cadetería, si la dio en esta charla (si no, se usa la de su ficha)' },
     barrio: { type: 'string', description: 'Barrio, si lo dio' },
     nota_cadete: { type: 'string', description: 'Esquina, apto, cómo llegar, si lo dijo' },
@@ -116,7 +124,7 @@ export async function cambioRetiroCadete(ctx: Ctx, a: any = {}) {
     let c = (a.numero ? abiertos.find((x) => x.num === +a.numero) : null) || abiertos.filter((x) => x.via === 'cadete').pop() || abiertos.pop();
     if (!c) { c = { id: 'cp' + Date.now().toString(36), ...(a.numero ? { num: +a.numero } : {}), prenda: '', via: 'cadete', estado: 'esperando', creado: ahora }; l.push(c); }
     if (c.retiroCadete?.confirmado) { ya = true; hecho = { ...c }; return; } // ya estaba anotado: no se duplica
-    c.via = 'cadete';
+    c.via = 'cadete'; if (!c.prenda && a.prenda) c.prenda = String(a.prenda).slice(0, 80); if (!c.num && a.numero) c.num = +a.numero;
     c.retiroCadete = { confirmado: ahora, diaPrevisto: dia, pago, monto: tar, direccion: dir.slice(0, 120), ...(barrio ? { barrio: barrio.slice(0, 60) } : {}), ...(a.nota_cadete ? { nota: String(a.nota_cadete).slice(0, 160) } : {}), tel: String(f0.tel || '') };
     d.cambiosPend = l.slice(-30);
     await guardarClienta(row, d);
@@ -133,19 +141,26 @@ export async function cambioRetiroCadete(ctx: Ctx, a: any = {}) {
     const hoyTxt = (r.diaPrevisto || dia) === hoy ? 'HOY ' : '';
     await alertarEquipo('cambioretiro|' + cid + '|' + hecho.id, `🛵 ${hoyTxt}Retiro de cambio por cadete para el ${diaTxt(r.diaPrevisto || dia)}: ${nombreDe(ctx.clienta)} (${det}), ${r.pago === 'cadete' ? 'cobra $' + (r.monto || tar) + ' el cadete' : 'transfiere el envío'}. Cargalo en Grisal como "Retiro" desde la pestaña Cambios${cr.avisarGrisal ? ' y avisale a Grisal' : ''}.`, { tk: ctx.telKey, tipo: 'cambio', inmediata: true }).catch(() => null);
   }
-  return { ok: true, retiro_anotado: true, dia_previsto: r.diaPrevisto || dia, pago: r.pago, ...(ya ? { ya_estaba: true } : {}), mensaje: frase, que_hacer: 'Decile el mensaje tal cual. No la pases a Yanaina (el pase del cambio ya está).' };
+  // 02/01 (prueba): el pase del cambio lo hace la herramienta, recién con el retiro anotado (pago y dirección), así Mabel no queda
+  // callada antes de juntar los datos. anotarCambio completa este mismo cambio en vez de crear otro.
+  if (!ya) await pasarAYanaina(ctx, 'Cambio: pedido #' + (hecho.num || '?') + ', ' + (hecho.prenda || 'prenda a confirmar') + ', devuelve por cadete', true, 'cambio').catch((e) => console.error('pase del retiro:', (e as Error).message));
+  return { ok: true, retiro_anotado: true, dia_previsto: r.diaPrevisto || dia, pago: r.pago, ...(ya ? { ya_estaba: true } : {}), mensaje: frase, que_hacer: 'Decile el mensaje tal cual. No llames pasar_a_yanaina: el pase al equipo ya lo hizo esta herramienta.' };
 }
 
 /** Con el pase de un cambio por cadete abierto, si pregunta qué día pasa la cadetería. Cargado en Grisal: ese día. Previsto y sin cargar:
  *  el día previsto mientras no llegó; si ya es ese día (o pasó) y nadie lo marcó cargado, no se afirma: "el equipo te confirma". */
 export const RE_DIA_CADETE = /(qu[eé] d[ií]a|cu[aá]ndo|hoy o ma[nñ]ana|ma[nñ]ana o hoy|a qu[eé] hora)[^?]{0,40}(pasa|pasan|viene|vienen|retira|retiran|buscar|levanta)|(pasa|pasan|viene|vienen)[^?]{0,20}(hoy|ma[nñ]ana)\s*\??/i;
+export function preguntaDiaCadete(t: string): boolean {
+  const x = String(t || '');
+  return RE_DIA_CADETE.test(x) && /cadet|a buscar|levant|cambio|prenda|bolsa/i.test(x) && !/pedido nuevo|mi pedido|puedo pasar|paso (yo )?a retirar|paso a buscar/i.test(x);
+}
 export function respuestaDiaCambio(cli: any): string | null {
   const l: any[] = Array.isArray(cli?.datos?.cambiosPend) ? cli.datos.cambiosPend : [];
   const c = l.filter((x) => x && x.estado === 'esperando' && x.via === 'cadete').pop();
   if (!c) return null;
   const r = c.retiroCadete || {}, hoy = hoyUY();
   const ok = (f: any) => /^\d{4}-\d{2}-\d{2}$/.test(String(f || ''));
-  if (r.cargado && ok(r.dia)) return `Sí bella, la cadetería pasa a buscarla el ${diaTxt(r.dia)} 🫶`;
+  if (r.cargado && ok(r.dia) && String(r.dia) >= hoy) return `Sí bella, la cadetería pasa a buscarla el ${diaTxt(r.dia)} 🫶`; // 02/01: un día ya pasado no se dice
   if (ok(r.diaPrevisto) && String(r.diaPrevisto) > hoy) return `Está previsto que la cadetería pase a buscarla el ${diaTxt(r.diaPrevisto)}, bella 🫶`;
   return 'Bella, el equipo te confirma el día en que pasa la cadetería 🫶';
 }
