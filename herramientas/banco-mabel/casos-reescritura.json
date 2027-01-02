@@ -2943,6 +2943,60 @@
    "no_correr": true,
    "pasos": [],
    "espera": {}
+  },
+  {
+   "id": "AG1",
+   "tanda": "AG",
+   "nombre": "Núñez: paga a las 9:30 de un día de salida → sale ese día al mediodía",
+   "revisar": "tools.ts salidaPrevista con corteAgencia (Config corteAgencias, 10:00). Probado leyendo con la función real: lun 4/1 9:30 → lunes 4/1",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "AG2",
+   "tanda": "AG",
+   "nombre": "Núñez: paga a las 10:30 → sale el siguiente día de salida y Mabel no dice que sale hoy",
+   "revisar": "lun 4/1 10:30 → martes 5/1",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "AG3",
+   "tanda": "AG",
+   "nombre": "Correo: paga el viernes a las 11 → lunes (Correo no sale sábado)",
+   "revisar": "vie 8/1 11:00 → lunes 11/1",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "AG4",
+   "tanda": "AG",
+   "nombre": "Núñez: paga el sábado a las 9 → sale ese sábado antes de las 12",
+   "revisar": "sáb 9/1 9:00 → sábado 9/1 antes de las 12",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "AG5",
+   "tanda": "AG",
+   "nombre": "Agencia pagada pasadas las 20 → se dice el día directo (no Yanaina), salvo DAC que sigue como estaba",
+   "revisar": "lun 4/1 21:00 Correo → martes 5/1; DAC → Yanaina confirma",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "AG6",
+   "tanda": "AG",
+   "nombre": "Decisión 4 con el corte nuevo: pagó después de las 10 → la fecha esperada es la salida siguiente, y ese día antes de las 15 'se despacha hoy'",
+   "revisar": "tools.ts enviados_recientes: esperada = salidaDelPedido (agencia) si no es anterior a listo",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
   }
  ]
 }

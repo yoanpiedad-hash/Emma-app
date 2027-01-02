@@ -303,7 +303,11 @@ export async function buscarPedido(ctx: Ctx) {
       const desdeMs = f ? new Date(f + 'T00:00:00-03:00').getTime() : 0;
       const hayFoto = fotosEquipo.some((x) => new Date(x).getTime() >= desdeMs);
       const confirmada = hayFoto || (dias !== null && dias > 5);
-      const ent = entregaEf(p, c), esperada = p.fechas?.listo ? sumarDia(p.fechas.listo, ent) : (f ? sumarDia(f, ent) : null);
+      const ent = entregaEf(p, c);
+      // 02/01: en agencia la fecha esperada sale del corte de la agencia (Núñez y Correo: antes de las 10 sale ese día). Si el equipo lo dejó listo después, manda listo.
+      const spA: any = ent === 'agencia' ? salidaDelPedido(p, 'agencia', String(c?.datos?.agencia || p?.entrega?.agencia || ''), cfg) : null;
+      const esperadaVieja = p.fechas?.listo ? sumarDia(p.fechas.listo, ent) : (f ? sumarDia(f, ent) : null);
+      const esperada = spA?.iso && (!p.fechas?.listo || spA.iso >= p.fechas.listo) ? spA.iso : esperadaVieja;
       // 01/01 (Auditoría, decisión 4): el día esperado, hasta las 15, se despacha hoy; desde las 15 (o si ya pasó) se pasa al equipo con aviso en el momento.
       const vencida = !!esperada && (hoyF > esperada || (hoyF === esperada && horaUY >= 15));
       const esHoy = !!esperada && hoyF === esperada && !vencida;
@@ -600,6 +604,9 @@ export async function conReintento<T>(fn: () => Promise<T>): Promise<T> {
 // 10/11: día de salida del pedido calculado con la hora REAL del pago (p.pago.fecha), no con el plazo del live.
 // Domingo no sale nada; sábado salen cadetería, DAC y Núñez (DAC y Núñez antes de las 12); Correo solo de lunes a viernes.
 // Pago pasadas las 20:00 (DAC: pasadas las 20 también, aunque sale al día siguiente): no se promete día, lo confirma Yanaina.
+// 02/01 (Yoan: "para agencias corremos el cierre a las 10hs del mismo día en que salen"): Núñez y Correo Uruguayo salen el mismo día
+// si se paga antes de las 10 de un día de salida; si no, el siguiente día de salida, y el día se dice directo. DAC sigue con su corte de las 15.
+// El corte se cambia en Config corteAgencias ({ nunez: '10:00', correo: '10:00' }).
 // 15/11: días sin salida (viaje, feriados). config.diasSinSalida = [{ fecha: 'AAAA-MM-DD', solo?: ['dac'|'nunez'|'correo'|'cadeteria'|'retiro'], motivo? }].
 // Sin "solo", ese día no sale nada ni hay retiro. Las fechas de salida los saltean igual que al domingo.
 export function sinSalida(cfg: any, fecha: string, kind: string) {
@@ -628,7 +635,7 @@ export function pausaTexto(cfg: any) {
   const total = l.filter((x: any) => !Array.isArray(x.solo) || !x.solo.length);
   const nombre: Record<string, string> = { dac: 'DAC', nunez: 'Núñez', correo: 'Correo Uruguayo', cadeteria: 'cadetería', retiro: 'retiro' };
   const parciales = l.filter((x: any) => Array.isArray(x.solo) && x.solo.length).map((x: any) => dia(x.fecha) + ' no hay ' + x.solo.map((k: string) => nombre[k] || k).join(' ni '));
-  // Último día de pago (antes de las 20, o de las 15 en DAC) que todavía sale antes de la pausa, y qué día sale lo que se pague después.
+  // Último día de pago (antes de las 20 en cadetería, de las 15 en DAC o de las 10 del día de salida en Núñez y Correo) que todavía sale antes de la pausa, y qué día sale lo que se pague después.
   const at = (f: string, hh: string) => new Date(f + 'T' + hh + ':00-03:00').toISOString();
   const primero = l[0].fecha;
   let ultimo = '';
@@ -636,7 +643,7 @@ export function pausaTexto(cfg: any) {
   const desp = total.length ? total[total.length - 1].fecha : l[l.length - 1].fecha;
   const tras = (tipo: string, ag: string) => (salidaPrevista(tipo, ag, at(desp, '12:00'), cfg) as any)?.texto || '';
   return 'PAUSA DE DESPACHO (el equipo está de viaje): ' + (total.length ? 'del ' + dia(total[0].fecha) + ' al ' + dia(desp) + ' no sale ningún envío ni hay retiro' : '') + (parciales.length ? (total.length ? '; además el ' : '') + parciales.join('; ') : '') + '. '
-    + (ultimo ? 'Último pago que sale antes del viaje: el ' + dia(ultimo) + ' hasta las 20:00 (cadetería ' + ((salidaPrevista('cadeteria', '', at(ultimo, '19:00'), cfg) as any)?.texto || '') + '; Núñez ' + ((salidaPrevista('agencia', 'nunez', at(ultimo, '19:00'), cfg) as any)?.texto || '') + '; Correo ' + ((salidaPrevista('agencia', 'correo', at(ultimo, '19:00'), cfg) as any)?.texto || '') + ') y DAC hasta las 15:00 (' + String((salidaPrevista('agencia', 'dac', at(ultimo, '14:00'), cfg) as any)?.texto || '').replace(/^sale hoy \((.+?)\)/, 'sale el $1') + '). ' : '')
+    + (ultimo ? 'Último pago que sale antes del viaje: el ' + dia(ultimo) + ' hasta las 20:00 en cadetería (cadetería ' + ((salidaPrevista('cadeteria', '', at(ultimo, '19:00'), cfg) as any)?.texto || '') + '; Núñez ' + ((salidaPrevista('agencia', 'nunez', at(ultimo, '19:00'), cfg) as any)?.texto || '') + '; Correo ' + ((salidaPrevista('agencia', 'correo', at(ultimo, '19:00'), cfg) as any)?.texto || '') + ') y DAC hasta las 15:00 (' + String((salidaPrevista('agencia', 'dac', at(ultimo, '14:00'), cfg) as any)?.texto || '').replace(/^sale hoy \((.+?)\)/, 'sale el $1') + '). ' : '')
     + (ultimo ? 'Lo que se pague después' : 'Lo que se pague ahora') + ': cadetería ' + tras('cadeteria', '') + '; Núñez ' + tras('agencia', 'nunez') + '; DAC ' + tras('agencia', 'dac') + '; Correo Uruguayo ' + tras('agencia', 'correo') + '. '
     + 'Usá estos días tal cual (SALIDAS SI PAGA AHORA y salida_prevista ya los tienen en cuenta), solo si pregunta cuándo sale o por qué tarda; no la pases a Yanaina por esto. Retiro esos días no hay: ofrecé el primer día con horario cargado o "escribinos para coordinar a la vuelta".';
 }
@@ -650,6 +657,11 @@ export function salidaDelPedido(p: any, tipo: string, agencia: string, cfg: any 
   const hoy = hoyUY(), hora = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
   if (hoy > sp.iso || (hoy === sp.iso && hora >= '09:00')) return { texto: 'Ya pasó el día de salida que le correspondía (' + sp.dia + ') y el paquete todavía no se cargó en la cadetería: no le prometas día ni digas que salió. Si pregunta cuándo sale o dónde está: "Lo reviso con el equipo y te confirmo 🫶" y pasá a Yanaina (entrega, con_frase_propia) con "Pasó el día de salida, no se cargó en Grisal y pregunta cuándo sale".', vencida: true };
   return sp;
+}
+/** 02/01: hora de corte (en horas, 10 = 10:00) de Núñez o Correo Uruguayo, desde Config corteAgencias. */
+export function corteAgencia(cfg: any, kind: string): number {
+  const v = String(cfg?.corteAgencias?.[kind] || '10:00').match(/^(\d{1,2})(?::(\d{2}))?/);
+  return v ? +v[1] + (+(v[2] || 0)) / 60 : 10;
 }
 export function salidaPrevista(tipo: string, agencia: string, pagoISO: string | null, cfg: any = {}) {
   if (!pagoISO) return null;
@@ -665,6 +677,12 @@ export function salidaPrevista(tipo: string, agencia: string, pagoISO: string | 
   const sab = kind !== 'correo';
   const sigue = (desde: Date, pausa = true) => { let d = new Date(desde.getTime() + 864e5); while (d.getUTCDay() === 0 || (d.getUTCDay() === 6 && !sab) || (kind === 'cadeteria' && !entregaCadete(iso(d))) || FERIADOS_ENVIO.includes(iso(d)) || (pausa && sinSalida(cfg, iso(d), kind))) d = new Date(d.getTime() + 864e5); return d; }; // 29/12: cadetería tampoco sale el 25/12 ni el 1/1
   const cuando = (d: Date) => kind === 'cadeteria' ? '' : (kind === 'dac' ? (d.getUTCDay() === 6 ? ' antes de las 12' : ' entre las 17 y las 18') : (d.getUTCDay() === 6 ? ' antes de las 12' : ' al mediodía'));
+  if (kind === 'nunez' || kind === 'correo') {
+    const corte = corteAgencia(cfg, kind);
+    const saleEse = (x: Date, pausa = true) => x.getUTCDay() !== 0 && (x.getUTCDay() !== 6 || sab) && !FERIADOS_ENVIO.includes(iso(x)) && !(pausa && sinSalida(cfg, iso(x), kind));
+    const dA = h < corte && saleEse(d0) ? d0 : sigue(d0), dB = h < corte && saleEse(d0, false) ? d0 : sigue(d0, false);
+    return { texto: 'sale el ' + fmt(dA) + cuando(dA) + (iso(dA) !== iso(dB) ? ' (el equipo está de viaje)' : ''), dia: fmt(dA), iso: iso(dA) };
+  }
   if (h >= 20) {
     // Pasadas las 20 entra al corte del día siguiente. Sin pausa lo confirma Yanaina; si una pausa corre la salida, el día ya es seguro.
     const base = new Date(d0.getTime() + 864e5), dP = sigue(base), dN = sigue(base, false);
