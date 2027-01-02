@@ -357,11 +357,11 @@ export function salidaCadeteria(cfg: any = {}, ahora: Date = new Date()) {
   // 02/01 (Yoan): Núñez y Correo cierran a las 10 del mismo día en que salen (Config corteAgencias); si no, el siguiente día de salida.
   const agHoy = (k: string, sb_: boolean) => h < corteAgencia(cfg, k) && iso(prox(0, sb_, k)) === iso(hoy);
   const nun = agHoy('nunez', true) ? hoy : prox(1, true, 'nunez'), cor = agHoy('correo', false) ? hoy : prox(1, false, 'correo');
+  const mom = (d: Date) => d.getUTCDay() === 6 ? ' (antes de las 12)' : '';
   const agTxt = 'Núñez sale el ' + fmt(nun) + mom(nun) + (iso(nun) === iso(hoy) ? ' (paga antes de las 10)' : '') + '; Correo Uruguayo sale el ' + fmt(cor) + (iso(cor) === iso(hoy) ? ' (paga antes de las 10)' : '');
   const dacHoyOk = h < 15 && hoy.getUTCDay() >= 1 && hoy.getUTCDay() <= 5 && !FERIADOS_ENVIO.includes(iso(hoy)) && !sinSalida(cfg, iso(hoy), 'dac'); // 14/11: corte DAC 15:00 (antes 16:59)
   const dac = dacHoyOk ? null : prox(pasoCorte ? 2 : 1, true, 'dac');
   const dacNoche = (() => { const d = prox(1, true, 'dac'); return d.getUTCDay() === 6 && hoy.getUTCDay() === 5 ? prox(Math.round((d.getTime() - hoy.getTime()) / 864e5) + 1, true, 'dac') : d; })(); // después de las 20:00 el sábado ya no sale (cierre del viernes 20:00)
-  const mom = (d: Date) => d.getUTCDay() === 6 ? ' (antes de las 12)' : '';
   // 15/11: si una pausa corre las salidas, pasadas las 20 el día ya es seguro y se puede decir.
   const corrida = pasoCorte && [['cadeteria', true]].some(([k, sb_]) => iso(prox(base, sb_ as boolean, k as string)) !== iso(prox(base, sb_ as boolean, k as string, false)));
   return [
