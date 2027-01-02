@@ -83,6 +83,7 @@
             <div class="small muted">${EST[x.estado]} · devuelve por ${esc(x.via || '?')}${x.agencia ? ' (' + esc(x.agencia) + ')' : ''} · desde ${fechaC(x.creado)}${pre ? ' · prenda ' + fmt(pre) : ''}</div>${retiroHTML(c, x)}</div>
           ${x.retiroCadete?.confirmado && !x.retiroCadete.cargado ? `<button class="b sm" data-act="cbtGrisalCopiar" data-c="${c.id}" data-x="${x.id}" title="Copia los datos para la planilla de Grisal (Enviotipo Retiro, Detalles Retiro)">📋 Copiar para Grisal</button>
           <button class="b sm" data-act="cbtGrisalOk" data-c="${c.id}" data-x="${x.id}" title="Ya está en la planilla de Grisal: no se carga dos veces. No marca ninguna salida de pedido.">🛵 Cargado en Grisal</button>` : ''}
+          ${x.retiroCadete?.confirmado && x.retiroCadete.pago === 'transferencia' && !x.retiroCadete.pagado ? `<button class="b sm" data-act="cbtRetiroPago" data-c="${c.id}" data-x="${x.id}" title="La transferencia del envío del retiro llegó: el cadete no cobra">💸 Llegó la transferencia</button>` : ''}
           <button class="b sm pri" data-act="cbtConcretar" data-c="${c.id}" data-x="${x.id}" title="Pide el monto y carga el saldo a favor; Mabel le avisa a la clienta">${x.estado === 'llego' ? '✅ Cargar saldo' : '📥 Llegó'}</button>
           <button class="b sm" data-act="cbtDescartar" data-c="${c.id}" data-x="${x.id}" title="No se hace el cambio">✖</button>
         </div></div>`;
@@ -130,6 +131,13 @@
       if (dia && !/^\d{4}-\d{2}-\d{2}$/.test(dia)) { alert('Poné la fecha como AAAA-MM-DD, o dejalo vacío.'); return; }
       x.retiroCadete.cargado = ahoraISO(); if (dia) x.retiroCadete.dia = dia;
       saveClientes(); render(); toast && toast('🛵 Marcado como cargado en Grisal' + (dia ? ' para el ' + dia : '') + '.');
+    },
+    // 02/01 (prueba): si la transferencia del envío del retiro llegó sin que Mabel la registre, el equipo la marca y la fila de Grisal sale con cobro 0.
+    cbtRetiroPago: d => {
+      const { c, x } = buscar(d.c, d.x); if (!x || !x.retiroCadete) return;
+      if (!confirm(`¿Llegó la transferencia de $${x.retiroCadete.monto || 250} del envío del retiro de ${c.nombre}? El cadete ya no le cobra.`)) return;
+      x.retiroCadete.pagado = { fecha: ahoraISO(), monto: +x.retiroCadete.monto || 0, marcadoPor: 'equipo' };
+      saveClientes(); render(); toast && toast('💸 Envío del retiro marcado pago.');
     },
     // 30/12 (Yoan): "Llegó" ya pide el monto y carga el saldo (antes había que tocar también Concretar). Si se cancela, no se marca nada.
     cbtLlego: d => ACT.cbtConcretar(d),
