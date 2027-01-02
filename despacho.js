@@ -142,10 +142,69 @@ function esperadoDos(base, env, c1, c2, x) {
   const rec1 = mp1 ? Math.round(part1 * r) : 0, rec2 = mp2 ? Math.max(0, x - part2) : 0;
   return { T, part1, part2, rec1, rec2, tot1: part1 + rec1, tot2: part2 + rec2, rec: rec1 + rec2, total: T + rec1 + rec2, ok: part1 > 0 && part2 > 0 && !!c2 && c2 !== c1 };
 }
+/** 30/12: Mabel acordó que le paga todo al cadete (p.cadeteCobraTodo). Si después paga por transferencia, el cadete cobra solo el envío. */
+function soltarCobraTodo(p) {
+  if (!p || !p.cadeteCobraTodo) return;
+  delete p.cadeteCobraTodo;
+  if (p.cobroEnvio === 'monto') { p.cobroEnvio = 'cobrar'; p.cobroMonto = 0; }
+  const av = String(p.avisoDespacho || '').split(' · ').map(t => t.trim()).filter(t => t && !t.startsWith('🛵 Cadetería cobra todo')).join(' · ');
+  if (av) p.avisoDespacho = av; else delete p.avisoDespacho;
+}
+// 30/12: el monto del cobra todo se calcula SIEMPRE de cero (igual que Mabel, tools.ts recalcCobraTodo). Viaje = pedidos de la clienta
+// con el acuerdo (p.cadeteCobraTodo) que no salieron (ni enviados, ni liberados, ni anulados). El cadete cobra lo que falta pagar de esos
+// pedidos + envío + cobro; si ya está todo pago, solo el envío. El acuerdo queda aunque paguen (Deshacer pago lo devuelve solo).
+const FUERA_VIAJE_CT = ['enviado', 'liberado', 'anulado'];
+// Envío ya pagado en el viaje: con el pago (conEnvio), aparte (pagoEnvio) o antes del acuerdo (cadeteCobraTodo.envioPagado). Igual que Mabel.
+const envioPagadoCT = (ps, envio) => Math.min(envio, Math.max(0, ...ps.map(q => Math.max(q.pago && q.pago.conEnvio ? envio : 0, Math.round(+(q.pagoEnvio && q.pagoEnvio.envio) || 0), Math.round(+(q.cadeteCobraTodo && q.cadeteCobraTodo.envioPagado) || 0)))));
+function recalcCobraTodo(cid) {
+  if (!cid) return null;
+  const fl = todosPedidos().filter(q => q.clienteId === cid && q.cadeteCobraTodo && !FUERA_VIAJE_CT.includes(q.estado));
+  if (!fl.length) return null;
+  const pedido = fl.filter(q => !pagado(q) && !q.cambio).reduce((t, q) => t + Math.max(0, calc(q).total - parcialP(q)), 0);
+  const ref = fl.map(q => q.cadeteCobraTodo).find(c => +c.envio > 0) || fl[0].cadeteCobraTodo;
+  const envio0 = +ref.envio > 0 ? +ref.envio : +cfg('tarifaEnvio') || 0, extra = ref.extra != null ? Math.max(0, +ref.extra || 0) : extraCobroCadete();
+  const envio = Math.max(0, envio0 - envioPagadoCT(fl, envio0)); // lo que falta del envío (ya pagado con otro pedido, aparte o antes del acuerdo)
+  for (const q of fl) {
+    const c = q.cadeteCobraTodo; c.pedido = pedido; c.envio = envio; c.extra = extra; c.monto = pedido > 0 ? pedido + envio + extra : 0;
+    const partes = String(q.avisoDespacho || '').split(' · ').map(t => t.trim()).filter(t => t && !t.startsWith('🛵 Cadetería cobra todo'));
+    // el monto va solo en los que faltan pagar: uno pago que sale solo no cobra lo de otro (si salen juntos, Despacho toma el mayor)
+    if (pagado(q)) { if (q.cobroEnvio === 'monto') { q.cobroEnvio = q.pago && q.pago.conEnvio ? 'pago' : 'cobrar'; q.cobroMonto = 0; } }
+    else if (pedido > 0) { q.cobroEnvio = 'monto'; q.cobroMonto = c.monto; partes.unshift('🛵 Cadetería cobra todo $' + c.monto + ' (pedido $' + pedido + ' + envío $' + envio + ' + cobro $' + extra + ')'); }
+    else if (q.cobroEnvio === 'monto') { q.cobroEnvio = q.pago && q.pago.conEnvio ? 'pago' : 'cobrar'; q.cobroMonto = 0; }
+    const av = partes.join(' · ').slice(0, 200); if (av) q.avisoDespacho = av; else delete q.avisoDespacho;
+  }
+  return pedido > 0 ? pedido + envio + extra : 0;
+}
+// 30/12: arma el formulario de Despacho con el cobro completo (pedido sin lo pagado a cuenta + envío + extra). Lo usan el botón y elegirSalida.
+function armarCobraTodo(f, ps, sel) {
+  const ct = ps.map(p => p.cadeteCobraTodo).find(Boolean), tar0 = ct && +ct.envio > 0 ? +ct.envio : +cfg('tarifaEnvio') || 0;
+  const base = baseCobro(ps), tar = Math.max(0, tar0 - envioPagadoCT(sel || ps, tar0)), ex = ct && ct.extra != null ? +ct.extra || 0 : extraCobroCadete();
+  f.cobro = 'monto'; f.monto = String(base + tar + ex); f.conEnvio = false; f.cuenta = 'sin'; f.transfEdit = false; f.ct = true;
+  return { total: base + tar + ex, base, tar, ex };
+}
+const cobraTodoCad = p => !!(p && p.cadeteCobraTodo && !pagado(p));
+/** 30/12 (Auditoría, Yoan "Sí a las dos"): la marca 💳 se saca sola si pagó a tiempo en los 2 últimos vivos en los que compró desde que se activó.
+ *  A tiempo = todos sus pedidos de ese vivo pagos antes de las 16 del día siguiente a la fecha de pago, ninguno liberado. Un vivo sin compra no cuenta ni corta.
+ *  Mismo criterio que revisarMarcaSola de Mabel (liberar.ts). Queda como "Sacar marca" (pagoMomentoQuitado) con por: 'solo'. */
+function marcaSolaApp(cid) {
+  const c = cliById(cid); if (!c) return false;
+  const m = marcaPago(c); if (!m.activa || !m.desde) return false;
+  const vivos = DB.lives.filter(l => l && !l.borrado && l.tipo !== 'ventas' && String(l.fecha || '').slice(0, 10) >= m.desde)
+    .map(l => ({ l, ps: (l.pedidos || []).filter(q => q && q.clienteId === cid && !q.cambio && !q.borrado && !q.web) }))
+    .filter(x => x.ps.length).sort((a, b) => String(b.l.fecha).localeCompare(String(a.l.fecha)));
+  if (vivos.length < 2) return false;
+  const aTiempo = x => { const f0 = x.l.fechaPagoISO ? sumarDias(x.l.fechaPagoISO, 1) : sumarDias(String(x.l.fecha).slice(0, 10), 2); const lim = new Date(f0 + 'T16:00:00-03:00').getTime(); return x.ps.every(q => q.pago && q.estado !== 'liberado' && Date.parse(q.pago.fecha || '') <= lim); };
+  if (!(aTiempo(vivos[0]) && aTiempo(vivos[1]))) return false;
+  c.pagoMomentoQuitado = { ts: new Date().toISOString(), por: 'solo', motivo: 'pagó a tiempo en 2 vivos seguidos (' + String(vivos[1].l.fecha).slice(0, 10) + ' y ' + String(vivos[0].l.fecha).slice(0, 10) + ')' };
+  if (typeof saveClientes === 'function') saveClientes();
+  return true;
+}
 function marcarPago(p, cuenta, origen) {
   const g = { id: uid('g'), pedidoId: p.id, clienteId: p.clienteId, cuenta, medio: medioDe(cuenta), monto: p.cambio ? (p.cambio.cobrar || 0) : calc(p).total, fecha: ahoraISO(), origen: origen || 'despacho', antes: p.estado };
   DB.pagos.push(g);
   p.pago = { id: g.id, cuenta, fecha: g.fecha };
+  if (p.cadeteCobraTodo) recalcCobraTodo(p.clienteId); // 30/12
+  try { marcaSolaApp(p.clienteId); } catch (_) { /* no frena el pago */ } // 30/12: marca 💳 sola también cuando el equipo carga el pago
   delete p.salioSinCobrar; // 10/12 (PLA-04)
   if (p.estado === 'pendiente') setEstado(p, 'listo');
   return g;
@@ -157,11 +216,13 @@ function anularPago(id) {
   // Pago con 2 medios: las dos filas de ese pedido se anulan juntas
   const ids = g.splitId ? DB.pagos.filter(x => x.splitId === g.splitId && x.pedidoId === g.pedidoId).map(x => x.id) : [id];
   DB.pagos = DB.pagos.filter(x => !ids.includes(x.id));
+  const recalcCT = () => { if (p && p.cadeteCobraTodo) recalcCobraTodo(p.clienteId); }; // 30/12
   if (p && g.parcial && Array.isArray(p.pagosParciales)) { p.pagosParciales = p.pagosParciales.filter(x => !ids.includes(x.id)); if (!p.pagosParciales.length) delete p.pagosParciales; } // 10/12
   if (p && p.pago && ids.includes(p.pago.id)) {
     delete p.pago;
     if (g.antes === 'pendiente' && p.estado === 'listo') setEstado(p, 'pendiente');
   }
+  recalcCT();
 }
 
 /** Pagados que esperan salir, por tipo de entrega (sin retiro: esos se entregan cuando vienen). */
@@ -350,6 +411,7 @@ function ultimoPedidoDe(cid) {
 }
 function campoD(k, label, ph, extra) {
   const v = esc(UI.desp.f[k] || '');
+  if (k === 'agencia' && typeof selAgencia === 'function') return `<div><label class="lb">${label}</label>${selAgencia(UI.desp.f[k] || '', `id="dsf-${k}" data-inp="despF" data-f="${k}" ${extra || ''}`)}</div>`;
   if (k === 'barrio') return `<div class="sw"><label class="lb">${label}</label><input id="dsf-${k}" data-inp="despF" data-f="${k}" data-barrio="1" autocomplete="off" value="${v}" placeholder="${esc(ph || '')}"><div class="sug"></div></div>`;
   return `<div><label class="lb">${label}</label><input id="dsf-${k}" data-inp="despF" data-f="${k}" value="${v}" placeholder="${esc(ph || '')}" ${extra || ''}></div>`;
 }
@@ -378,7 +440,7 @@ function salidaHTML(c, ps) {
   if (t === 'retiro') form = '<div class="small muted mt">Se entrega en mano: los pedidos quedan como entregados.</div>';
   if (t === 'agencia') {
     const dom = f.agenciaModo === 'domicilio', bm = (v, txt) => `<button class="b sm seg${(f.agenciaModo || '') === v ? ' on' : ''}" data-act="despFv" data-f="agenciaModo" data-v="${v}">${txt}</button>`;
-    form = `<div class="row mt">${bm('', 'Agencia')}${bm('domicilio', 'A domicilio (DAC)')}</div><div class="grid2 mt">${campoD('agencia', 'Agencia *', dom ? 'DAC' : 'DAC, Mirtrans…')}${campoD('nombreEnvio', dom ? 'Quién recibe *' : 'Nombre real', c.nombre)}${campoD('ci', 'C.I.', '', 'inputmode="numeric"')}${campoD('ciudad', 'Ciudad *')}${campoD('depto', 'Departamento' + (dom ? ' *' : ''))}${campoD('direccion', dom ? 'Dirección * (calle y número, o manzana y solar)' : 'Dirección (opcional)')}</div>${dom ? `<div class="mt">${campoD('refEnvio', 'Referencia (opcional)', 'Cómo llegar: frente a…, color de la casa')}</div>` : ''}`;
+    form = `<div class="row mt">${bm('', 'Agencia')}${bm('domicilio', 'A domicilio (DAC o Correo)')}</div><div class="grid2 mt">${campoD('agencia', 'Agencia *', dom ? 'DAC' : 'DAC, Mirtrans…')}${campoD('nombreEnvio', dom ? 'Quién recibe *' : 'Nombre real', c.nombre)}${campoD('ci', 'C.I.', '', 'inputmode="numeric"')}${campoD('ciudad', 'Ciudad *')}${campoD('depto', 'Departamento' + (dom ? ' *' : ''))}${campoD('direccion', dom ? 'Dirección * (calle y número, o manzana y solar)' : 'Dirección (opcional)')}</div>${dom ? `<div class="mt">${campoD('refEnvio', 'Referencia (opcional)', 'Cómo llegar: frente a…, color de la casa')}</div>` : ''}`;
   }
   if (t === 'cadeteria') {
     const b = (fk, v, txt) => `<button class="b sm seg${f[fk] === v ? ' on' : ''}" data-act="despFv" data-f="${fk}" data-v="${v}">${txt}</button>`;
@@ -387,7 +449,7 @@ function salidaHTML(c, ps) {
       <div class="mt">${campoD('notaCadete', 'Nota fija para el cadete (queda en la ficha)', 'Timbre, portón, apto')}</div>
       <div class="mt">${campoD('notaGrisal', 'Nota que va a Grisal (solo este envío)', 'Nota fija · horario confirmado')}${horarioEnvioDe(ps) ? `<div class="small muted">🕒 Horario confirmado para este envío: ${esc(horarioEnvioDe(ps))}</div>` : c.horarioPref ? `<div class="small muted">🕒 En la ficha dice "${esc(c.horarioPref)}", pero no está confirmado para este envío: no va.</div>` : ''}</div>
       <label class="lb mt">Tipo de envío</label><div class="row">${b('tipo', 'comun', '📦 Común')}${b('tipo', 'cambio', '🔄 Cambio')}</div>
-      <label class="lb mt">Cobro del envío *</label><div class="row">${b('cobro', 'cobrar', 'Cobrar ' + fmt(cfg('tarifaEnvio')))}${b('cobro', 'pago', '✓ Envío pago')}${b('cobro', 'monto', '✏️ Otro monto')}<button class="b sm" data-act="despCobraTodo" title="La clienta le paga todo al cadete (pedido + envío + extra de cobro). Lo autoriza Yanaina.">💵 Cobra todo (+${fmt(extraCobroCadete())})</button>${f.cobro === 'monto' ? `<input id="dsf-monto" type="number" inputmode="numeric" data-inp="despF" data-f="monto" value="${esc(f.monto || '')}" placeholder="$ total" style="width:110px">` : ''}</div>`;
+      <label class="lb mt">Cobro del envío *</label><div class="row">${b('cobro', 'cobrar', 'Cobrar ' + fmt(cfg('tarifaEnvio')))}${b('cobro', 'pago', '✓ Envío pago')}${b('cobro', 'monto', '✏️ Otro monto')}<button class="b sm" data-act="despCobraTodo" title="La clienta le paga todo al cadete (pedido + envío + extra de cobro). Con la marca 🛵 en la ficha, Mabel lo acepta sola.">💵 Cobra todo (+${fmt(extraCobroCadete())})</button>${f.cobro === 'monto' ? `<input id="dsf-monto" type="number" inputmode="numeric" data-inp="despF" data-f="monto" value="${esc(f.monto || '')}" placeholder="$ total" style="width:110px">` : ''}</div>`;
   }
   if (t === 'guardado') form = '<div class="small muted mt">Si no elegís nada abajo, quedan guardados con el plazo normal de 30 días (pestaña Guardados). Si ya pagó, marcá el pago; si todavía no, elegí "Sin pagar · con plazo".</div>';
   if (t === 'liberado') form = '<div class="alert li">La ropa vuelve al stock y el pedido cuenta como ❌ (queda como deuda en la ficha).</div>';
@@ -428,7 +490,8 @@ function abrirClientaDesp(cid, ids, tipo) {
   if (ids && ab.length > D.sel.size) { const otros = ab.filter(p => !D.sel.has(p.id)); D.aviso = `🔗 Tiene ${otros.length > 1 ? otros.length + ' pedidos más abiertos' : 'otro pedido abierto'}: ${numsTxt(otros)}. Tildalos si van juntos.`; }
   if (!tipo && D.sel.size) { const ts = new Set([...D.sel].map(id => entregaEf(pedById(id)))); if (ts.size === 1) tipo = [...ts][0]; }
   elegirSalida(ENVIOS.has(tipo) ? tipo : null);
-  if (esTactil() && D.sel.size && [...D.sel].map(pedById).some(p => p && porCobrar(p))) D.salida = 'pago';
+  if (esTactil() && D.sel.size && [...D.sel].map(pedById).some(p => p && porCobrar(p) && !cobraTodoCad(p))) D.salida = 'pago';
+  if (D.salida === 'cadeteria' && [...D.sel].map(pedById).some(cobraTodoCad)) ACT.despCobraTodo(); // 30/12: lo acordó Mabel
   D.q = ''; const q = $('#dsp-q'); if (q) q.value = '';
   cerrarSug();
   render();
@@ -442,6 +505,17 @@ function elegirSalida(t) {
     tipo: ps.some(p => tipoEnvioDe(p) === 'cambio') ? 'cambio' : 'comun',
     cobro: m && m.cobroEnvio && m.entrega === 'cadeteria' ? m.cobroEnvio : null, monto: m && m.cobroMonto ? String(m.cobroMonto) : '',
     cuenta: (D.f && D.f.cuenta) || null, plazo: '', dos: !!(D.f && D.f.dos), cuenta2: (D.f && D.f.cuenta2) || null, monto2: (D.f && D.f.monto2) || '', conEnvio: false, transf: '', transfEdit: false };
+  ajustarCobraTodoForm();
+}
+/** 30/12: en cadetería con un pedido de cobra todo, el formulario siempre queda coherente: sin cuenta marcada arma el cobro completo;
+ *  con una cuenta marcada (pagó), el cadete cobra solo el envío. Se llama cada vez que cambian la salida, la selección o la cuenta. */
+function ajustarCobraTodoForm() {
+  const D = UI.desp, f = D.f || {}, sel = [...D.sel].map(pedById).filter(Boolean), ps = sel.filter(p => porCobrar(p));
+  const hay = D.salida === 'cadeteria' && ps.some(cobraTodoCad), pagaAca = !!(f.cuenta && f.cuenta !== 'sin');
+  if (hay && !pagaAca) { armarCobraTodo(f, ps, sel); return; } // el envío ya pagado en esta salida no se vuelve a cobrar
+  if ((f.ct || ps.some(cobraTodoCad)) && pagaAca && f.cobro === 'monto') { f.cobro = 'cobrar'; f.monto = ''; }
+  if (!hay && f.ct && !pagaAca) { f.ct = false; f.cobro = 'cobrar'; f.monto = ''; } // 30/12: destildó el acordado
+  if (pagaAca) f.ct = false;
 }
 function cerrarClientaDesp() { const D = UI.desp; D.cid = null; D.sel = new Set(); D.salida = null; D.f = {}; D.aviso = ''; D.sinPago = false; }
 function focoBuscar() { setTimeout(() => { const q = $('#dsp-q'); if (q && UI.tab === 'despacho') q.focus(); }, 30); }
@@ -548,8 +622,16 @@ function despGo() {
   if (t === 'agencia') {
     const falta = []; if (!String(f.agencia || '').trim()) falta.push('la agencia'); if (!String(f.ciudad || '').trim()) falta.push('la ciudad');
     if (f.agenciaModo === 'domicilio') { if (!String(f.direccion || '').trim()) falta.push('la dirección'); if (!String(f.depto || '').trim()) falta.push('el departamento'); }
-    if (f.agenciaModo === 'domicilio' && !/\bdac\b/i.test(f.agencia || '')) return alert('⚠️ No salió.\n\nA domicilio solo se manda por DAC.');
+    // 30/12 (Auditoría): a domicilio también por Correo Uruguayo, con el envío prepago ($210)
+    if (f.agenciaModo === 'domicilio' && !/\b(dac|correo)\b/i.test(f.agencia || '')) return alert('⚠️ No salió.\n\nA domicilio solo se manda por DAC o por Correo Uruguayo.');
+    // 02/01 (prueba): primero se revisa que no falte nada, así la marca de los $210 no queda puesta si después no sale.
     if (falta.length) return alert('⚠️ No salió.\n\nFalta cargar ' + falta.join(' y ') + '.');
+    // 30/12 (prueba): si el equipo cobró los $210 a mano, acá se marca el envío pago (envioCorreoPago) y Despacho deja de avisar que falta.
+    if (f.agenciaModo === 'domicilio' && /\bcorreo\b/i.test(f.agencia || '') && porCob.length === 0 && ps.some(p => !p.envioCorreoPago)) {
+      const sinE = ps.filter(p => !p.envioCorreoPago);
+      if (!confirm('Correo a domicilio sale con el envío pago desde acá ($210) y no figura pago en ' + sinE.map(p => '#' + p.num).join(', ') + '.\n\n¿Ya cobraron los $210? Aceptar: queda marcado el envío pago y sale. Cancelar: no sale.')) return;
+      sinE.forEach(p => { p.envioCorreoPago = 210; const n0 = '📮 Correo a domicilio: envío pago ($210, lo marcó el equipo)'; p.avisoDespacho = String(p.avisoDespacho || '').includes('Correo a domicilio') ? p.avisoDespacho : (p.avisoDespacho ? n0 + ' · ' + p.avisoDespacho : n0).slice(0, 200); });
+    }
     editarClienta(c, { agencia: f.agencia, nombreEnvio: f.nombreEnvio, ci: f.ci, ciudad: f.ciudad, depto: f.depto, direccion: f.direccion, agenciaModo: f.agenciaModo === 'domicilio' ? 'domicilio' : '', refEnvio: f.agenciaModo === 'domicilio' ? (f.refEnvio || '') : '' });
   }
   if (t === 'cadeteria') {
@@ -583,6 +665,7 @@ function deshacerPaquete(id) {
     delete p.salida; delete p.paqueteId; delete p.salioCon;
   }
   DB.paquetes = DB.paquetes.filter(x => x.id !== id);
+  recalcCobraTodo(k.clienteId); // 30/12: si tenía cobra todo, vuelve con el monto de cero
   savePaquetes(); guardar();
   UI.desp.res = { cls: 'mu', html: `↩️ Se deshizo la salida de ${esc(c.nombre)}`, cid: c.id };
   render();
@@ -836,27 +919,33 @@ Object.assign(ACT, {
     const D = UI.desp; D.sel.has(d.id) ? D.sel.delete(d.id) : D.sel.add(d.id);
     D.sinPago = false;
     if (D.sel.size && !D.salida) { const ts = new Set([...D.sel].map(id => entregaEf(pedById(id)))); if (ts.size === 1 && ENVIOS.has([...ts][0])) elegirSalida([...ts][0]); }
+    else if (D.salida === 'cadeteria') ajustarCobraTodoForm(); // 30/12
     render();
   },
-  despTodos: () => { const D = UI.desp, ab = abiertosDe(D.cid); D.sel = D.sel.size === ab.length ? new Set() : new Set(ab.map(p => p.id)); D.sinPago = false; render(); },
+  despTodos: () => { const D = UI.desp, ab = abiertosDe(D.cid); D.sel = D.sel.size === ab.length ? new Set() : new Set(ab.map(p => p.id)); D.sinPago = false; if (D.salida === 'cadeteria') ajustarCobraTodoForm(); render(); },
   despVer: (d, el, e) => { if (e) e.stopPropagation(); verPedidoDesp(d.id); },
   despSal: d => {
     elegirSalida(d.k); render();
     setTimeout(() => { const el = d.k === 'agencia' ? $('#dsf-agencia') : d.k === 'cadeteria' ? $('#dsf-direccion') : $('#dsp-go'); if (el) { el.focus(); if (el.scrollIntoView) el.scrollIntoView({ block: 'center' }); } }, 30);
   },
   // 9/11: la cadetería cobra todo (pedido + envío + extra de cobro, hoy $70) a clientas de confianza que Yanaina autoriza. Sale sin pago marcado y la planilla de Grisal lleva el monto en "Cobrar".
+  // 9/11 → 30/12: también lo arma solo cuando Mabel ya lo acordó con una clienta habilitada (p.cadeteCobraTodo).
   despCobraTodo: () => {
     const f = UI.desp.f, ps = [...UI.desp.sel].map(pedById).filter(p => p && porCobrar(p));
     if (!ps.length) return toast('Estos pedidos ya tienen el pago marcado');
-    const base = ps.reduce((s, p) => s + calc(p).total, 0), tar = +cfg('tarifaEnvio') || 0;
-    f.cobro = 'monto'; f.monto = String(base + tar + extraCobroCadete()); f.conEnvio = false; f.cuenta = 'sin'; f.transfEdit = false;
-    toast('Cobra la cadetería ' + fmt(base + tar + extraCobroCadete()) + ' (pedido ' + fmt(base) + ' + envío ' + fmt(tar) + ' + extra ' + fmt(extraCobroCadete()) + ')'); render();
+    // 30/12: lo ya pagado a cuenta se resta (baseCobro); envío y extra, los que acordó Mabel si los hay (con cambio el envío es 1,5)
+    // 30/12 (revisión de plata): se pasan todos los tildados, así el envío ya pago de uno de ellos no se vuelve a cobrar ($870 y no $1.120)
+    const { base, tar, ex } = armarCobraTodo(f, ps, [...UI.desp.sel].map(pedById).filter(Boolean));
+    toast('Cobra la cadetería ' + fmt(base + tar + ex) + ' (pedido ' + fmt(base) + ' + envío ' + fmt(tar) + ' + extra ' + fmt(ex) + ')'); render();
   },
-  despFv: d => { UI.desp.f[d.f] = d.v; if (d.f === 'cobro' && d.v !== 'pago') UI.desp.f.conEnvio = false; render(); if (d.f === 'cobro' && d.v === 'monto') setTimeout(() => { const el = $('#dsf-monto'); if (el) el.focus(); }, 20); },
+  despFv: d => { UI.desp.f[d.f] = d.v; if (d.f === 'cobro' && d.v !== 'monto') UI.desp.f.ct = false; if (d.f === 'cobro' && d.v !== 'pago') UI.desp.f.conEnvio = false; render(); if (d.f === 'cobro' && d.v === 'monto') setTimeout(() => { const el = $('#dsf-monto'); if (el) el.focus(); }, 20); },
   despCuenta: d => {
     let cta = d.c;
     if (!cta) { cta = (prompt('¿En qué cuenta entró la transferencia?') || '').trim(); if (!cta) return; }
-    const f = UI.desp.f; f.cuenta = f.cuenta === cta ? null : cta; if (f.cuenta2 === f.cuenta) f.cuenta2 = null; f.transfEdit = false; render();
+    const f = UI.desp.f; f.cuenta = f.cuenta === cta ? null : cta; if (f.cuenta2 === f.cuenta) f.cuenta2 = null; f.transfEdit = false;
+    // 30/12: si estaba en "Cobra todo" y marcan una cuenta (pagó), el cadete ya no cobra el pedido: vuelve a cobrar solo el envío
+    const antes = f.cobro; ajustarCobraTodoForm(); if (antes === 'monto' && f.cobro === 'cobrar') toast('Con el pago marcado, el cadete cobra solo el envío');
+    render();
   },
   despPlazo: d => { UI.desp.f.plazo = sumarDias(hoyISO(), +d.d); render(); },
   despDos: () => { const f = UI.desp.f; f.dos = !f.dos; if (!f.dos) { f.cuenta2 = null; f.monto2 = ''; } f.transfEdit = false; render(); },
@@ -1063,6 +1152,7 @@ function registrarACuenta(ps, f) {
     (p.pagosParciales = p.pagosParciales || []).push({ id: g.id, monto: m, cuenta: f.cuenta, fecha, aCuenta: true });
     return g;
   });
+  if (orden.some(p => p.cadeteCobraTodo)) recalcCobraTodo(orden[0].clienteId); // 30/12
   savePagos(); guardar();
   return gs;
 }
@@ -1075,6 +1165,8 @@ function completarACuenta(p) {
   gs.forEach(g => { g.parcial = false; });
   const u = gs[gs.length - 1];
   p.pago = { id: u.id, cuenta: [...new Set(gs.map(g => g.cuenta))].join(' + '), fecha: u.fecha };
+  if (p.cadeteCobraTodo) recalcCobraTodo(p.clienteId); // 30/12
+  try { marcaSolaApp(p.clienteId); } catch (_) { /* no frena el pago */ } // 30/12: también al completar un pago en partes o repartido
   delete p.pagosParciales;
   if (p.estado === 'pendiente') setEstado(p, 'listo');
   return true;
@@ -1114,3 +1206,12 @@ function sacarDePaquete(p) {
   savePaquetes();
   return antes - DB.paquetes.length;
 }
+// 30/12: cada cambio de estado de un pedido con cobra todo (liberado, anulado, enviado, vuelve a pendiente…) recalcula el viaje de cero
+(function () {
+  const _se = setEstado;
+  setEstado = function (p) {
+    const r = _se.apply(this, arguments);
+    if (p && p.cadeteCobraTodo && !setEstado._ct) { setEstado._ct = true; try { recalcCobraTodo(p.clienteId); } finally { setEstado._ct = false; } }
+    return r;
+  };
+})();

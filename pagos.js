@@ -86,6 +86,7 @@ Object.assign(ACT, {
       if (x.media && x.media.sha256) g.sha256 = x.media.sha256;
       DB.pagos.push(g);
       (p.pagosParciales = p.pagosParciales || []).push({ id: g.id, monto: v, cuenta: g.cuenta, fecha });
+      if (p.cadeteCobraTodo && typeof recalcCobraTodo === 'function') recalcCobraTodo(p.clienteId); // 30/12
       const pago = completarACuenta(p);
       hechos.push({ pid: p.id, num: p.num, monto: v, gid: g.id, completo: !!pago });
     });

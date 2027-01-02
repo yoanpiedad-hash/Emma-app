@@ -184,10 +184,10 @@ renderClientes = function () { _renderClientes2(); }; // 11/11: "Para Yanaina" p
 const _itemClienta2 = itemClienta;
 itemClienta = function (c, h) {
   let html = _itemClienta2(c, h);
-  const extra = (c.puedeGuardarSinPagar ? '<span class="chip gu">💤 guarda sin pagar</span> ' : '') + (c.notaMabel ? `<div class="mb-nota">🤖 ${esc(c.notaMabel)}</div>` : '');
+  const extra = (c.puedeGuardarSinPagar ? '<span class="chip gu">💤 guarda sin pagar</span> ' : '') + (c.pagaTodoCadete ? '<span class="chip gu">🛵 paga todo al cadete</span> ' : '') + (c.notaMabel ? `<div class="mb-nota">🤖 ${esc(c.notaMabel)}</div>` : '');
   if (extra) html = html.replace('<div class="row mt">', `<div class="mt">${extra}</div><div class="row mt">`);
   const nSin = sinPagarDe(c.id).length;
-  html = html.replace('<button class="b sm" data-act="clEdit"', `<button class="b sm" data-act="mbNota" data-cid="${c.id}" title="Nota para Mabel">🤖 Nota</button><button class="b sm${c.puedeGuardarSinPagar ? ' seg on' : ''}" data-act="mbGsp" data-cid="${c.id}" title="Puede guardar pedidos sin pagar">💤 ${c.puedeGuardarSinPagar ? 'Guarda sin pagar ✓' : 'Guardar sin pagar'}</button>${nSin >= 1 ? `<button class="b sm" data-act="cobroArmar" data-cid="${c.id}">🧾 Cobro (${nSin})</button>` : ''}<button class="b sm" data-act="clEdit"`);
+  html = html.replace('<button class="b sm" data-act="clEdit"', `<button class="b sm" data-act="mbNota" data-cid="${c.id}" title="Nota para Mabel">🤖 Nota</button><button class="b sm${c.puedeGuardarSinPagar ? ' seg on' : ''}" data-act="mbGsp" data-cid="${c.id}" title="Puede guardar pedidos sin pagar">💤 ${c.puedeGuardarSinPagar ? 'Guarda sin pagar ✓' : 'Guardar sin pagar'}</button><button class="b sm${c.pagaTodoCadete ? ' seg on' : ''}" data-act="mbPtc" data-cid="${c.id}" title="Puede pagarle todo al cadete al recibir (pedido + envío + extra de cobro). Mabel lo acepta sola.">🛵 ${c.pagaTodoCadete ? 'Paga al cadete ✓' : 'Paga al cadete'}</button>${nSin >= 1 ? `<button class="b sm" data-act="cobroArmar" data-cid="${c.id}">🧾 Cobro (${nSin})</button>` : ''}<button class="b sm" data-act="clEdit"`);
   return html;
 };
 // Config: Mabel
@@ -290,6 +290,8 @@ Object.assign(ACT, {
     else todosPedidos().filter(p => p.clienteId === c.id && p.guardadoSinPagar).forEach(p => { delete p.guardadoSinPagar; });
     saveClientes(); saveLives(); toast(c.puedeGuardarSinPagar ? `💤 ${c.nombre} puede guardar sin pagar` : `${c.nombre} ya no guarda sin pagar`); render();
   },
+  // 30/12 (Yoan): clientas elegidas por el equipo que le pagan todo al cadete. Con la marca, Mabel lo acepta sin pasarlo.
+  mbPtc: d => { const c = cliById(d.cid); if (!c) return; c.pagaTodoCadete = !c.pagaTodoCadete; if (!c.pagaTodoCadete) delete c.pagaTodoCadete; saveClientes(); toast(c.pagaTodoCadete ? `🛵 ${c.nombre} puede pagarle todo al cadete` : `${c.nombre} ya no le paga todo al cadete`); render(); },
   gspMas: d => { extenderGsp(d.cid, +d.d || 7); toast('✓ Plazo extendido'); render(); },
   gspFecha: d => { const v = prompt('¿Hasta qué fecha? (dd/mm/aaaa)'); if (!v) return; const f = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : (() => { const m = v.match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/); if (!m) return ''; const y = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : new Date().getFullYear(); return y + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[1]).padStart(2, '0'); })(); if (!f) return toast('Fecha no válida'); extenderGsp(d.cid, 0, f); toast('✓ Hasta el ' + fechaUY(f)); render(); },
   cobroArmar: d => modalCobro(d.cid),
@@ -364,6 +366,8 @@ const plazoPagoDias = () => Math.max(1, +cfgN('plazoPagoDias', 2) || 2);   // el
 function limitePagoNormal(p) { const l = liveById(p.liveId); return l && l.fechaPagoISO ? sumarDias(l.fechaPagoISO, 1) : sumarDias(p.fechas.creado || hoyISO(), plazoPagoDias()); }
 const limiteDe = p => p.estado === 'guardado' ? (p.guardadoSinPagar && p.guardadoSinPagar.hasta) : limitePagoNormal(p);
 const limiteVencido = f => !!f && (f < hoyISO() || (f === hoyISO() && new Date().getHours() >= HORA_LIBERAR));
+// 30/12 (Auditoría, Yoan 29/12): si Mabel le guardó el retiro para el día siguiente a la fecha de pago, se libera recién a las 17 de ese día.
+const retiroHasta17 = p => p.estado === 'pendiente' && p.entrega === 'retiro' && !!(p.retiroCuando && p.retiroCuando.fecha) && p.retiroCuando.fecha === limitePagoNormal(p) && p.retiroCuando.fecha === hoyISO() && new Date().getHours() < 17;
 // Pedido del catálogo web (24/11): tiene su propio plazo con hora (p.web.pagarHasta: 2 h, o hasta las 11 si se hizo desde las 21).
 // Mientras esté pendiente vence a esa hora exacta; si se aplaza, pasa a Guardado sin pagar como cualquier otro.
 /** "lun 23/11 15:40" */
@@ -375,7 +379,7 @@ const webPendiente = p => !!(p.web && p.web.pagarHasta && p.estado === 'pendient
 const webVencido = p => webPendiente(p) && Date.now() >= Date.parse(p.web.pagarHasta);
 function paraLiberar() {
   return todosPedidos().filter(p => !p.cambio && !pagado(p) && !pagoAlRetirar(p)
-    && (p.estado === 'pendiente' || (p.estado === 'guardado' && p.guardadoSinPagar)) && (webPendiente(p) ? webVencido(p) : limiteVencido(limiteDe(p))));
+    && (p.estado === 'pendiente' || (p.estado === 'guardado' && p.guardadoSinPagar)) && (webPendiente(p) ? webVencido(p) : limiteVencido(limiteDe(p)) && !retiroHasta17(p)));
 }
 const vencioTxt = p => webPendiente(p) ? '🛒 web, venció el ' + horaWebTxt(p.web.pagarHasta) : 'venció el ' + fechaUY(limiteDe(p), 1) + (p.guardadoSinPagar ? ', con plazo extra' : '');
 function liberadosRecientes() {

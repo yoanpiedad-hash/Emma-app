@@ -41,6 +41,24 @@
     c.saldoHist = c.saldoHist.slice(-50);
   }
 
+  // 30/12 (Yoan): retiro del cambio por cadete. Mabel lo anota (retiroCadete) cuando la clienta confirma; el equipo lo carga en la planilla
+  // de Grisal ("Emma Ind. envios": Enviotipo "Retiro" y "Retiro" en Detalles) y lo marca acá. No toca el pedido ni marca salidas.
+  function retiroHTML(c, x) {
+    const r = x.retiroCadete; if (!r || !r.confirmado) return '';
+    const hoy = hoyISO(), dia = r.dia || r.diaPrevisto || '';
+    const cobro = r.pago === 'transferencia' ? (r.pagado ? 'envío transferido ✅' : 'transfiere el envío (todavía no llegó)') : r.pago === 'cadete' ? 'cobra ' + fmt(+r.monto || 0) + ' el cadete' : '';
+    const alerta = !r.cargado && dia && dia <= hoy ? ' <span class="chip" style="background:#fde2e1">⚠️ ' + (dia === hoy ? 'es hoy' : 'ya pasó el día') + ' y no está cargado</span>' : '';
+    return `<div class="small" style="margin-top:3px">🛵 Retiro por cadete${dia ? ' para el ' + esc(dia) : ''}: ${esc(r.direccion || c.direccion || '')}${r.barrio ? ' (' + esc(r.barrio) + ')' : ''}${r.nota ? ' · ' + esc(r.nota) : ''}${cobro ? ' · ' + cobro : ''} · ${r.cargado ? '✅ cargado en Grisal' : '<b>falta cargarlo en Grisal</b>'}${alerta}</div>`;
+  }
+  // Misma fila que copiarGrisalHoy (despacho.js): N Orden, Enviotipo, nombre, teléfono, dirección, barrio, cobro, tamaño, fecha, Detalles (J).
+  function filaGrisal(c, x) {
+    const r = x.retiroCadete || {};
+    const [y, mo, d] = hoyISO().split('-'), fecha = d + '/' + mo + '/' + y.slice(2);
+    const lim = typeof limpioTSV === 'function' ? limpioTSV : (v => String(v ?? '').replace(/[\t\n\r]+/g, ' ').trim());
+    const tel = typeof telLegible === 'function' ? telLegible(r.tel || c.tel) : (r.tel || c.tel || '');
+    const cobro = r.pagado ? 0 : (+r.monto || 0); // 02/01: cobro 0 solo si la transferencia ya llegó; si no, lo cobra el cadete
+    return ['', 'Retiro', c.nombre || '', tel, r.direccion || c.direccion || '', r.barrio || c.barrio || '', cobro, 'Paquete chico', fecha, 'Retiro' + (x.num ? ' · cambio #' + x.num : '') + (r.pago === 'transferencia' && !r.pagado ? ' · transferencia sin llegar: cobrar' : '') + (r.nota ? ' · ' + r.nota : '')].map(lim).join('\t');
+  }
   window.renderCambiosTab = function () {
     const box = $('#cbt-lista'); if (!box) return;
     const todos = pendientes(), f = UI.cbt.f;
@@ -62,7 +80,10 @@
       return `<div class="card" style="padding:10px 12px;margin-bottom:8px">
         <div class="row" style="flex-wrap:wrap;gap:6px;align-items:center">
           <div style="flex:1;min-width:180px"><b>${esc(c.nombre)}</b> <span class="small muted">${x.num ? '#' + x.num : ''} ${esc(x.prenda || '')}</span>
-            <div class="small muted">${EST[x.estado]} · devuelve por ${esc(x.via || '?')}${x.agencia ? ' (' + esc(x.agencia) + ')' : ''} · desde ${fechaC(x.creado)}${pre ? ' · prenda ' + fmt(pre) : ''}</div></div>
+            <div class="small muted">${EST[x.estado]} · devuelve por ${esc(x.via || '?')}${x.agencia ? ' (' + esc(x.agencia) + ')' : ''} · desde ${fechaC(x.creado)}${pre ? ' · prenda ' + fmt(pre) : ''}</div>${retiroHTML(c, x)}</div>
+          ${x.retiroCadete?.confirmado && !x.retiroCadete.cargado ? `<button class="b sm" data-act="cbtGrisalCopiar" data-c="${c.id}" data-x="${x.id}" title="Copia los datos para la planilla de Grisal (Enviotipo Retiro, Detalles Retiro)">📋 Copiar para Grisal</button>
+          <button class="b sm" data-act="cbtGrisalOk" data-c="${c.id}" data-x="${x.id}" title="Ya está en la planilla de Grisal: no se carga dos veces. No marca ninguna salida de pedido.">🛵 Cargado en Grisal</button>` : ''}
+          ${x.retiroCadete?.confirmado && x.retiroCadete.pago === 'transferencia' && !x.retiroCadete.pagado ? `<button class="b sm" data-act="cbtRetiroPago" data-c="${c.id}" data-x="${x.id}" title="La transferencia del envío del retiro llegó: el cadete no cobra">💸 Llegó la transferencia</button>` : ''}
           <button class="b sm pri" data-act="cbtConcretar" data-c="${c.id}" data-x="${x.id}" title="Pide el monto y carga el saldo a favor; Mabel le avisa a la clienta">${x.estado === 'llego' ? '✅ Cargar saldo' : '📥 Llegó'}</button>
           <button class="b sm" data-act="cbtDescartar" data-c="${c.id}" data-x="${x.id}" title="No se hace el cambio">✖</button>
         </div></div>`;
@@ -96,6 +117,28 @@
       cerrarSp(c, y, 'descartado', 0); saveClientes(); render();
     },
     cbtFiltro: d => { UI.cbt.f = d.f; render(); },
+    cbtGrisalCopiar: d => {
+      const { c, x } = buscar(d.c, d.x); if (!x) return;
+      const t = filaGrisal(c, x);
+      const ok = typeof copiarTexto === 'function' ? copiarTexto(t) : (navigator.clipboard ? navigator.clipboard.writeText(t).then(() => true, () => false) : Promise.resolve(false));
+      Promise.resolve(ok).then(v => v ? (toast && toast('📋 Fila copiada (Enviotipo "Retiro", Detalles "Retiro"): pegala en la columna N Orden de la planilla de Grisal.', 5000)) : prompt('Copiá esto para la planilla de Grisal:', t));
+    },
+    cbtGrisalOk: d => {
+      const { c, x } = buscar(d.c, d.x); if (!x || !x.retiroCadete) return;
+      const r = prompt(`¿Qué día pasa la cadetería a buscar el cambio de ${c.nombre}? (AAAA-MM-DD; vacío si no lo sabés)`, x.retiroCadete.diaPrevisto || '');
+      if (r === null) return;
+      const dia = String(r).trim();
+      if (dia && !/^\d{4}-\d{2}-\d{2}$/.test(dia)) { alert('Poné la fecha como AAAA-MM-DD, o dejalo vacío.'); return; }
+      x.retiroCadete.cargado = ahoraISO(); if (dia) x.retiroCadete.dia = dia;
+      saveClientes(); render(); toast && toast('🛵 Marcado como cargado en Grisal' + (dia ? ' para el ' + dia : '') + '.');
+    },
+    // 02/01 (prueba): si la transferencia del envío del retiro llegó sin que Mabel la registre, el equipo la marca y la fila de Grisal sale con cobro 0.
+    cbtRetiroPago: d => {
+      const { c, x } = buscar(d.c, d.x); if (!x || !x.retiroCadete) return;
+      if (!confirm(`¿Llegó la transferencia de $${x.retiroCadete.monto || 250} del envío del retiro de ${c.nombre}? El cadete ya no le cobra.`)) return;
+      x.retiroCadete.pagado = { fecha: ahoraISO(), monto: +x.retiroCadete.monto || 0, marcadoPor: 'equipo' };
+      saveClientes(); render(); toast && toast('💸 Envío del retiro marcado pago.');
+    },
     // 30/12 (Yoan): "Llegó" ya pide el monto y carga el saldo (antes había que tocar también Concretar). Si se cancela, no se marca nada.
     cbtLlego: d => ACT.cbtConcretar(d),
     cbtDescartar: d => {
