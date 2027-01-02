@@ -469,6 +469,7 @@ const recLives = t => DB.lives.filter(l => !l.borrado && l.tipo !== 'ventas' && 
  *  (equipo, comprobante sin marcar). La lista que vale es la del servidor (vista previa). */
 function colaRecordatorio(t) {
   const fecha = recFecha(t), r = REC[t], lives = recLives(t), ids = new Set(lives.map(l => l.id)), hoy = hoyISO();
+  const salt = new Set(recLog().filter(x => x && x.t === t && x.fecha === fecha).flatMap(x => (x.salteadas || []).flatMap(s => s.pedidos || []))); // 02/01: nuevas a las que ya les escribió el equipo
   const porTel = new Map(); let pendientes = 0;
   todosPedidos().forEach(p => {
     if (!ids.has(p.liveId) || p.borrado || p.cambio || !(p.prendas && p.prendas.length) || !['pendiente', 'listo', 'guardado'].includes(p.estado) || pagado(p)) return;
@@ -476,7 +477,7 @@ function colaRecordatorio(t) {
     const c = cliById(p.clienteId) || {};
     if (p.plazoLibre || c.plazoLibre) return;
     if (p.cadeteCobraTodo) return; // 30/12: le paga todo al cadete al recibir
-    if (p[r.campo]) return;
+    if (p[r.campo] || salt.has(p.id)) return;
     const k = c.tel ? telKey(c.tel) : ''; if (!k) return;
     pendientes++; porTel.set(k, true);
   });
@@ -489,6 +490,7 @@ function recResumenAfuera(a) {
   s(a.equipo, 'del equipo', 'del equipo');
   s(a.pago, 'que ya mandó comprobante (en revisión)', 'que ya mandaron comprobante (en revisión)');
   s(a.sinTel, 'sin teléfono', 'sin teléfono');
+  s(a.nuevaEscrita, 'nueva que ya le escribió el equipo', 'nuevas a las que ya les escribió el equipo');
   s(a.yaMandado, 'ya recibió este recordatorio', 'ya recibieron este recordatorio');
   return x;
 }
