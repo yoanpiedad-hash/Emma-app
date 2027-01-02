@@ -596,6 +596,25 @@ export async function guardarClienta(row: any, datos: any) {
   if (error) throw new Error('No se pudo guardar la clienta: ' + error.message);
   if (!data?.length) throw new Error('conflicto: la ficha cambió mientras se guardaba');
 }
+// 02/01 (Auditoría, decisión 5, Yoan "Sí, va"): cada pago se guarda todo junto o nada. La función de la base
+// registrar_pago_atomico inserta las filas de pagos y actualiza los pedidos en una sola transacción: si un pedido cambió
+// mientras se guardaba, no queda nada guardado y se reintenta. Si la función todavía no está en la base (antes de la
+// migración), se sigue con el camino de antes (fila primero y vuelta atrás a mano), así el orden de publicación no rompe nada.
+let pagoAtomicoOk: boolean | null = null;
+export async function hayPagoAtomico(): Promise<boolean> {
+  if (pagoAtomicoOk !== null) return pagoAtomicoOk;
+  const { error } = await sb.rpc('registrar_pago_atomico', { p_pagos: [], p_pedidos: [] });
+  pagoAtomicoOk = !error;
+  if (error) console.error('registrar_pago_atomico no disponible, camino de antes:', error.message);
+  return pagoAtomicoOk;
+}
+export const filaPago = (g: any) => ({ id: g.id, pedido_id: g.pedidoId, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g });
+export async function pagoAtomico(filas: any[], peds: { r: any; p: any }[]) {
+  const { error } = await sb.rpc('registrar_pago_atomico', { p_pagos: filas, p_pedidos: peds.map(({ r, p }) => ({ id: r.id, actualizado: r.actualizado, estado: p.estado || 'pendiente', entrega: p.entrega || 'sin_definir', datos: p })) });
+  if (!error) return;
+  if (/conflicto/i.test(String(error.message))) throw new Error('conflicto: ' + error.message);
+  throw new Error('No se pudo guardar el pago: ' + error.message);
+}
 export async function conReintento<T>(fn: () => Promise<T>): Promise<T> {
   try { return await fn(); } catch (e) { if (String((e as Error).message).startsWith('conflicto')) return await fn(); throw e; }
 }
@@ -1218,7 +1237,8 @@ async function registrarParcial(ctx: Ctx, objetivo: any[], o: { cuenta: string; 
   // Así nunca queda un parcial sin su fila (que al reenviar el comprobante dejaba el pedido pago con la mitad).
   if (pagado(r0.datos || {})) throw new Error('El pedido #' + r0.datos?.num + ' ya figura pagado');
   g.pedidoId = r0.id; g.clienteId = r0.datos?.clienteId; g.antes = r0.datos?.estado || r0.estado;
-  { const { error } = await sb.from('pagos').insert([{ id: g.id, pedido_id: g.pedidoId, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g, borrado: false }]);
+  const atom = await hayPagoAtomico();
+  if (!atom) { const { error } = await sb.from('pagos').insert([{ id: g.id, pedido_id: g.pedidoId, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g, borrado: false }]);
     if (error) throw new Error('No se pudo guardar el pago parcial: ' + error.message); }
   let num0: any;
   try { num0 = await conReintento(async () => {
@@ -1228,7 +1248,7 @@ async function registrarParcial(ctx: Ctx, objetivo: any[], o: { cuenta: string; 
     g.antes = p.estado;
     p.pagosParciales = [...(Array.isArray(p.pagosParciales) ? p.pagosParciales : []), { id: g.id, monto: o.monto, cuenta: o.cuenta, fecha: ahora, ...(o.aCuenta ? { aCuenta: true } : {}) }];
     delete p.parcialDerivado;
-    await guardarPedido(r, p);
+    if (atom) await pagoAtomico([filaPago(g)], [{ r, p }]); else await guardarPedido(r, p);
     return { num: p.num, ct: !!p.cadeteCobraTodo, cid: r.clienta_id };
   }); } catch (e) { await sb.from('pagos').update({ borrado: true }).eq('id', g.id); throw e; }
   if (ctx.media) (ctx.usados = ctx.usados || []).push(ctx.media.path);
@@ -1602,6 +1622,8 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     if (envioCorreo) gs.forEach(({ p }) => { p.envioCorreoPago = envioCorreo; const n = '📮 Correo a domicilio: envío pago ($' + envioCorreo + ')'; p.avisoDespacho = String(p.avisoDespacho || '').includes('Correo a domicilio') ? p.avisoDespacho : (p.avisoDespacho ? n + ' · ' + p.avisoDespacho : n).slice(0, 200); });
     // 30/12: primero las filas de pagos y después los pedidos; si un pedido falla a mitad (conflicto), se deshace lo ya guardado y se
     // borran esas filas, así nunca queda un pedido marcado pago sin su fila (ni una fila sin pedido) y el reintento arranca limpio.
+    if (await hayPagoAtomico()) await pagoAtomico(gs.map(({ g }) => filaPago(g)), gs.map(({ p, r }) => ({ r, p })));
+    else {
     const { error } = await sb.from('pagos').insert(gs.map(({ g }) => ({ id: g.id, pedido_id: g.pedidoId, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g, borrado: false })));
     if (error) throw new Error('No se pudo guardar el pago: ' + error.message);
     const hechos: any[] = [];
@@ -1613,6 +1635,7 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
       }
       await sb.from('pagos').update({ borrado: true }).in('id', ids);
       throw e;
+    }
     }
     if (cobro && parcial) {
       // Pagó solo lo del catálogo: el cobro sigue con lo del vivo (o se anula si queda un solo pedido)
@@ -1711,7 +1734,8 @@ async function registrarCorreoAparte(ctx: Ctx, filas: any[], o: { cuenta: string
   if (o.nota) g.nota = String(o.nota).slice(0, 200);
   if (ctx.media) { g.comprobante = ctx.media.path; g.sha256 = ctx.media.sha256; (ctx.usados = ctx.usados || []).push(ctx.media.path); }
   g.pedidoId = orden[0]?.id; g.clienteId = orden[0]?.datos?.clienteId;
-  { const { error } = await sb.from('pagos').insert([{ id: g.id, pedido_id: g.pedidoId, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g, borrado: false }]);
+  const atom = await hayPagoAtomico(), juntos: { r: any; p: any }[] = [];
+  if (!atom) { const { error } = await sb.from('pagos').insert([{ id: g.id, pedido_id: g.pedidoId, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g, borrado: false }]);
     if (error) throw new Error('No se pudo guardar el pago: ' + error.message); }
   const origen = new Map<string, any>(); const nums: number[] = [];
   try {
@@ -1721,8 +1745,10 @@ async function registrarCorreoAparte(ctx: Ctx, filas: any[], o: { cuenta: string
       p.envioCorreoPago = CORREO_DOM; p.pagoEnvio = { id: g.id, cuenta: o.cuenta, fecha: ahora, monto: o.monto, envio: CORREO_DOM, correo: true };
       const n0 = '📮 Correo a domicilio: envío pago ($' + CORREO_DOM + ')';
       p.avisoDespacho = String(p.avisoDespacho || '').includes('Correo a domicilio') ? p.avisoDespacho : (p.avisoDespacho ? n0 + ' · ' + p.avisoDespacho : n0).slice(0, 200);
-      await guardarPedido(r, p); nums.push(p.num);
+      if (atom) juntos.push({ r, p }); else await guardarPedido(r, p);
+      nums.push(p.num);
     }
+    if (atom) await pagoAtomico([filaPago(g)], juntos);
   } catch (e) {
     for (const [id, datos] of origen) { try { const { data: f2 } = await sb.from('pedidos').select('*').eq('id', id).single(); if (f2 && String(f2.datos?.pagoEnvio?.id || '') === g.id) await guardarPedido(f2, datos); } catch (_) { /* queda para el equipo */ } }
     await sb.from('pagos').update({ borrado: true }).eq('id', g.id); throw e;
@@ -1738,12 +1764,13 @@ async function registrarEnvioAparte(ctx: Ctx, ea: { filas: any[]; deuda: number;
   if (o.nota) g.nota = String(o.nota).slice(0, 200);
   if (ctx.media) { g.comprobante = ctx.media.path; g.sha256 = ctx.media.sha256; }
   g.pedidoId = orden[0]?.id; g.clienteId = orden[0]?.datos?.clienteId; g.antes = orden[0]?.datos?.estado || orden[0]?.estado;
-  { const { error } = await sb.from('pagos').insert([{ id: g.id, pedido_id: g.pedidoId, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g, borrado: false }]);
+  const atom = await hayPagoAtomico();
+  if (!atom) { const { error } = await sb.from('pagos').insert([{ id: g.id, pedido_id: g.pedidoId, cuenta: g.cuenta, monto: g.monto, fecha: g.fecha, comprobante: g.comprobante || null, datos: g, borrado: false }]);
     if (error) throw new Error('No se pudo guardar el pago: ' + error.message); }
   const origen = new Map<string, any>();
   let nums: number[];
   try { nums = await conReintento(async () => {
-    const out: number[] = [];
+    const out: number[] = [], juntos: { r: any; p: any }[] = [];
     for (const r0 of orden) {
       const { data: r } = await sb.from('pedidos').select('*').eq('id', r0.id).single();
       const p = JSON.parse(JSON.stringify(r.datos)); if (!origen.has(r.id)) origen.set(r.id, r.datos);
@@ -1755,8 +1782,10 @@ async function registrarEnvioAparte(ctx: Ctx, ea: { filas: any[]; deuda: number;
       delete p.pagaAlRetirar; delete p.retiroCuando;
       const av = String(p.avisoDespacho || '').split(' · ').map((t: string) => t.trim()).filter((t: string) => t && t !== AVISO_TRANSFIERE).join(' · ');
       if (av) p.avisoDespacho = av; else delete p.avisoDespacho;
-      await guardarPedido(r, p); out.push(p.num);
+      if (atom) juntos.push({ r, p }); else await guardarPedido(r, p);
+      out.push(p.num);
     }
+    if (atom) await pagoAtomico([filaPago(g)], juntos);
     return out;
   }); } catch (e) {
     for (const [id, datos] of origen) { try { const { data: f2 } = await sb.from('pedidos').select('*').eq('id', id).single(); if (f2 && String(f2.datos?.pagoEnvio?.id || '') === g.id) await guardarPedido(f2, datos); } catch (_) { /* queda para el equipo */ } }

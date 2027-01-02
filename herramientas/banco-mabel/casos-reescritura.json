@@ -2997,6 +2997,33 @@
    "no_correr": true,
    "pasos": [],
    "espera": {}
+  },
+  {
+   "id": "TX1",
+   "tanda": "TX",
+   "nombre": "Pago de dos pedidos con la función de la base: quedan los dos pagos y su fila, todo junto",
+   "revisar": "registrar_pago_atomico probado en una base local de prueba: fila g1 + p1 y p2 en listo",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "TX2",
+   "tanda": "TX",
+   "nombre": "Un pedido cambió mientras se guardaba: no queda ni la fila ni ningún pedido, y Mabel reintenta",
+   "revisar": "conflicto 40001 → 0 filas; tools.ts pagoAtomico tira 'conflicto' y conReintento vuelve a leer",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "TX3",
+   "tanda": "TX",
+   "nombre": "Sin la función en la base (antes de la migración): Mabel sigue con el camino de antes",
+   "revisar": "tools.ts hayPagoAtomico: si el rpc falla, pagoAtomicoOk = false y usa insert + guardarPedido con vuelta atrás",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
   }
  ]
 }
