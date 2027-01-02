@@ -55,11 +55,15 @@ const telKey = (t: string) => String(t || '').replace(/\D/g, '').replace(/^598/,
 // 02/01: el aviso puede ir a varios números: AVISO_TEL separado por comas y, además, config.avisoMabelTels (lista o texto con comas).
 const partirTels = (v: unknown) => (Array.isArray(v) ? v : String(v || '').split(/[,;\n]/)).map((x: any) => telKey(x && typeof x === 'object' ? x.tel : x)).filter(Boolean);
 type Aviso = { tk: string; canal: string };
+/** Números que reciben el aviso, sin repetir. De config.avisoMabelTels solo valen los celulares de Uruguay bien escritos (9 + 7 cifras). */
+export async function telsAviso(E?: (k: string) => string): Promise<string[]> {
+  E ||= await ajustes();
+  let extra: unknown = null; try { extra = (await sb.from('config').select('valor').eq('clave', 'avisoMabelTels').maybeSingle()).data?.valor; } catch (_) { /* va a AVISO_TEL igual */ }
+  return [...new Set([...partirTels(E('AVISO_TEL')), ...partirTels(extra).filter((x) => /^9\d{7}$/.test(x))])];
+}
 /** Manda el aviso a todos los números. Cada uno por su lado: si uno falla, el otro sale igual. */
 export async function avisarTels(texto: string, enEspera: number): Promise<Aviso[]> {
-  const E = await ajustes();
-  let extra: unknown = null; try { extra = (await sb.from('config').select('valor').eq('clave', 'avisoMabelTels').maybeSingle()).data?.valor; } catch (_) { /* va a AVISO_TEL igual */ }
-  const tks = [...new Set([...partirTels(E('AVISO_TEL')), ...partirTels(extra)])];
+  const E = await ajustes(), tks = await telsAviso(E);
   return await Promise.all(tks.map(async (tk) => ({ tk, canal: await avisarUno(E, tk, texto, enEspera).catch((e) => 'solo cartel (error: ' + String((e as Error).message || e).slice(0, 120) + ')') })));
 }
 export const salio = (r: Aviso[]) => r.some((x) => x.canal === 'plantilla' || x.canal === 'texto');
