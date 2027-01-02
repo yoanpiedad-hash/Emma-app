@@ -10,6 +10,7 @@
 // Este archivo se importa fijado a un commit desde index.ts (como Mabel), junto con tools.ts de Mabel y filtro.ts de whatsapp-enviar.
 import { sb, hoyUY, telKeyDe, leerConfig, calcPedido, cargarModelos, pagado, estadoPago, parcialDe } from '../whatsapp-webhook/tools.ts';
 import { excluidos, SKIP_TXT } from '../whatsapp-enviar/filtro.ts';
+import { equipoEscribio, sinHistorialViejo } from './nuevas.ts';
 
 const TZ = 'America/Montevideo';
 export const HORA_LIBERAR = 16;          // igual que CORTES.horaLiberar (negocio.js) y tools.ts: el R2 no sale desde esta hora
@@ -53,7 +54,9 @@ export function nombresPedidos(nums: number[]) {
 }
 const plata = (n: number) => Math.round(+n || 0).toLocaleString('es-UY');
 export type Grupo = { tk: string; tel: string; nombre: string; cids: string[]; pedidos: { id: string; num: number; liveId: string }[]; total: number; parcial?: number };
-export type Cola = { t: number; fecha: string; lives: { id: string; nombre: string; fecha: string }[]; grupos: Grupo[]; afuera: Record<string, number> };
+export type Cola = { t: number; fecha: string; lives: { id: string; nombre: string; fecha: string }[]; grupos: Grupo[]; afuera: Record<string, number>; salteadas?: Salteada[] };
+/** Nueva callada a la que ya le escribió el equipo: no le sale el R1 de ese día (nuevas.ts). */
+export type Salteada = { tk: string; pedidos: string[]; nums: number[]; equipo: string; motivo: string };
 
 /**
  * Pedidos sin pago registrado de los lives con fecha de pago = la del recordatorio (R1 hoy, R2 ayer).
@@ -116,12 +119,51 @@ export async function colaRecordatorio(t: number, A: Record<string, string>, hoy
     const hace2h = new Date(Date.now() - 2 * 3600e3).toISOString();
     for (const c of cv || []) if (c?.datos?.liberarPend?.ts && String(c.datos.liberarPend.ts) >= hace2h && !ex.get(c.id)) ex.set(c.id, 'liberando');
   }
+  // 02/01: nueva callada a la que ya le escribió el equipo (config.nuevasCalladas, apagada salvo activo:true). Solo el R1.
+  const salt = t === 1 ? await nuevasEscritas([...porTel.values()].filter((g) => !ex.get(g.tk)), filas, cli, new Map(out.lives.map((l) => [l.id, l.fecha])), hoy) : new Map<string, Salteada>();
   for (const [tk, g] of porTel) {
     const m = ex.get(tk);
     if (m) { afuera[m] = (afuera[m] || 0) + g.pedidos.length; continue; }
+    const sa = salt.get(tk);
+    if (sa) { afuera.nuevaEscrita = (afuera.nuevaEscrita || 0) + g.pedidos.length; (out.salteadas ||= []).push(sa); continue; }
     out.grupos.push(g);
   }
   out.grupos.sort((a, b) => Math.min(...a.pedidos.map((p) => p.num)) - Math.min(...b.pedidos.map((p) => p.num)));
+  return out;
+}
+/** Nuevas calladas de la cola a las que ya les escribió el equipo (regla en nuevas.ts). Ante cualquier duda o error devuelve vacío: el R1 sale igual. */
+async function nuevasEscritas(grupos: Grupo[], filas: any[], cli: Map<string, any>, fechaLive: Map<string, string>, hoy: string): Promise<Map<string, Salteada>> {
+  const out = new Map<string, Salteada>();
+  try {
+    const cfg = await leerConfig();
+    if (cfg.nuevasCalladas?.activo !== true || !grupos.length) return out;
+    const ped = new Map(filas.map((r: any) => [r.id, r]));
+    // Con el total mandado, sin pago a cuenta y que no haya quedado en pagar al retirar
+    const cand = grupos.filter((g) => !(g.parcial && g.parcial > 0) && g.pedidos.every((x) => { const r: any = ped.get(x.id); return r?.datos?.totalAPI && estadoPago(r.datos, cli.get(r.clienta_id)) !== 'al_retirar'; }));
+    if (!cand.length) return out;
+    // Todas las fichas de ese teléfono: con una que ya compró (o con historial viejo) no es nueva
+    const { data: fichas, error: e1 } = await sb.from('clientas').select('id,tel_key,datos').eq('borrado', false).in('tel_key', cand.map((g) => g.tk));
+    if (e1) throw new Error(e1.message);
+    const telDe = new Map<string, string>((fichas || []).map((c: any) => [c.id, c.tel_key]));
+    cand.forEach((g) => g.cids.forEach((id) => telDe.set(id, g.tk)));
+    const { data: peds, error: e2 } = await sb.from('pedidos').select('clienta_id,live_id').eq('borrado', false).in('clienta_id', [...telDe.keys()]).limit(1000);
+    if (e2) throw new Error(e2.message);
+    const { data: lvs, error: e3 } = await sb.from('lives').select('id,fecha').eq('borrado', false).in('id', [...new Set((peds || []).map((p: any) => p.live_id))]);
+    if (e3) throw new Error(e3.message);
+    const fec = new Map<string, string>([...(lvs || []).map((l: any) => [l.id, String(l.fecha || '').slice(0, 10)] as [string, string]), ...fechaLive]);
+    const nuevas = cand.filter((g) => {
+      const ult = g.pedidos.map((x) => String(fec.get(x.liveId) || '').slice(0, 10)).sort().pop() || '';
+      return !!ult && !(fichas || []).some((c: any) => c.tel_key === g.tk && !sinHistorialViejo(c)) && !(peds || []).some((p: any) => telDe.get(p.clienta_id) === g.tk && !!fec.get(p.live_id) && String(fec.get(p.live_id)).slice(0, 10) < ult);
+    });
+    const horaR1 = Date.parse(`${hoy}T${recCfg(cfg).r1.auto}:00-03:00`);
+    for (const g of nuevas) {
+      const totales = g.pedidos.map((x) => String(ped.get(x.id).datos.totalAPI));
+      const { data: ms, error } = await sb.from('mabel_mensajes').select('direccion,tipo,texto,creado').eq('tel_key', g.tk).in('direccion', ['in', 'echo']).gt('creado', [...totales].sort()[0]).order('creado', { ascending: true }).limit(500);
+      if (error) continue;
+      const eq = equipoEscribio(ms || [], totales, horaR1);
+      if (eq) out.set(g.tk, { tk: g.tk, pedidos: g.pedidos.map((x) => x.id), nums: g.pedidos.map((x) => x.num), equipo: eq, motivo: 'nueva que no contestaba: ya le escribió el equipo' });
+    }
+  } catch (e) { console.error('nuevas calladas:', (e as Error).message || e); return new Map(); }
   return out;
 }
 export const recVars = (t: number, g: Grupo) => {
@@ -170,6 +212,14 @@ async function anotar(e: Record<string, any>) {
   const lista = [...prev, { ts: new Date().toISOString(), ...e }].slice(-40);
   await sb.from('config').upsert({ clave: 'recordatoriosLog', valor: lista, actualizado: new Date().toISOString() }, { onConflict: 'clave' });
 }
+/** Deja en el registro, una sola vez por día y pedido, a quién no le salió el R1 automático y por qué. */
+async function anotarSalteadas(t: number, q: Cola) {
+  if (!q.salteadas?.length) return;
+  const { data } = await sb.from('config').select('valor').eq('clave', 'recordatoriosLog').maybeSingle();
+  const ya = new Set<string>((Array.isArray(data?.valor) ? data!.valor : []).filter((x: any) => x?.t === t && x.fecha === q.fecha).flatMap((x: any) => (x.salteadas || []).flatMap((s: any) => s.pedidos || [])));
+  const nuevas = q.salteadas.filter((s) => s.pedidos.some((id) => !ya.has(id)));
+  if (nuevas.length) await anotar({ t, fecha: q.fecha, auto: true, salteadas: nuevas.map(({ pedidos, nums, equipo, motivo }) => ({ pedidos, nums, equipo, motivo })) });
+}
 /** Teléfonos que fallaron en una corrida automática para ese recordatorio: no se reintentan solos (queda para el botón). */
 async function fallidosAuto(t: number, fecha: string) {
   const { data } = await sb.from('config').select('valor').eq('clave', 'recordatoriosLog').maybeSingle();
@@ -197,6 +247,7 @@ export async function correrAuto(A: Record<string, string>, ahora = Date.now()) 
       if (t === 1 && hora >= '21:00') { hechos.push({ t, motivo: 'Pasaron las 21:00: el R1 automático no sale de noche' }); continue; }
       const q = await colaRecordatorio(t, A, hoy);
       if (!q.lives.length) { hechos.push({ t, motivo: 'ningún live con esa fecha de pago' }); continue; }
+      await anotarSalteadas(t, q).catch((e) => console.error('salteadas:', e));
       const fall = await fallidosAuto(t, q.fecha), grupos = q.grupos.filter((g) => !fall.has(g.tk));
       if (!grupos.length) { hechos.push({ t, motivo: 'nadie para avisar' }); continue; }
       if (grupos.length > TOPE) {
