@@ -193,6 +193,12 @@ export async function alertaDerivado(telKey: string, c: any, motivo: string, cat
     await alertarEquipo('cambio|' + dvId + '|' + fechaMs(ahoraMs()), `👗 Cambio de talle: ${nomC}. ${motC}.`, { tk: telKey, tipo: 'cambio', dv: dvId, categoria, inmediata: true, pl: [String(motC.match(/#(\d+)/)?.[1] || '-'), nomC, 'cambio de talle: ' + motC.slice(0, 200)] });
     return;
   }
+  // 01/01 (Auditoría, decisión 4): pedido que tenía que salir y nadie marcó la salida: aviso en el momento.
+  if (dvId && telKey !== 'mabel-sistema' && /tenía que salir el .* no figura despachado/i.test(String(motivo))) {
+    const nomS = nombreDe(c), motS = String(motivo).replace(/\s+/g, ' ').trim().replace(/\.$/, '');
+    await alertarEquipo('sinsalida|' + dvId + '|' + fechaMs(ahoraMs()), `📦 Pregunta por su pedido: ${nomS}. ${motS}.`, { tk: telKey, tipo: 'entrega', dv: dvId, categoria, inmediata: true, pl: [String(motS.match(/#(\d+)/)?.[1] || '-'), nomS, 'sin salida: ' + motS.slice(0, 200)] });
+    return;
+  }
   // 30/12 (Auditoría, 8.1): las entregas ya no avisan (las cubre el repaso de envíos); solo los pagos.
   if (categoria !== 'pago' || origen === 'grisal' || !dvId || telKey === 'mabel-sistema') return;
   const hoy = fechaMs(ahoraMs()), clave = 'dv|' + dvId + '|' + categoria + '|' + hoy;

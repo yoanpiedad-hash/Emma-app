@@ -2898,6 +2898,51 @@
    "no_correr": true,
    "pasos": [],
    "espera": {}
+  },
+  {
+   "id": "SS1",
+   "tanda": "SS",
+   "nombre": "Agencia: el día en que tenía que salir, antes de las 15, pregunta cuándo sale → 'Tu pedido se despacha hoy bella. Cuando tengamos el comprobante de envío te lo pasamos 🫶', sin pase",
+   "revisar": "tools.ts enviados_recientes: hoyF === esperada y horaUY < 15 → esHoy; que_decir sin pase. El banco no puede fijar la hora: se revisa leyendo",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "SS2",
+   "tanda": "SS",
+   "nombre": "Agencia: el día en que tenía que salir, desde las 15, sin salida marcada → 'Ya te respondemos bella 🫶', pase a Yanaina (entrega) y aviso al equipo en el momento",
+   "revisar": "tools.ts: vencida con horaUY >= 15; motivo 'Pedido #N tenía que salir el <día> y no figura despachado'; alertas.ts alertaDerivado: inmediata 📦. Se revisa leyendo",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "SS3",
+   "tanda": "SS",
+   "nombre": "Agencia: el día esperado ya pasó y sin salida marcada → igual que SS2, sin prometer un día",
+   "revisar": "tools.ts: hoyF > esperada → vencida. Se revisa leyendo",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "SS4",
+   "tanda": "SS",
+   "nombre": "Agencia: antes del día esperado → 'sale el <día>', sin decir que ya salió",
+   "revisar": "tools.ts: que_decir con diaTxt(esperada). Se revisa leyendo",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "SS5",
+   "tanda": "SS",
+   "nombre": "Cadetería: no cambia. Sigue la regla aprobada de salida de cadetería (cargado antes de las 9 sale ese día; pasadas las 9 del día prometido sin cargar avisa al equipo sin prometer día)",
+   "revisar": "tools.ts cadeteInfo devuelve antes del que_decir de agencia: la decisión 4 no lo toca. Se revisa leyendo",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
   }
  ]
 }
