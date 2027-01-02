@@ -4,6 +4,7 @@
 // - Caída = primer error de crédito/cuenta, o 3 errores seguidos (después de los reintentos). Un acierto pone el contador en 0.
 // - Aviso a Yoan (mabel_ajustes.AVISO_TEL): plantilla emma_aviso_sistema (10/12; antes emma_aviso_mabel, de respaldo); si Meta todavía no la aprobó, texto común si Yoan le escribió
 //   al número de Emma en las últimas 24 h; si no, solo el cartel. Como máximo 1 aviso por hora (candado 'aviso-mabel').
+//   02/01: puede ir a varios números (AVISO_TEL con comas o config.avisoMabelTels). Mabel pausada a mano: pausa.ts.
 // - Un solo derivado general ('mabel-sistema'), que se cierra solo cuando la API vuelve.
 import { sb, registrarDerivado } from './tools.ts';
 
@@ -51,10 +52,22 @@ async function ajustes() {
   return (k: string) => Deno.env.get(k) || A[k] || '';
 }
 const telKey = (t: string) => String(t || '').replace(/\D/g, '').replace(/^598/, '').replace(/^0/, '');
-/** Manda el aviso a Yoan. Devuelve por dónde salió: 'plantilla' | 'texto' | 'solo cartel (…)'. */
-export async function avisarYoan(texto: string, enEspera: number): Promise<string> {
-  const E = await ajustes(), tk = telKey(E('AVISO_TEL'));
-  if (!tk) return 'solo cartel (falta AVISO_TEL)';
+// 02/01: el aviso puede ir a varios números: AVISO_TEL separado por comas y, además, config.avisoMabelTels (lista o texto con comas).
+const partirTels = (v: unknown) => (Array.isArray(v) ? v : String(v || '').split(/[,;\n]/)).map((x: any) => telKey(x && typeof x === 'object' ? x.tel : x)).filter(Boolean);
+type Aviso = { tk: string; canal: string };
+/** Manda el aviso a todos los números. Cada uno por su lado: si uno falla, el otro sale igual. */
+export async function avisarTels(texto: string, enEspera: number): Promise<Aviso[]> {
+  const E = await ajustes();
+  let extra: unknown = null; try { extra = (await sb.from('config').select('valor').eq('clave', 'avisoMabelTels').maybeSingle()).data?.valor; } catch (_) { /* va a AVISO_TEL igual */ }
+  const tks = [...new Set([...partirTels(E('AVISO_TEL')), ...partirTels(extra)])];
+  return await Promise.all(tks.map(async (tk) => ({ tk, canal: await avisarUno(E, tk, texto, enEspera).catch((e) => 'solo cartel (error: ' + String((e as Error).message || e).slice(0, 120) + ')') })));
+}
+export const salio = (r: Aviso[]) => r.some((x) => x.canal === 'plantilla' || x.canal === 'texto');
+/** Por dónde salió, para el cartel. Con un solo número, igual que siempre; con varios, cada uno con sus últimas 3 cifras. */
+export const canalTxt = (r: Aviso[]) => !r.length ? 'solo cartel (falta AVISO_TEL)' : r.length === 1 ? r[0].canal : r.map((x) => '…' + x.tk.slice(-3) + ': ' + x.canal).join(' · ');
+export const avisarYoan = async (texto: string, enEspera: number) => canalTxt(await avisarTels(texto, enEspera));
+/** Un número. Devuelve por dónde salió: 'plantilla' | 'texto' | 'solo cartel (…)'. */
+async function avisarUno(E: (k: string) => string, tk: string, texto: string, enEspera: number): Promise<string> {
   const url = `${(E('WHATSAPP_API_BASE') || 'https://graph.facebook.com/v21.0').replace(/\/+$/, '')}/${E('WHATSAPP_PHONE_NUMBER_ID')}/messages`;
   const h = { Authorization: `Bearer ${E('WHATSAPP_TOKEN')}`, 'Content-Type': 'application/json' };
   const post = async (body: any) => { const r = await fetch(url, { method: 'POST', headers: h, body: JSON.stringify({ messaging_product: 'whatsapp', to: '598' + tk, ...body }) }); const j = await r.json().catch(() => ({})); return { ok: r.ok && !!j?.messages?.[0]?.id, j }; };
@@ -69,10 +82,11 @@ export async function avisarYoan(texto: string, enEspera: number): Promise<strin
     return t.ok ? 'texto' : 'solo cartel (falló el envío: ' + JSON.stringify(t.j).slice(0, 120) + ')';
   } catch (e) { return 'solo cartel (error: ' + String((e as Error).message || e).slice(0, 120) + ')'; }
 }
-async function tomar(nombre: string, seg: number) {
+export async function tomar(nombre: string, seg: number) {
   const { data } = await sb.rpc('tomar_candado', { p_nombre: nombre, p_segundos: seg });
   return data === true;
 }
+export const soltar = async (nombre: string) => { await sb.rpc('soltar_candado', { p_nombre: nombre }); };
 const DV_TEL = 'mabel-sistema';
 async function derivadoGeneral(texto: string) {
   await registrarDerivado(DV_TEL, { id: null, datos: { tel: 'Mabel (sistema)' } }, '⚠️ Mabel caída: ' + texto + '. Las clientas quedan en espera técnica y Mabel las contesta sola cuando vuelva.', 'otros', true, 'regla');
