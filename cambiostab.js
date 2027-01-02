@@ -56,8 +56,8 @@
     const [y, mo, d] = hoyISO().split('-'), fecha = d + '/' + mo + '/' + y.slice(2);
     const lim = typeof limpioTSV === 'function' ? limpioTSV : (v => String(v ?? '').replace(/[\t\n\r]+/g, ' ').trim());
     const tel = typeof telLegible === 'function' ? telLegible(r.tel || c.tel) : (r.tel || c.tel || '');
-    const cobro = r.pago === 'cadete' && !r.pagado ? (+r.monto || 0) : 0; // transferido: el cadete no cobra
-    return ['', 'Retiro', c.nombre || '', tel, r.direccion || c.direccion || '', r.barrio || c.barrio || '', cobro, 'Paquete chico', fecha, 'Retiro' + (x.num ? ' · cambio #' + x.num : '') + (r.nota ? ' · ' + r.nota : '')].map(lim).join('\t');
+    const cobro = r.pagado ? 0 : (+r.monto || 0); // 02/01: cobro 0 solo si la transferencia ya llegó; si no, lo cobra el cadete
+    return ['', 'Retiro', c.nombre || '', tel, r.direccion || c.direccion || '', r.barrio || c.barrio || '', cobro, 'Paquete chico', fecha, 'Retiro' + (x.num ? ' · cambio #' + x.num : '') + (r.pago === 'transferencia' && !r.pagado ? ' · transferencia sin llegar: cobrar' : '') + (r.nota ? ' · ' + r.nota : '')].map(lim).join('\t');
   }
   window.renderCambiosTab = function () {
     const box = $('#cbt-lista'); if (!box) return;
