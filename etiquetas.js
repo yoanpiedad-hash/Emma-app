@@ -42,7 +42,7 @@ function etqLiveHTML(p, pr, medida) {
   return `<div class="lv${w >= 50 ? ' m50' : ''}" style="width:${w}mm;height:${h}mm"><div class="qr">${svg}</div><div class="tx">
     <div class="em"><span>EMMA</span><span>${fechaUY(l.fecha || hoyISO(), 1)}</span></div>
     <div class="nu">#${p.num}</div><div class="no">${esc(c.nombre)}</div>
-    ${pr ? `<div class="pr">${esc(pr.nombre)}</div>` : ''}</div></div>`;
+    ${pr ? (typeof talEtiqueta === 'function' ? talEtiqueta(pr.nombre) : `<div class="pr">${esc(pr.nombre)}</div>`) : ''}</div></div>`;
 }
 // Cola: si se cargan varias prendas seguidas, salen juntas en una sola impresión
 const ETQ_COLA = [];

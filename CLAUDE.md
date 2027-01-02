@@ -110,6 +110,11 @@ En cada publicación:
 - Los pines para volver atrás están en el comentario de `index.ts`.
 - El texto de Mabel (`prompt.ts`) se toca en una sola pasada por tanda (cada cambio rehace la caché y cuesta).
 
+## Talle en lo escrito a mano (2/1, `talle.js`, sin publicar)
+- Llave `config.tallesBotones` (apagada; se prende en Config → 📏). Botones 36 a 56, S a XXL y Único al cargar una prenda sin código: agregan " T.46" al `nombre` (igual que la descripción de stock). No cambia precio, stock ni promos. Falta en una de abajo = amarillo, nunca frena. Ya cargada se corrige en la lista del pedido abierto; la etiqueta que ya salió no se reimprime sola.
+- `talle.js` va último en `index.html` (después de `distrito.js`) y en la lista de `sw.js`.
+- Fichas por prenda para las promos 2x1500 y 2x1000: `herramientas/sql/20270102_fichas_promo_por_prenda.sql` (**sin correr**), prueba `node herramientas/prueba-fichas-promo.js`. El combo "2x1500" original tiene otro id que los `prmy8a*`: buscar los combos por el modelo, no por el id.
+
 ## Cómo probar sin tocar la base
 Servir la carpeta con un servidor local y, con Playwright, reemplazar `vendor/supabase-2.45.4.js` por un Supabase falso que devuelva datos de ejemplo y anote los `upsert` (lo que "se subiría"). Así se prueba que abren todas las pestañas sin errores y qué escribiría cada botón. Además: `node --check` de cada `.js` y del script de cada `.html`.
 
