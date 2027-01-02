@@ -71,7 +71,7 @@ En cada publicación:
 - Marca en el pedido: `recR1 = { ts, auto, por }` (la pone el servidor con `marcar_recordatorio`; las marcas viejas son texto). Registro en `config.recordatoriosLog` (cartel "enviado automáticamente"). Si un teléfono falla en el automático no se reintenta solo.
 - `whatsapp-recordatorios` se publica como Mabel: `index.ts` importa `recordatorios.ts` fijado a un commit (verify_jwt apagado). Base de prueba: `mabel_ajustes.RECORDATORIOS_SIMULAR = 1` marca sin mandar por WhatsApp.
 - `whatsapp-enviar` ya no lo usa la app para los recordatorios (sigue para totales, confirmación y chat). `filtro.ts` ya no saca a las que tiene Yanaina.
-- **Nuevas sin contestar (02/01, `nuevas.js`, apagado salvo `config.nuevasCalladas = {activo: true}`):** lista arriba de Mabel → Derivados, el día de pago de 16:30 a 19, con las clientas nuevas que no escribieron desde el total. El botón abre WhatsApp con el texto (no manda) y deja `p.nuevaEscrita = {ts, por}`.
+- **Nuevas sin contestar (02/01, `nuevas.js`, apagado salvo `config.nuevasCalladas = {activo: true}`):** lista arriba de Mabel → Derivados, el día de pago de 16:30 a la hora del R1 automático (17:30), con las clientas nuevas que no escribieron desde el total. El botón abre WhatsApp con el texto (no manda) y deja `p.nuevaEscrita = {ts, por}`.
 
 ## Cierre del vivo (08/12, `cierre.js`)
 - Subpestaña "🔍 Cierre" de Despacho; reemplaza a "Para liberar" (`liberarHTML` de mabel.js ya no se muestra). Cartel arriba desde las 16:00 del día del R2 (`cierreLive()`: el último live con la fecha de pago vencida).

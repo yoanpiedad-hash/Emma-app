@@ -1,18 +1,21 @@
 'use strict';
 /* ══════════════════════════════════════════════════════════════
    EMMA PEDIDOS · NUEVAS SIN CONTESTAR (02/01)
-   Arriba de Mabel → Derivados, el día de pago de 16:30 a 19: clientas NUEVAS (sin pedidos de vivos anteriores ni historial viejo)
+   Arriba de Mabel → Derivados, el día de pago de 16:30 a la hora del R1 automático (17:30): clientas NUEVAS (sin pedidos de vivos anteriores ni historial viejo)
    con el total mandado, sin pagar y que no escribieron nada desde el total. El botón abre WhatsApp con el texto ya escrito:
    NO manda solo, lo manda Yanaina. Después del toque queda p.nuevaEscrita = { ts, por } y baja al final.
    Apagado salvo config.nuevasCalladas = { activo: true }. La misma llave hace que el R1 automático de ese día no le salga a la que
    el equipo YA LE ESCRIBIÓ (lo mira en los mensajes, no en este botón): whatsapp-recordatorios/nuevas.ts. Mismas reglas en los dos lados.
    Se carga al final (usa cierre.js, live.js y mabeltab.js).
    ══════════════════════════════════════════════════════════════ */
-const NUEVAS_DESDE = '16:30', NUEVAS_HASTA = '19:00';
+const NUEVAS_DESDE = '16:30';
+const nuevasHasta = () => { const r = cfgN('recordatorios', null); return (r && r.r1 && r.r1.auto) || '17:30'; };   // desde ahí ya les sale el R1: no se les escribe dos veces
+// Le habló a ella (audio, pregunta o nº de pedido); una difusión del vivo no cuenta. Igual que leHablo en nuevas.ts.
+const nuevasLeHablo = m => { const t = String(m.texto || ''); return m.tipo === 'audio' || (/[?]|#\s*\d/.test(t) && !/\b(en vivo|el vivo|live)\b/i.test(t)); };
 const NUEVAS_AUTO = /Gracias por elegir Emma Indumentaria|mensaje autom[aá]tico de Emma|me confirm[aá]s con un S[ÍI]|Formas de pago/i; // igual que AUTOMATICO de Mabel
 UI.nuevas = { ts: 0, chats: null, error: '', cargando: false };   // chats: telKey → { ins: [ms], ecos: [ms] }
 
-const nuevasOn = () => { const c = cfgN('nuevasCalladas', null), h = horaAhora(); return !!(c && c.activo === true) && h >= NUEVAS_DESDE && h < NUEVAS_HASTA; };
+const nuevasOn = () => { const c = cfgN('nuevasCalladas', null), h = horaAhora(); return !!(c && c.activo === true) && h >= NUEVAS_DESDE && h < nuevasHasta(); };
 /** Nueva = ninguna ficha con ese teléfono tiene historial viejo ni un pedido de un vivo anterior a esa fecha. */
 function esNueva(k, fecha) {
   const cs = DB.clientes.filter(c => c.telKey === k), ids = new Set(cs.map(c => c.id));
@@ -65,7 +68,7 @@ async function nuevasTraer() {
       (data || []).forEach(m => {
         const x = ch.get(m.tel_key), t = Date.parse(m.creado), tipo = String(m.tipo || 'text'); if (!x) return;
         if (m.direccion === 'in') { if (!['system', 'ephemeral'].includes(tipo)) x.ins.push(t); }
-        else if (!['edit', 'revoke', 'reaction', 'unsupported', 'system', 'ephemeral'].includes(tipo) && !NUEVAS_AUTO.test(String(m.texto || ''))) x.ecos.push(t);
+        else if (!['edit', 'revoke', 'reaction', 'unsupported', 'system', 'ephemeral'].includes(tipo) && !NUEVAS_AUTO.test(String(m.texto || '')) && nuevasLeHablo(m)) x.ecos.push(t);
       });
     }
     N.chats = ch; N.error = '';
