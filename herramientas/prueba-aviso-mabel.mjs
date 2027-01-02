@@ -141,4 +141,10 @@ await prueba('Falla la base: error, sin aviso y sin gastar el candado', async ()
   pausar('2026-12-20 10:00'); msg(C1, 'in', '2026-12-20 10:10'); B.falla.mabel_mensajes = true; await assert.rejects(corrida('2026-12-20 12:00')); assert.equal(W.mandados.length, 0);
   B.falla = {}; assert.ok(await corrida('2026-12-20 12:05'));
 });
+await prueba('Quien recibe el aviso y contesta no cuenta como clienta esperando', async () => {
+  pausar('2026-12-20 10:00'); msg(A1, 'in', '2026-12-20 11:10', 'ok, ya lo miro'); assert.equal(await corrida('2026-12-20 14:00'), null); assert.equal(W.mandados.length, 0);
+});
+await prueba('config.avisoMabelTels con números mal escritos o vacíos: no se manda a otro número', async () => {
+  B.config.avisoMabelTels = { valor: ['0910000', '5491100000000', '', null, {}, 'hola', '0' + A2] }; await caida.avisarYoan('x', 1); assert.deepEqual(W.mandados.map((m) => m.a).sort(), ['598' + A1, '598' + A2]);
+});
 console.log(`\n${n} pruebas bien`);

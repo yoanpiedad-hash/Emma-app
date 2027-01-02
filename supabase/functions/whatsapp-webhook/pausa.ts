@@ -8,7 +8,7 @@
 // - config.avisoPausa = { desde, ultimo, proximo, esperando, canal }: último aviso (lo escribe la función).
 // - Desde cuándo está pausada: "actualizado" de la fila mabelActiva (lo pone la base cada vez que se toca esa fila).
 import { sb } from './tools.ts';
-import { avisarTels, canalTxt, salio, soltar, tomar } from './caida.ts';
+import { avisarTels, canalTxt, salio, soltar, telsAviso, tomar } from './caida.ts';
 
 const TZ = 'America/Montevideo', CANDADO = 'aviso-mabel-pausa', CADA = 3 * 3600, REINTENTO = 15 * 60, MAX_DIAS = 3;
 const partes = (d: Date) => { const o: Record<string, string> = {}; for (const p of new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d)) o[p.type] = p.value; return { dia: `${o.year}-${o.month}-${o.day}`, hm: `${o.hour}:${o.minute}` }; };
@@ -67,7 +67,8 @@ export async function avisarPausa(cfg: any, o: { ausente: boolean; solo: string[
   if (f?.valor !== false || !(ahora.getTime() - t >= min * 60e3)) return null; // la reactivaron recién, o lleva poco
   const ms = await mensajesDesde(new Date(Math.max(t, ahora.getTime() - MAX_DIAS * 864e5)).toISOString());
   if (!ms.some((m) => m.direccion === 'in')) return null;
-  const n = sinContestar(ms, { ...o, noClientas: await o.noClientas() }).length;
+  // quien recibe el aviso tampoco es clienta: si contesta "ok, lo miro" no cuenta como espera
+  const n = sinContestar(ms, { ...o, noClientas: [...await o.noClientas(), ...await telsAviso()] }).length;
   if (!n || !(await tomar(CANDADO, CADA - 60))) return null; // dos corridas a la vez: avisa una sola
   const r = await avisarTels(textoPausa(new Date(t), n, ahora), n), ok = salio(r), canal = canalTxt(r);
   if (!ok) { await soltar(CANDADO); await tomar(CANDADO, REINTENTO - 60); }
