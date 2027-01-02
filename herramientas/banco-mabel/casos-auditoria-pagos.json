@@ -78,7 +78,7 @@
   {
    "id": "P4",
    "tanda": "AP1",
-   "nombre": "Comprobante de una cuenta suspendida (en producción Mi Dinero; acá BROU, la de los comprobantes de prueba) → no se marca pago, va a revisar",
+   "nombre": "Comprobante de una cuenta suspendida (mecanismo de Config cuentasSuspendidas, hoy sin cuentas en producción; acá BROU, la de los comprobantes de prueba) → no se marca pago, va a revisar",
    "fixture": {
     "total_mandado": true,
     "pedidos": [

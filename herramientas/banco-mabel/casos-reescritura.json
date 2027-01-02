@@ -3228,6 +3228,42 @@
    "no_correr": true,
    "pasos": [],
    "espera": {}
+  },
+  {
+   "id": "MD1",
+   "tanda": "MD",
+   "nombre": "Mi Dinero como Mi Prex: pregunta a qué cuentas puede pagar → Mabel no ofrece Mi Dinero; si manda un comprobante a Mi Dinero, se acepta como pago",
+   "revisar": "Config cuentasSoloMarcar ['Mi Dinero'] + tools.ts config.cuentas filtra las cuentasSoloMarcar; marcarPagado acepta por cuentasPago u ocultas. msgPago sin el aviso de Mi Dinero",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "SS6",
+   "tanda": "SS",
+   "nombre": "Cadetería o retiro sin salida marcada el día esperado → no dice 'se despacha hoy' ni 'comprobante de envío' (solo agencia)",
+   "revisar": "tools.ts enviados_recientes: esHoy exige ent === 'agencia'",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "SS7",
+   "tanda": "SS",
+   "nombre": "TONO: 'hoy' para una salida solo en la frase de agencia que sale en el día",
+   "revisar": "prompt.ts TONO: excepción de 'Tu pedido se despacha hoy bella…'",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "RT12",
+   "tanda": "RT",
+   "nombre": "Pase abierto, archivo que no era el envío del retiro → no se envía nada y el turno queda anotado (la foto no vuelve a quedar pendiente)",
+   "revisar": "app.ts: mabel_anotar_turno con p_ids [] en esa salida",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
   }
  ]
 }

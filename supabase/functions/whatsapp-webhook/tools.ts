@@ -310,10 +310,10 @@ export async function buscarPedido(ctx: Ctx) {
       const esperada = spA?.iso && (!p.fechas?.listo || spA.iso >= p.fechas.listo) ? spA.iso : esperadaVieja;
       // 01/01 (Auditoría, decisión 4): el día esperado, hasta las 15, se despacha hoy; desde las 15 (o si ya pasó) se pasa al equipo con aviso en el momento.
       const vencida = !!esperada && (hoyF > esperada || (hoyF === esperada && horaUY >= 15));
-      const esHoy = !!esperada && hoyF === esperada && !vencida;
+      const esHoy = !!esperada && hoyF === esperada && !vencida && ent === 'agencia'; // 02/01: la frase del comprobante de envío es solo de agencia
       const ci = cadeteInfo(r);
       if (ci) return { numero: p.num, etiqueta_impresa_el: f, dias_desde_la_etiqueta: dias, entrega: entregaEf(p, c), prendas: (p.prendas || []).map((x: any) => x.nombre).filter(Boolean), ...ci };
-      return { numero: p.num, etiqueta_impresa_el: f, dias_desde_la_etiqueta: dias, entrega: entregaEf(p, c), prendas: (p.prendas || []).map((x: any) => x.nombre).filter(Boolean), salida_confirmada: confirmada, ...(confirmada ? {} : { fecha_esperada_de_salida: esperada, fecha_esperada_vencida: vencida, que_decir: vencida ? 'SOLO si pregunta dónde está o cuándo sale este pedido (no si habla de un cambio: si ya tiene la prenda, le llegó): decile "Ya te respondemos bella 🫶" y pasá a Yanaina (entrega, con_frase_propia) con el motivo "Pedido #' + p.num + ' tenía que salir el ' + diaTxt(esperada) + ' y no figura despachado". NO digas que ya salió ni prometas un día.' : esHoy ? 'SOLO si pregunta dónde está o cuándo sale: decile "Tu pedido se despacha hoy bella. Cuando tengamos el comprobante de envío te lo pasamos 🫶". NO digas que ya salió y no pases al equipo.' : 'SOLO si pregunta dónde está o cuándo sale: NO digas que ya salió; decile que sale el ' + diaTxt(esperada) + '.' }) };
+      return { numero: p.num, etiqueta_impresa_el: f, dias_desde_la_etiqueta: dias, entrega: entregaEf(p, c), prendas: (p.prendas || []).map((x: any) => x.nombre).filter(Boolean), salida_confirmada: confirmada, ...(confirmada ? {} : { fecha_esperada_de_salida: esperada, fecha_esperada_vencida: vencida, que_decir: vencida ? 'SOLO si pregunta dónde está o cuándo sale este pedido (no si habla de un cambio: si ya tiene la prenda, le llegó): decile "Ya te respondemos bella 🫶" y pasá a Yanaina (entrega, con_frase_propia) con el motivo "Pedido #' + p.num + ' tenía que salir el ' + diaTxt(esperada) + ' y no figura despachado". NO digas que ya salió ni prometas un día.' : esHoy ? 'SOLO si pregunta dónde está o cuándo sale: decile "Tu pedido se despacha hoy bella. Cuando tengamos el comprobante de envío te lo pasamos 🫶". NO digas que ya salió y no pases al equipo.' : (ent !== 'agencia' && esperada && hoyF === esperada) ? 'SOLO si pregunta dónde está o cuándo sale: NO digas que ya salió ni que se despacha hoy; decile que el equipo te confirma 🫶.' : 'SOLO si pregunta dónde está o cuándo sale: NO digas que ya salió; decile que sale el ' + diaTxt(esperada) + '.' }) };
     }).filter((x) => x.dias_desde_la_etiqueta !== null && (x.dias_desde_la_etiqueta as number) <= 21).sort((a, b) => (a.dias_desde_la_etiqueta as number) - (b.dias_desde_la_etiqueta as number));
     // 12/12 (cambios): plazo de 7 días desde que recibió el pedido, zona por los últimos 3 pedidos y qué prenda.
     try { cambios = await cambiosInfo(ctx, c, en || [], fotosEquipo, paqDe, hoyF, cfg); } catch (e) { console.error('cambiosInfo:', (e as Error).message || e); }
@@ -331,7 +331,8 @@ export async function buscarPedido(ctx: Ctx) {
     pedidos_abiertos: pedidos,
     a_transferir,
     sin_pagar_para_marcar: sinPagar.length,
-    config: { tarifa_cadeteria: tar, recargo_mercado_pago_pct: mp, cuentas: cuentasDe(cfg) },
+    // 02/01 (Yoan): las cuentas de Config cuentasSoloMarcar (como Mi Prex, y ahora Mi Dinero) se aceptan si pagan ahí, pero no se ofrecen.
+    config: { tarifa_cadeteria: tar, recargo_mercado_pago_pct: mp, cuentas: cuentasDe(cfg).filter((x: string) => !(Array.isArray(cfg.cuentasSoloMarcar) ? cfg.cuentasSoloMarcar : []).some((y: any) => normB(String(y)) === normB(x))) },
   };
 }
 

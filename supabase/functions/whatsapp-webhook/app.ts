@@ -375,8 +375,8 @@ export function salidaCadeteria(cfg: any = {}, ahora: Date = new Date()) {
   ].filter(Boolean).join('\n');
 }
 
-// 9/12: condiciones de GrisalExpress del 9/12/2026 al 6/1/2027 (grisal.ts GRISAL_DIC). Van en la parte que cambia (no en prompt.ts)
-// para que venzan solas: desde el 7/1 vuelve la regla vieja de prompt.ts ("la cadetería te manda un WhatsApp", sin hora).
+// 9/12: condiciones de GrisalExpress desde el 9/12/2026 (grisal.ts GRISAL_DIC). 30/12 (Auditoría, entregas 3): siguen igual después del 6/1,
+// salvo que Grisal avise otra cosa (GRISAL_DIC.hasta quedó abierto; para cortarlas se pone ahí la fecha de fin).
 export function cadeteriaDicTexto(hoy = hoyUY()) {
   if (!enDiciembre(hoy)) return '';
   return 'CADETERÍA (franjas de GrisalExpress; reemplazan "la cadetería te manda un WhatsApp para confirmar" y "nunca digas a qué hora"):\n'
@@ -912,7 +912,7 @@ async function procesarUna(telKey: string, wa: string, opts: { dry?: boolean; re
     if (retiroPend) {
       const { data: cP } = await sb.from('clientas').select('datos').eq('tel_key', telKey).eq('borrado', false).order('actualizado', { ascending: false }).limit(1);
       const pagoAhora = (Array.isArray(cP?.[0]?.datos?.cambiosPend) ? cP![0].datos.cambiosPend : []).some((x: any) => String(x?.retiroCadete?.pagado?.fecha || '') >= inicioRetiro);
-      if (!pagoAhora) { await sb.from('mabel_mensajes').update({ procesado: true }).eq('tel_key', telKey).eq('direccion', 'in').eq('procesado', false); return { respuesta: null, motivo: 'conversación para Yanaina (el archivo no era el envío del retiro)', silencio: respuesta, ...(opts.dry ? { prueba: true } : {}) }; }
+      if (!pagoAhora) { await sb.from('mabel_mensajes').update({ procesado: true }).eq('tel_key', telKey).eq('direccion', 'in').eq('procesado', false); await sb.rpc('mabel_anotar_turno', { p_tel: telKey, p_ids: [] }); return { respuesta: null, motivo: 'conversación para Yanaina (el archivo no era el envío del retiro)', silencio: respuesta, ...(opts.dry ? { prueba: true } : {}) }; }
     }
   }
   catch (e) {
