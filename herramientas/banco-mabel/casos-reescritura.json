@@ -3053,7 +3053,7 @@
    "espera": {}
   },
   {
-   "id": "RT1",
+   "id": "RT13",
    "tanda": "CC",
    "nombre": "Retiro con transferencia: reenvía un comprobante de $250 que ya figura en otro pago → no marca el retiro pago, va a revisión",
    "pasos": [],
@@ -3261,6 +3261,24 @@
    "tanda": "RT",
    "nombre": "Pase abierto, archivo que no era el envío del retiro → no se envía nada y el turno queda anotado (la foto no vuelve a quedar pendiente)",
    "revisar": "app.ts: mabel_anotar_turno con p_ids [] en esa salida",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "MD2",
+   "tanda": "MD",
+   "nombre": "'¿Puedo pagar por Mi Dinero?' → Mabel pasa las cuentas de FORMAS DE PAGO tal cual, sin ofrecer Mi Dinero ni decir que no se acepta",
+   "revisar": "prompt.ts PAGOS: regla de Mi Dinero",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "SS8",
+   "tanda": "SS",
+   "nombre": "Cadetería o retiro el día esperado sin salida marcada y pregunta cuándo sale → 'El equipo te confirma bella 🫶' y pase a Yanaina (entrega) con 'Pedido #N tenía que salir el <día> y no figura despachado'",
+   "revisar": "tools.ts enviados_recientes, rama no agencia",
    "no_correr": true,
    "pasos": [],
    "espera": {}
