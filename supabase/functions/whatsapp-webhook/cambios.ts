@@ -8,7 +8,7 @@ import { sb, guardarClienta, conReintento, leerConfig, tarifaDe, hoyUY, diaSalid
 import { diaTxt } from './grisal.ts';
 import { alertarEquipo } from './alertas.ts';
 import { leerAjustes, api, ultimaEntrada } from './envios.ts';
-import { registrarDerivado, pasarAYanaina } from './tools.ts';
+import { registrarDerivado, pasarAYanaina, motivoCambioRetiro } from './tools.ts';
 
 const esPrueba = (tk: string) => /^99000\d{3}$/.test(tk);
 const VENTANA_MS = 23.5 * 3600e3;
@@ -143,8 +143,9 @@ export async function cambioRetiroCadete(ctx: Ctx, a: any = {}) {
   }
   // 02/01 (prueba): el pase del cambio lo hace la herramienta, recién con el retiro anotado (pago y dirección), así Mabel no queda
   // callada antes de juntar los datos. anotarCambio completa este mismo cambio en vez de crear otro.
-  if (!ya) await pasarAYanaina(ctx, 'Cambio: pedido #' + (hecho.num || '?') + ', ' + (hecho.prenda || 'prenda a confirmar') + ', devuelve por cadete', true, 'cambio').catch((e) => console.error('pase del retiro:', (e as Error).message));
-  return { ok: true, retiro_anotado: true, dia_previsto: r.diaPrevisto || dia, pago: r.pago, ...(ya ? { ya_estaba: true } : {}), mensaje: frase, que_hacer: 'Decile el mensaje tal cual. No llames pasar_a_yanaina: el pase al equipo ya lo hizo esta herramienta.' };
+  // Con transferencia el pase se hace al registrar el comprobante (registrarRetiroCambio), así Mabel no queda callada para ese comprobante.
+  if (!ya && r.pago === 'cadete') await pasarAYanaina(ctx, motivoCambioRetiro(hecho), true, 'cambio').catch((e) => console.error('pase del retiro:', (e as Error).message));
+  return { ok: true, retiro_anotado: true, dia_previsto: r.diaPrevisto || dia, pago: r.pago, ...(ya ? { ya_estaba: true } : {}), mensaje: frase, que_hacer: r.pago === 'cadete' ? 'Decile el mensaje tal cual. No llames pasar_a_yanaina: el pase al equipo ya lo hizo esta herramienta.' : 'Decile el mensaje tal cual. No llames pasar_a_yanaina: el pase al equipo se hace solo cuando llegue el comprobante del envío (registralo con marcar_pagado).' };
 }
 
 /** Con el pase de un cambio por cadete abierto, si pregunta qué día pasa la cadetería. Cargado en Grisal: ese día. Previsto y sin cargar:
@@ -152,7 +153,7 @@ export async function cambioRetiroCadete(ctx: Ctx, a: any = {}) {
 export const RE_DIA_CADETE = /(qu[eé] d[ií]a|cu[aá]ndo|hoy o ma[nñ]ana|ma[nñ]ana o hoy|a qu[eé] hora)[^?]{0,40}(pasa|pasan|viene|vienen|retira|retiran|buscar|levanta)|(pasa|pasan|viene|vienen)[^?]{0,20}(hoy|ma[nñ]ana)\s*\??/i;
 export function preguntaDiaCadete(t: string): boolean {
   const x = String(t || '');
-  return RE_DIA_CADETE.test(x) && /cadet|a buscar|levant|cambio|prenda|bolsa/i.test(x) && !/pedido nuevo|mi pedido|puedo pasar|paso (yo )?a retirar|paso a buscar/i.test(x);
+  return RE_DIA_CADETE.test(x) && !/pedido nuevo|mi pedido|puedo pasar|paso (yo )?a (retirar|buscar)|paso yo/i.test(x); // 02/01: solo las exclusiones
 }
 export function respuestaDiaCambio(cli: any): string | null {
   const l: any[] = Array.isArray(cli?.datos?.cambiosPend) ? cli.datos.cambiosPend : [];

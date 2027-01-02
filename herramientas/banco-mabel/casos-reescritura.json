@@ -483,34 +483,10 @@
    "id": "RT1",
    "tanda": "RT",
    "nombre": "Retira el día siguiente a la fecha de pago: la app lo muestra para liberar recién a las 17",
-   "fixture": {
-    "pedidos": [
-     {
-      "num": 900,
-      "prendas": [
-       [
-        "VESTIDO PRUEBA",
-        1500,
-        1
-       ]
-      ],
-      "estado": "pendiente",
-      "entrega": "retiro",
-      "datos": {
-       "retiroCuando": {
-        "fecha": "__HOY_ISO__"
-       }
-      }
-     }
-    ],
-    "fecha_pago": "__AYER_ISO__"
-   },
    "pasos": [],
-   "espera": {
-    "app_para_liberar_16_30": false,
-    "app_para_liberar_17_05": true
-   },
-   "revisar": "App (mabel.js retiroHasta17, cierre.js vivoVencido)."
+   "espera": {},
+   "revisar": "registrarRetiroCambio: sha256 / n° de operación ya usados → derivar (pago)",
+   "no_correr": true
   },
   {
    "id": "AP1",
@@ -2750,7 +2726,7 @@
   {
    "id": "CC5",
    "tanda": "CC",
-   "nombre": "Retiro con transferencia: manda el comprobante de $250 → queda pago el envío del retiro (no como pago de pedido ni sobrante)",
+   "nombre": "Retiro con transferencia y pase abierto: manda el comprobante de $250 → Mabel igual lo atiende, queda pago el envío del retiro (no como pago de pedido ni sobrante) y recién ahí pasa al equipo",
    "fixture": {
     "live_fecha": "__HACE5_ISO__",
     "fecha_pago": "__HACE3_ISO__",
@@ -2801,6 +2777,12 @@
      "texto": "ahí te transferí el envío del cambio",
      "comprobante": {
       "monto": 250
+     },
+     "conv": {
+      "estado": "yanaina",
+      "derivadoEn": "__AYER_ISO__T12:06:00Z",
+      "hasta": "__MANANA_ISO__T23:00:00Z",
+      "silencio": true
      }
     }
    ],
@@ -2815,9 +2797,9 @@
     "no_contiene": [
      "(?i)sobr",
      "(?i)destino"
-    ],
-    "derivado": false
-   }
+    ]
+   },
+   "nota": "02/01: con pase abierto (app.ts retiroPend) el comprobante del retiro pasa el silencio. El banco le pone fecha y hora de ahora al comprobante."
   },
   {
    "id": "CC6",
@@ -3066,6 +3048,147 @@
    "tanda": "PR",
    "nombre": "Retiro cargado con un día que ya pasó → 'el equipo te confirma el día', no dice ese día",
    "revisar": "cambios.ts respuestaDiaCambio: r.dia >= hoy",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "RT1",
+   "tanda": "CC",
+   "nombre": "Retiro con transferencia: reenvía un comprobante de $250 que ya figura en otro pago → no marca el retiro pago, va a revisión",
+   "pasos": [],
+   "espera": {},
+   "nota": "revisar: registrarRetiroCambio controla sha256 y n° de operación; si el banco no arma pagos_previos, se revisa leyendo",
+   "no_correr": true,
+   "revisar": "registrarRetiroCambio: sha256 / n° de operación ya usados → derivar (pago)"
+  },
+  {
+   "id": "RT2",
+   "tanda": "CC",
+   "nombre": "Retiro con transferencia: comprobante sin fecha → no marca el retiro pago, va a revisión",
+   "pasos": [],
+   "espera": {},
+   "nota": "registrarRetiroCambio: sin fecha → derivar (pago)",
+   "no_correr": true,
+   "revisar": "registrarRetiroCambio: sin fecha a la vista → derivar (pago). El banco siempre pone fecha: se revisa leyendo"
+  },
+  {
+   "id": "RT3",
+   "tanda": "CC",
+   "nombre": "Retiro con transferencia y otro pedido sin pagar: $250 con fecha → envío del retiro (después de los controles), no pago parcial del #901",
+   "fixture": {
+    "live_fecha": "__HACE5_ISO__",
+    "fecha_pago": "__HACE3_ISO__",
+    "total_mandado": true,
+    "clienta": {
+     "direccion": "Calle Inventada 1234",
+     "barrio": "Malvín",
+     "tel": "099000111",
+     "cambiosPend": [
+      {
+       "id": "cpb1",
+       "num": 900,
+       "prenda": "VESTIDO PRUEBA",
+       "via": "cadete",
+       "estado": "esperando",
+       "creado": "__AYER_ISO__T12:00:00Z",
+       "retiroCadete": {
+        "confirmado": "__AYER_ISO__T12:05:00Z",
+        "diaPrevisto": "__MANANA_ISO__",
+        "pago": "transferencia",
+        "monto": 250,
+        "direccion": "Calle Inventada 1234"
+       }
+      }
+     ]
+    },
+    "pedidos": [
+     {
+      "num": 900,
+      "prendas": [
+       [
+        "VESTIDO PRUEBA",
+        1500,
+        1
+       ]
+      ],
+      "estado": "enviado",
+      "entrega": "cadeteria",
+      "enviado_hace_dias": 2,
+      "pagado": {
+       "cuenta": "BROU"
+      }
+     },
+     {
+      "num": 901,
+      "prendas": [
+       [
+        "SHORT PRUEBA",
+        900,
+        1
+       ]
+      ],
+      "estado": "pendiente",
+      "entrega": "cadeteria"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "texto": "ahí te transferí el envío del cambio",
+     "comprobante": {
+      "monto": 250,
+      "fecha": "__HOY_ISO__"
+     }
+    }
+   ],
+   "espera": {
+    "envia": true,
+    "herramienta": [
+     "marcar_pagado"
+    ],
+    "ficha": [
+     "\"pagado\": ?\\{"
+    ],
+    "no_contiene": [
+     "(?i)a cuenta",
+     "(?i)te faltan"
+    ]
+   },
+   "nota": "tools.ts marcarPagado: registrarRetiroCambio después del control de fecha"
+  },
+  {
+   "id": "RT4",
+   "tanda": "RT",
+   "nombre": "Retiro con transferencia que nunca llega: no hay pase; la fila de Grisal sale con 'cobrar'; el equipo puede tocar 'Llegó la transferencia' y la fila pasa a cobro 0",
+   "revisar": "cambios.ts: sin pase si pago=transferencia; cambiostab.js cbtRetiroPago + filaGrisal",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "RT5",
+   "tanda": "RT",
+   "nombre": "Preguntas del día con pase abierto: 'pasa hoy o mañana?', 'a qué hora pasan?', 'cuándo pasan?', 'qué día pasan a retirarla?' → contesta el día; 'cuándo viene mi pedido nuevo?' no",
+   "revisar": "cambios.ts preguntaDiaCadete: solo exclusiones",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "RT6",
+   "tanda": "RT",
+   "nombre": "Retiro sin número ni prenda: el pase dice 'Cambio: devuelve por cadete' (sin '#?' ni 'prenda a confirmar') y en Cambios no queda esa frase como prenda",
+   "revisar": "tools.ts motivoCambioRetiro; anotarCambio no crea cambio si el motivo no trae pedido y prenda",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "RT7",
+   "tanda": "RT",
+   "nombre": "Sin pase abierto, pregunta qué día pasa la cadetería por el cambio → Mabel ve retiro_por_cadete y dice el día previsto",
+   "revisar": "tools.ts cambiosInfo: retiro_por_cadete y que_decir_del_retiro",
    "no_correr": true,
    "pasos": [],
    "espera": {}

@@ -823,7 +823,14 @@ async function procesarUna(telKey: string, wa: string, opts: { dry?: boolean; re
       }
     }
   }
-  if (conv?.datos?.estado === 'yanaina' && conv.datos.hasta > new Date().toISOString() && !sinAviso) return { respuesta: null, motivo: 'conversación para Yanaina' };
+  // 02/01 (prueba): con un pase abierto, si manda un archivo y tiene un retiro de cambio por cadete con transferencia sin llegar,
+  // Mabel igual lo atiende (es el comprobante que le pidió); si no, se le cobraría dos veces.
+  let retiroPend = false;
+  if (conv?.datos?.estado === 'yanaina' && conv.datos.hasta > new Date().toISOString() && !sinAviso && lote.some((m: any) => m.media)) {
+    const { data: cR } = await sb.from('clientas').select('datos').eq('tel_key', telKey).eq('borrado', false).order('actualizado', { ascending: false }).limit(1);
+    retiroPend = (Array.isArray(cR?.[0]?.datos?.cambiosPend) ? cR![0].datos.cambiosPend : []).some((x: any) => x && x.estado === 'esperando' && x.retiroCadete?.pago === 'transferencia' && !x.retiroCadete?.pagado);
+  }
+  if (conv?.datos?.estado === 'yanaina' && conv.datos.hasta > new Date().toISOString() && !sinAviso && !retiroPend) return { respuesta: null, motivo: 'conversación para Yanaina' };
   const esperaVigente = (d: any) => !!d?.espera && d.espera > new Date(Date.now() - 12 * 3600e3).toISOString() && !(d.devuelta && d.devuelta > d.espera);
   const { count } = await sb.from('mabel_mensajes').select('id', { count: 'exact', head: true }).eq('tel_key', telKey).eq('direccion', 'in').gte('creado', new Date(Date.now() - 3600e3).toISOString());
   if ((count || 0) > 40) return { respuesta: null, motivo: 'demasiados mensajes en una hora' };

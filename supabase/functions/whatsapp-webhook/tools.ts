@@ -1399,8 +1399,6 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
     return derivar(ctx, 'No hay ficha de clienta para este número (llegó un comprobante)', 'pago');
   }
 
-  // 02/01 (prueba): si el monto es justo el envío de un retiro de cambio que eligió transferir, es ese envío (no un pago parcial de otro pedido).
-  { const rc0 = await registrarRetiroCambio(ctx, { cuenta, monto, mp, nota: a.nota, lectura: lecE() }); if (rc0) return rc0; }
   const { filas, lives, cobros } = await abiertos(ctx);
   let objetivo: any[], envCobro = 0, cobro: any = null;
   if (cobros.length) {
@@ -1548,6 +1546,9 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
   }
   // 19/12: sin fecha a la vista (puede estar recortada) no se marca pago: lo revisa Yanaina.
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) return sospecha('El comprobante no muestra la fecha (puede estar recortado): revisar que sea de este pedido');
+  // 02/01 (prueba): ya pasados los controles de repetido y de fecha, si el monto es justo el envío de un retiro de cambio que eligió
+  // transferir, es ese envío y no un pago parcial del otro pedido.
+  { const rc0 = await registrarRetiroCambio(ctx, { cuenta, monto, mp, nota: a.nota, lectura: { monto, fecha: f, ...(hora ? { hora } : {}), ...(oper.length >= 4 ? { operacion: oper.slice(0, 30) } : {}) } }); if (rc0) return rc0; }
   if (envioAparte && /^\d{4}-\d{2}-\d{2}$/.test(f)) {
     const pids = [...new Set([...filas, ...envioAparte.filas].map((r: any) => r.id))];
     const { data: ge } = await sb.from('pagos').select('id,datos').in('pedido_id', pids).eq('borrado', false).filter('datos->lectura->>fecha', 'eq', f).filter('datos->lectura->>monto', 'eq', String(monto)).limit(20);
@@ -1705,6 +1706,8 @@ export async function marcarPagado(ctx: Ctx, a: { cuenta: string; monto: number;
 /** 30/12 (prueba): el envío por Correo a domicilio ($210) pagado aparte de un pedido ya pago. Fila de pago primero; si un pedido no se guarda, vuelve atrás. */
 /** 30/12 (Yoan): el envío del retiro de un cambio por cadete, transferido antes (retiroCadete.pago = 'transferencia'). Fila de pago soloEnvio
  *  con cambioRetiro; el retiro queda pago (cobro 0 en la fila de Grisal). Devuelve null si no corresponde (sigue el camino de siempre). */
+/** 02/01: motivo del pase de un cambio por cadete. Sin número o sin prenda no se inventan (no queda "prenda a confirmar" como prenda). */
+export const motivoCambioRetiro = (c: any) => 'Cambio: ' + (c?.num ? 'pedido #' + c.num + ', ' : '') + (c?.prenda ? c.prenda + ', ' : '') + 'devuelve por cadete';
 async function registrarRetiroCambio(ctx: Ctx, o: { cuenta: string; monto: number; mp: number; nota?: string; lectura: any }) {
   const cid = ctx.clienta?.id; if (!cid) return null;
   const l0: any[] = Array.isArray(ctx.clienta?.datos?.cambiosPend) ? ctx.clienta.datos.cambiosPend : [];
@@ -1712,6 +1715,11 @@ async function registrarRetiroCambio(ctx: Ctx, o: { cuenta: string; monto: numbe
   if (!c0) return null;
   const tar = num(c0.retiroCadete.monto) || 250, conMp = esperadoDe(0, tar, o.cuenta, o.mp).total;
   if (Math.abs(o.monto - tar) > 2 && Math.abs(o.monto - conMp) > 2) return null;
+  // 02/01 (prueba): comprobante repetido o sin fecha no marca el retiro como pago (mismos controles que un pago de pedido).
+  if (ctx.media?.sha256) { const { data: dup } = await sb.from('pagos').select('id').eq('borrado', false).filter('datos->>sha256', 'eq', ctx.media.sha256).limit(1); if (dup?.length) return derivar(ctx, `Mandó un comprobante de $${o.monto} por el envío del retiro del cambio que ya figura en otro pago (mismo archivo): revisar`, 'pago'); }
+  const opR = String(o.lectura?.operacion || '');
+  if (opR.length >= 6) { const { data: igo } = await sb.from('pagos').select('id,datos').eq('borrado', false).filter('datos->lectura->>operacion', 'eq', opR).limit(10); if ((igo || []).some((g: any) => normB(g.datos?.cuenta) === normB(o.cuenta))) return derivar(ctx, `Mandó un comprobante de $${o.monto} por el envío del retiro del cambio que ya figura en otro pago (mismo n° de operación): revisar`, 'pago'); }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(o.lectura?.fecha || ''))) return derivar(ctx, `Comprobante de $${o.monto} del envío del retiro del cambio sin fecha a la vista: revisar`, 'pago');
   const ahora = new Date().toISOString();
   const g: any = { id: uid('g'), cuenta: o.cuenta, medio: medioDe(o.cuenta), monto: o.monto, fecha: ahora, origen: 'mabel', soloEnvio: true, envio: tar, cambioRetiro: c0.id, esperado: Math.abs(o.monto - tar) <= 2 ? tar : conMp, ajuste: 0, lectura: o.lectura, clienteId: cid };
   if (o.nota) g.nota = String(o.nota).slice(0, 200);
@@ -1728,6 +1736,9 @@ async function registrarRetiroCambio(ctx: Ctx, o: { cuenta: string; monto: numbe
       await guardarClienta(row, d); if (ctx.clienta) ctx.clienta.datos = d;
     });
   } catch (e) { await sb.from('pagos').update({ borrado: true }).eq('id', g.id); throw e; }
+  // 02/01 (prueba): con transferencia, el pase del cambio al equipo se hace recién acá, con el envío pago (antes Mabel quedaba callada
+  // para el comprobante que acababa de pedir). El aviso del retiro ya salió al anotarlo.
+  await pasarAYanaina(ctx, motivoCambioRetiro(c0), true, 'cambio').catch((e) => console.error('pase del retiro:', (e as Error).message));
   return { ok: true, envio_retiro_cambio_pago: true, transferido: o.monto, que_hacer: 'Quedó pago el envío del retiro del cambio: el cadete no le cobra nada. Decile "Recibido bella, el envío del retiro ya quedó pago 🫶". No la pases a Yanaina.' };
 }
 async function registrarCorreoAparte(ctx: Ctx, filas: any[], o: { cuenta: string; monto: number; nota?: string; lectura: any }) {
@@ -2931,5 +2942,8 @@ async function cambiosInfo(ctx: Ctx, c: any, en: any[], fotosEquipo: string[], p
     const prendas = (p.prendas || []).flatMap((x: any) => Array(Math.max(1, +x.qty || 1)).fill(String(x.nombre || '').trim())).filter(Boolean);
     ultimo = { numero: p.num, entrega: ent, prendas, una_sola_prenda: prendas.length === 1 ? prendas[0] : null, ...plazoCambio(ent, f, salida, fotoF, hoyF) };
   }
-  return { zona, ultimos_pedidos_entregas: ult3.map((r: any) => r.entrega), ultimo_pedido_recibido: ultimo };
+  // 02/01 (prueba): Mabel ve el retiro del cambio por cadete que está abierto (día previsto, forma de pago, si ya está pago o cargado en Grisal).
+  const rets = (Array.isArray(c?.datos?.cambiosPend) ? c.datos.cambiosPend : []).filter((x: any) => x && x.estado === 'esperando' && x.retiroCadete?.confirmado)
+    .map((x: any) => ({ numero: x.num || null, prenda: x.prenda || null, dia_previsto: x.retiroCadete.diaPrevisto || null, pago: x.retiroCadete.pago || null, envio_pago: !!x.retiroCadete.pagado, cargado_en_grisal: !!x.retiroCadete.cargado, ...(x.retiroCadete.cargado && x.retiroCadete.dia ? { dia_cargado: x.retiroCadete.dia } : {}) }));
+  return { zona, ultimos_pedidos_entregas: ult3.map((r: any) => r.entrega), ultimo_pedido_recibido: ultimo, ...(rets.length ? { retiro_por_cadete: rets, que_decir_del_retiro: 'Si pregunta qué día pasa la cadetería: el día cargado si está; si no, el día previsto mientras no llegó; si ya es ese día y no está cargado, "el equipo te confirma el día 🫶". Si eligió transferir y envio_pago es false, pedile el comprobante de los $' + tarifaDe(cfg) + '.' } : {}) };
 }
