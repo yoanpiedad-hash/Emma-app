@@ -21,6 +21,7 @@ import { ponerHookDerivado, ponerHookSinAplicar, ponerHookAlerta } from './tools
 import { alertaDerivado, alertaSinAplicar, tareasAlertas, alertasDePrueba, limpiarAlertasPrueba, alertarEquipo } from './alertas.ts';
 import { noVinoContexto, limpiarRetirosPrueba, tareasRetiros } from './retiros.ts';
 import { ErrorApi, clasificar, apiError, apiOk, actualizarEspera, estadoApi } from './caida.ts';
+import { avisarPausa } from './pausa.ts';
 import { extractText, getDocumentProxy } from 'npm:unpdf@0.12.1';
 // 10/12: alertas del chat madre (📦 entrega, 💸 pago sin aplicar) se disparan al registrar un derivado o un pago sin aplicar
 ponerHookDerivado(alertaDerivado); ponerHookSinAplicar(alertaSinAplicar); ponerHookAlerta(alertarEquipo);
@@ -1110,15 +1111,26 @@ async function buscarDeNuevo(c: any, simular = false): Promise<any> {
   return ({ tel: c.id, textos: enviados, buscar: r.ok ? 'vinculado #' + r.pedido : (r.derivado ? 'a Yanaina' : 'sigue sin aparecer') });
 }
 
+const telsSolo = (cfg: any): string[] => Array.isArray(cfg.mabelSolo) ? cfg.mabelSolo.map((x: string) => telKeyDe(x)).filter(Boolean) : [];
+/** Números que no son clientas: equipo, ignorados y Grisal. Mabel no los repasa ni cuentan como espera. */
+async function telsNoClientas(cfg: any): Promise<string[]> {
+  const ignorar: string[] = Array.isArray(cfg.mabelIgnorar) ? cfg.mabelIgnorar.map((x: any) => telKeyDe(String(x && typeof x === 'object' ? x.tel : x))).filter(Boolean) : []; // 7/11: proveedores, mayoristas, contactos personales: Mabel nunca les contesta ni los repasa
+  return [...ENV('MABEL_EQUIPO').split(',').map((x) => telKeyDe(x.trim())).filter(Boolean), ...ignorar, ...[await grisalTk()].filter(Boolean), ...telKeysEquipo(cfg)]; // 9/12: Grisal tampoco se repasa. 10/12: ni los números del equipo (chat madre)
+}
+
 async function repasarPendientes(soloTel = '', dry = false) {
   const ahora = new Date().toISOString(), hechos: any[] = [];
   const cfg = await leerConfig();
-  if (cfg.mabelActiva === false) return [{ motivo: 'Mabel pausada' }];
+  if (cfg.mabelActiva === false) {
+    // 02/01: si la pausa se alarga y hay clientas esperando, aviso al equipo (pausa.ts; apagado sin config.avisoPausaMin). Nada más: no se repasa.
+    let aviso: string | null = null;
+    if (!soloTel && !dry) { try { aviso = await avisarPausa(cfg, { ausente: ausenteActivo(cfg) && !ausenteAtiende(cfg), solo: telsSolo(cfg), noClientas: () => telsNoClientas(cfg), automatico: AUTOMATICO }); } catch (e) { aviso = 'error ' + String((e as Error).message || e).slice(0, 120); } }
+    return [{ motivo: 'Mabel pausada', ...(aviso ? { aviso_pausa: aviso } : {}) }];
+  }
   if (ausenteActivo(cfg) && !ausenteAtiende(cfg)) return [{ motivo: 'modo ausente: no se repasa' }]; // 14/11
   const va = cfg?.mabelAusente?.atiende === true ? null : ventanaAusente(cfg); // 15/11: si Mabel atendió durante la ausencia, el repaso sigue normal // lo que llegó durante la ausencia no lo contesta el repaso al volver
-  const solo: string[] = Array.isArray(cfg.mabelSolo) ? cfg.mabelSolo.map((x: string) => telKeyDe(x)).filter(Boolean) : [];
-  const ignorar: string[] = Array.isArray(cfg.mabelIgnorar) ? cfg.mabelIgnorar.map((x: any) => telKeyDe(String(x && typeof x === 'object' ? x.tel : x))).filter(Boolean) : []; // 7/11: proveedores, mayoristas, contactos personales: Mabel nunca les contesta ni los repasa
-  const equipo = [...ENV('MABEL_EQUIPO').split(',').map((x) => telKeyDe(x.trim())).filter(Boolean), ...ignorar, ...[await grisalTk()].filter(Boolean), ...telKeysEquipo(cfg)]; // 9/12: Grisal tampoco se repasa. 10/12: ni los números del equipo (chat madre)
+  const solo = telsSolo(cfg);
+  const equipo = await telsNoClientas(cfg);
   // 23/11 (Paso 2): pedidos del catálogo web sin pagar con el plazo vencido: quedan marcados "para liberar" (aviso + bandeja)
   // 10/12 (v135): pedidos sin pagar que liberó el equipo: aviso a la clienta (10 min después, nunca entre las 23 y las 8) y marca 💳
   if (!soloTel && !dry) { try { const hl = await revisarLiberados(); if (hl.length) hechos.push({ liberados: hl }); } catch (e) { hechos.push({ liberados: 'error ' + String((e as Error).message || e).slice(0, 120) }); } }
