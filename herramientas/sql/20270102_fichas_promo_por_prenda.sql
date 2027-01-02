@@ -16,7 +16,7 @@ declare
   unidades constant int := 100;   -- comodín, como las genéricas (es para que no diga "sin stock")
 begin
   lock table public.stock, public.modelos, public.promos in share row exclusive mode;
-  if exists (select 1 from public.modelos where id like 'mdzpr%') then raise exception 'Ya está corrido (o se corrió y se volvió atrás): usar el paso de reactivar'; end if;
+  if exists (select 1 from public.modelos where id like 'mdzpr%') then raise exception 'Ya está corrido (o se corrió y se volvió atrás): no correr de nuevo, avisar'; end if;
   select max(num) into nmax from public.modelos;
   select max(codigo)::int into cmax from public.stock where codigo ~ '^\d{4}$';
   for f in select * from (values
