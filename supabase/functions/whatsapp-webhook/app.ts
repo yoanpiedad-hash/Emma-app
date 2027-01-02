@@ -829,7 +829,10 @@ async function procesarUna(telKey: string, wa: string, opts: { dry?: boolean; re
   if (conv?.datos?.estado === 'yanaina' && conv.datos.hasta > new Date().toISOString() && !sinAviso && lote.some((m: any) => m.media)) {
     const { data: cR } = await sb.from('clientas').select('datos').eq('tel_key', telKey).eq('borrado', false).order('actualizado', { ascending: false }).limit(1);
     retiroPend = (Array.isArray(cR?.[0]?.datos?.cambiosPend) ? cR![0].datos.cambiosPend : []).some((x: any) => x && x.estado === 'esperando' && x.retiroCadete?.pago === 'transferencia' && !x.retiroCadete?.pagado);
+    // 02/01 (prueba): si el equipo le escribió en los últimos 30 minutos, está charlando con ella: Mabel no se mete.
+    if (retiroPend) { const { count: ecR } = await sb.from('mabel_mensajes').select('id', { count: 'exact', head: true }).eq('tel_key', telKey).eq('direccion', 'echo').gte('creado', new Date(Date.now() - 30 * 60e3).toISOString()); if ((ecR || 0) > 0) retiroPend = false; }
   }
+  const inicioRetiro = new Date().toISOString();
   if (conv?.datos?.estado === 'yanaina' && conv.datos.hasta > new Date().toISOString() && !sinAviso && !retiroPend) return { respuesta: null, motivo: 'conversación para Yanaina' };
   const esperaVigente = (d: any) => !!d?.espera && d.espera > new Date(Date.now() - 12 * 3600e3).toISOString() && !(d.devuelta && d.devuelta > d.espera);
   const { count } = await sb.from('mabel_mensajes').select('id', { count: 'exact', head: true }).eq('tel_key', telKey).eq('direccion', 'in').gte('creado', new Date(Date.now() - 3600e3).toISOString());
@@ -902,7 +905,16 @@ async function procesarUna(telKey: string, wa: string, opts: { dry?: boolean; re
   // 08/12: conversación en espera técnica (la API falló antes): Mabel contesta lo pendiente sin repetir lo que hizo el equipo.
   const enEspera = conv?.datos?.estado === 'espera_tecnica' ? { desde: String(conv.datos.revisarDesde || conv.datos.esperaDesde || inicioTurno) , sinDisculpa: !!conv.datos.esperaSinDisculpa } : null;
   let esperaAviso = false;
-  try { respuesta = await atender(telKey, wa, lote, false, tr, { paseSinAviso: sinAviso, espera: enEspera }); }
+  try {
+    respuesta = await atender(telKey, wa, lote, false, tr, { paseSinAviso: sinAviso, espera: enEspera });
+    // 02/01 (prueba): con el pase abierto solo se contesta si ese archivo quedó registrado como el envío del retiro del cambio
+    // (no un reclamo ni otra foto): si no, no se le escribe nada y la conversación sigue con el equipo.
+    if (retiroPend) {
+      const { data: cP } = await sb.from('clientas').select('datos').eq('tel_key', telKey).eq('borrado', false).order('actualizado', { ascending: false }).limit(1);
+      const pagoAhora = (Array.isArray(cP?.[0]?.datos?.cambiosPend) ? cP![0].datos.cambiosPend : []).some((x: any) => String(x?.retiroCadete?.pagado?.fecha || '') >= inicioRetiro);
+      if (!pagoAhora) { await sb.from('mabel_mensajes').update({ procesado: true }).eq('tel_key', telKey).eq('direccion', 'in').eq('procesado', false); return { respuesta: null, motivo: 'conversación para Yanaina (el archivo no era el envío del retiro)', silencio: respuesta, ...(opts.dry ? { prueba: true } : {}) }; }
+    }
+  }
   catch (e) {
     error = String((e as Error).message || e); console.error('Mabel error:', error);
     // 08/12: error de la API de Claude (crédito, clave, sobrecarga que no se recuperó): NO se deriva. La conversación queda en

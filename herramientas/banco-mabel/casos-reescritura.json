@@ -3192,6 +3192,42 @@
    "no_correr": true,
    "pasos": [],
    "espera": {}
+  },
+  {
+   "id": "RT8",
+   "tanda": "RT",
+   "nombre": "Pase abierto y retiro por transferencia pendiente: manda una foto de un reclamo (no es el comprobante) → Mabel no le escribe nada y la conversación sigue con el equipo",
+   "revisar": "app.ts: después de atender, si no quedó retiroCadete.pagado en este turno, no se envía",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "RT9",
+   "tanda": "RT",
+   "nombre": "Pase abierto y el equipo le escribió hace menos de 30 minutos → Mabel no atiende el archivo",
+   "revisar": "app.ts retiroPend: echo en los últimos 30 min → false",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "RT10",
+   "tanda": "RT",
+   "nombre": "Sin pedidos sin pagar: otra captura de un comprobante viejo de $250 (mismo monto, fecha y hora, o mismo n° de operación de 4 o 5 cifras) → no marca el retiro pago, va a revisión",
+   "revisar": "tools.ts registrarRetiroCambio: control de monto+fecha+cuenta con hora u operación ≥4",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
+  },
+  {
+   "id": "RT11",
+   "tanda": "RT",
+   "nombre": "Con un retiro abierto: '¿cuándo viene el próximo vivo?', '¿cuándo pasan los totales?', '¿a qué hora retiran el local?' → no contesta como cadetería",
+   "revisar": "cambios.ts preguntaDiaCadete: exclusiones vivo, total, local, la tienda (probado con la función real)",
+   "no_correr": true,
+   "pasos": [],
+   "espera": {}
   }
  ]
 }

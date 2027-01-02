@@ -153,7 +153,7 @@ export async function cambioRetiroCadete(ctx: Ctx, a: any = {}) {
 export const RE_DIA_CADETE = /(qu[eé] d[ií]a|cu[aá]ndo|hoy o ma[nñ]ana|ma[nñ]ana o hoy|a qu[eé] hora)[^?]{0,40}(pasa|pasan|viene|vienen|retira|retiran|buscar|levanta)|(pasa|pasan|viene|vienen)[^?]{0,20}(hoy|ma[nñ]ana)\s*\??/i;
 export function preguntaDiaCadete(t: string): boolean {
   const x = String(t || '');
-  return RE_DIA_CADETE.test(x) && !/pedido nuevo|mi pedido|puedo pasar|paso (yo )?a (retirar|buscar)|paso yo/i.test(x); // 02/01: solo las exclusiones
+  return RE_DIA_CADETE.test(x) && !/pedido nuevo|mi pedido|puedo pasar|paso (yo )?a (retirar|buscar)|paso yo|\bvivo|\btotal|\blocal\b|la tienda/i.test(x); // 02/01: solo las exclusiones
 }
 export function respuestaDiaCambio(cli: any): string | null {
   const l: any[] = Array.isArray(cli?.datos?.cambiosPend) ? cli.datos.cambiosPend : [];
